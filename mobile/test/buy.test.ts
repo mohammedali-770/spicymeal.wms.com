@@ -57,12 +57,15 @@ test('what can be done with an order depends on its state and the role', () => {
   assert.equal(poActions(po({ status: 'PARTIALLY_RECEIVED', receipts: [{ id: 1, received_date: '', invoice_no: null, received_by_name: '', units: 4 }] }), 'WAREHOUSE_MANAGER').cancel, false);
   assert.equal(poActions(po({ status: 'PARTIALLY_RECEIVED' }), 'WAREHOUSE_MANAGER').close, true);
   assert.equal(poActions(po({ status: 'DRAFT' }), 'WAREHOUSE_MANAGER').edit, true);
-  assert.equal(poActions(po({ status: 'PENDING_APPROVAL' }), 'ADMIN').decide, true);
+  for (const who of ['ADMIN', 'CFO']) assert.equal(poActions(po({ status: 'PENDING_APPROVAL' }), who).decide, true);
+  assert.equal(poActions(po({ status: 'PENDING_APPROVAL' }), 'ACCOUNTANT').decide, false);
   assert.deepEqual(Object.values(poActions(po(), 'ACCOUNTANT')).filter(Boolean), []);
 });
 
 test('order note', () => {
   assert.match(poNote(po({ status: 'PENDING_APPROVAL' }), 'ADMIN')!.phrase, /^Waiting for your approval: the total/);
+  assert.match(poNote(po({ status: 'PENDING_APPROVAL' }), 'CFO')!.phrase, /^Waiting for your approval/);
+  assert.match(poNote(po({ status: 'PENDING_APPROVAL' }), 'WAREHOUSE_MANAGER')!.phrase, /^Waiting for the CFO/);
   assert.match(poNote(po({ status: 'PENDING_APPROVAL', total_h: 100 }), 'WAREHOUSE_MANAGER')!.phrase, /together with other orders/);
   assert.match(poNote(po({ sent_at: 'x' }), 'WAREHOUSE_MANAGER')!.phrase, /^Sent to the supplier/);
   assert.equal(poNote(po(), 'ACCOUNTANT'), null);

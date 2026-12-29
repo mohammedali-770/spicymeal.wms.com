@@ -171,7 +171,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read', 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
-const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
   '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/hr/payroll/:id/bank-file', '/api/hr/payroll/bank-test', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
@@ -422,8 +422,8 @@ route('GET', '/api/po/suggestions', [MGR], ({ db, user }) => P.reorderSuggestion
 route('POST', '/api/po', [MGR], ({ db, user, body }) => P.savePO(db, user, { ...body, po_id: undefined }));
 route('GET', '/api/po/:id', PO_SEE, ({ db, user, params }) => P.getPO(db, user, params.id));
 route('PUT', '/api/po/:id', [MGR], ({ db, user, params, body }) => P.savePO(db, user, { ...body, po_id: params.id }));
-route('POST', '/api/po/:id/approve', [ADM], ({ db, user, params }) => P.approvePO(db, user, params.id));
-route('POST', '/api/po/:id/reject', [ADM], ({ db, user, params, body }) => P.rejectPO(db, user, params.id, body));
+route('POST', '/api/po/:id/approve', [CFO, ADM], ({ db, user, params }) => P.approvePO(db, user, params.id));
+route('POST', '/api/po/:id/reject', [CFO, ADM], ({ db, user, params, body }) => P.rejectPO(db, user, params.id, body));
 route('POST', '/api/po/:id/sent', [MGR], ({ db, user, params }) => P.markSent(db, user, params.id));
 route('POST', '/api/po/:id/close', [MGR], ({ db, user, params, body }) => P.closePO(db, user, params.id, body));
 route('POST', '/api/po/:id/receive', [MGR], ({ db, user, params, body }) => P.receivePO(db, user, params.id, body));
@@ -658,7 +658,9 @@ route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, 
 route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.saveBox(db, user, params.id, body));
 route('GET', '/api/petty/moves', BOOKS, ({ db, user, query }) => PC.listMoves(db, user, query));
 route('POST', '/api/petty/moves', [ACC], ({ db, user, body }) => PC.addMove(db, user, body));
-route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('POST', '/api/petty/moves/:id/decide', [ACC, CFO], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('GET', '/api/petty/settings', BOOKS, ({ db, user }) => PC.getSettings(db, user));
+route('PUT', '/api/petty/settings', [CFO], ({ db, user, body }) => PC.setSettings(db, user, body));
 route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
 route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
 route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
@@ -673,7 +675,7 @@ route('GET', '/api/ar/invoices', BOOKS, ({ db, user, query }) => AR.listInvoices
 // an invoice or credit note goes to ZATCA as soon as it is saved (nothing until the ERP is linked); the minute job sends what is left
 const toZatca = async (db) => { try { await EI.clearPending(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
 const cleared = async (db, user, inv) => { await toZatca(db); return AR.getInvoice(db, user, inv.id); };
-route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
+route('POST', '/api/ar/invoices', FIN, ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
 route('POST', '/api/ar/invoices/:id/zatca', [ACC], ({ db, user, params }) => { EI.sendAgain(db, user, params.id); return cleared(db, user, { id: params.id }); });
 route('GET', '/api/ar/invoices/:id/zatca.xml', BOOKS, ({ db, params }) => EI.xmlFile(db, params.id));
 route('GET', '/api/ar/invoices/:id', BOOKS, ({ db, user, params }) => AR.getInvoice(db, user, params.id));
@@ -697,7 +699,7 @@ route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db
 route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
-route('POST', '/api/direct-sales/:id/invoice', [ACC], async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
+route('POST', '/api/direct-sales/:id/invoice', FIN, async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
 // Company Sales: leads, quotes, and the order an accepted quote becomes
 const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
 route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
@@ -1355,6 +1357,7 @@ route('PUT', '/api/due-payments/:id', FIN, ({ db, user, params, body }) => RC.up
 route('POST', '/api/due-payments/:id/cancel', FIN, ({ db, user, params, body }) => RC.cancelOccurrence(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/payments', FIN, ({ db, user, params, body }) => RC.recordPayment(db, user, params.id, body));
 route('POST', '/api/due-payment-entries/:id/reverse', [CFO], ({ db, user, params, body }) => RC.reversePayment(db, user, params.id, body));
+route('POST', '/api/due-payment-entries/:id/confirm', [CFO], ({ db, user, params }) => RC.confirmPayment(db, user, params.id));
 route('PUT', '/api/due-payments/:id/invoice', FIN, ({ db, user, params, body }) => RC.saveInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/invoice/void', FIN, ({ db, user, params, body }) => RC.voidInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/adjustments', [CFO], ({ db, user, params, body }) => RC.addAdjustment(db, user, params.id, body));
@@ -1376,7 +1379,7 @@ route('GET', '/api/pay/reminders', RSEE, ({ db, user }) => PR.reminders(db, user
 route('POST', '/api/pay/reminders/read', RSEE, ({ db, user, body }) => PR.markReminders(db, user, body));
 // Messages, requests, the bell, the calendar — every signed-in person; each only ever sees their own
 route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
-// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
+// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; only the people on a document see it
 route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
 route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
 // Teaching videos in the Help panel (src/helpvideos.js): head-office logins watch them, the administrator uploads them
@@ -1579,6 +1582,7 @@ route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, 
 route('POST', '/api/hr/payroll/:id/items/paste', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItems(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/late', ['HR_MANAGER'], ({ db, user, params, body }) => HP.setLate(db, user, params.id, body));
 route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
+route('GET', '/api/hr/pay-sources', PAYR, ({ db }) => require('./paysource').paySources(db));
 route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
 route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params, query }) => HP.bankFile(db, user, params.id, query));
 route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));

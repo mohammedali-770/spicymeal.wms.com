@@ -9,7 +9,7 @@ const REASON_LABEL = { EXPIRED: 'Expired', DAMAGED: 'Damaged', LOST: 'Lost or mi
   OVER_DELIVERY: 'Delivered too much', NOT_NEEDED: 'Not needed' };
 const ADJ_REASONS = { WRITE_OFF: ['EXPIRED', 'DAMAGED', 'LOST', 'QUALITY', 'OTHER'], SUPPLIER_RETURN: ['DAMAGED', 'WRONG_ITEM', 'QUALITY', 'OVER_DELIVERY', 'OTHER'], BRANCH_RETURN: ['NOT_NEEDED', 'WRONG_ITEM', 'DAMAGED', 'OTHER'] };
 const isPoMgr = () => state.me.role === 'WAREHOUSE_MANAGER';
-const isAdminUser = () => state.me.role === 'ADMIN';
+const isAdminUser = () => state.me.role === 'ADMIN' || state.me.role === 'CFO'; // who may approve an order above the limit
 const money2 = (h) => (h == null ? '' : (h / 100).toFixed(2));
 
 // ───────────────────────── list + suggestions ─────────────────────────
@@ -92,7 +92,7 @@ async function POEditor(main, params, query) {
     }
     const supOk = $('#psup', main).value.trim();
     $('#psum', main).innerHTML = bad ? '<span class="note bad">Complete or remove incomplete lines</span>'
-      : `<b>${lines.length}</b> line${lines.length === 1 ? '' : 's'} · Total <b>SAR ${sar(total)}</b> <span class="${total > limit ? 'neg' : 'muted'}">· ${total > limit ? `Above SAR ${sar(limit)}: the administrator must approve it` : `Within SAR ${sar(limit)}: approved as soon as you place it`}</span>`;
+      : `<b>${lines.length}</b> line${lines.length === 1 ? '' : 's'} · Total <b>SAR ${sar(total)}</b> <span class="${total > limit ? 'neg' : 'muted'}">· ${total > limit ? `Above SAR ${sar(limit)}: the CFO must approve it` : `Within SAR ${sar(limit)}: approved as soon as you place it`}</span>`;
     $('#psave', main).disabled = $('#pplace', main).disabled = !!bad || !lines.length || !supOk;
     return { lines, total };
   };
@@ -104,7 +104,7 @@ async function POEditor(main, params, query) {
     const { lines, total } = read();
     const sup = $('#psup', main).value.trim();
     if (place && !await modal({ title: `Place this order with ${sup}?`, ok: 'Place order',
-      body: `<p>Total <b>SAR ${sar(total)}</b>. ${total > limit ? 'It goes to the administrator for approval first.' : 'It is approved straight away and ready to send to the supplier.'}</p>` })) return;
+      body: `<p>Total <b>SAR ${sar(total)}</b>. ${total > limit ? 'It goes to the CFO for approval first.' : 'It is approved straight away and ready to send to the supplier.'}</p>` })) return;
     await busy(btn, async () => {
       const body = { supplier_name: sup, expected_date: $('#pexp', main).value || null, notes: $('#pnote', main).value, place, quote_id: quote?.id, lines: lines.map(({ item_id, quantity, unit_price }) => ({ item_id, quantity, unit_price })) };
       const saved = po ? await api('PUT', '/api/po/' + po.id, body) : await api('POST', '/api/po', body);
@@ -131,7 +131,7 @@ async function PODetail(main, { id }) {
   if (mgr && po.status === 'PARTIALLY_RECEIVED') acts.push('<button class="btn" data-a="close">Close — rest not coming</button>');
   if (isAdminUser() && po.status === 'PENDING_APPROVAL') acts.push('<button class="btn" data-a="reject">Reject</button><button class="btn primary" data-a="approve">Approve</button>');
   if (po.status !== 'DRAFT') acts.push('<button class="btn" data-a="print">Print / PDF</button>');
-  const note = po.status === 'PENDING_APPROVAL' ? `<div class="note warn">${isAdminUser() ? 'Waiting for your approval' : 'Waiting for the administrator'}: ${po.total_h > po.approval_limit_h ? 'the total' : 'together with other orders placed with this supplier today, the total'} is above SAR ${sar(po.approval_limit_h)}.</div>`
+  const note = po.status === 'PENDING_APPROVAL' ? `<div class="note warn">${isAdminUser() ? 'Waiting for your approval' : 'Waiting for the CFO'}: ${po.total_h > po.approval_limit_h ? 'the total' : 'together with other orders placed with this supplier today, the total'} is above SAR ${sar(po.approval_limit_h)}.</div>`
     : po.status === 'REJECTED' ? `<div class="note bad"><b>Rejected</b> by ${esc(po.rejected_by_name || '')} · ${fmtTime(po.rejected_at)} — ${esc(po.reject_reason)}</div>`
       : ['CANCELLED', 'CLOSED'].includes(po.status) && po.close_reason ? `<div class="note">${po.status === 'CLOSED' ? 'Closed with items not delivered' : 'Cancelled'}: ${esc(po.close_reason)}</div>`
         : po.status === 'APPROVED' && mgr ? `<div class="note ok">${po.sent_at ? `Sent to the supplier ${fmtTime(po.sent_at)}.` : 'Approved. Print or share it with the supplier, then mark it as sent.'} When the goods arrive, press Receive delivery.</div>` : '';

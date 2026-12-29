@@ -1344,7 +1344,7 @@ async function DayOrderEditor(main, params, query) {
     // one source's earlier order is still waiting: a new order on these days can only go to the other source
     if (info.partial && info.open_sources?.length) onlyTo = `<div class="note warn"><b>${esc(srcLabel(info.open_sources[0].code, info.open_sources[0].name))} only</b> <span>The other part is still waiting for its manager: change that order instead.</span></div>`;
     if (!free.length) {
-      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
+      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order. Change one of them instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
       return;
     }
     date = free.includes(query.date) ? query.date : info.suggested_date;

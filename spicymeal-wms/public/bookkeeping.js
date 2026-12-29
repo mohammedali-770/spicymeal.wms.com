@@ -6,20 +6,21 @@
 
 // ───────────────────────── petty cash ─────────────────────────
 const PC_KIND = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
-const PC_STATE = { PENDING: ['Waiting for accounts', 'b-SUBMITTED'], POSTED: ['Posted', 'b-RECEIVED'], RETURNED: ['Returned', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
+const PC_STATE = { PENDING: ['Waiting for a second person', 'b-SUBMITTED'], POSTED: ['Posted', 'b-RECEIVED'], RETURNED: ['Returned', 'b-REJECTED'], CANCELLED: ['Cancelled', 'b-DRAFT'] };
 const pcBadge = (s) => `<span class="badge ${PC_STATE[s]?.[1] || ''}">${PC_STATE[s]?.[0] || esc(s)}</span>`;
 async function PettyCash(main, _p, q) {
-  const [boxes, moves, o] = await Promise.all([GET('/api/petty/boxes'), GET('/api/petty/moves?' + qs({ box_id: q.box_id || '', status: q.status || '' })), bkOpts()]);
-  const acc = isAcc();
+  const [boxes, moves, o, pcs] = await Promise.all([GET('/api/petty/boxes'), GET('/api/petty/moves?' + qs({ box_id: q.box_id || '', status: q.status || '' })), bkOpts(), GET('/api/petty/settings').catch(() => null)]);   // the read-only General Manager login is not given settings
+  const acc = isAcc(), decider = acc || isCfo();
   const live = boxes.filter((b) => b.active);
   const cats = o.categories.map((c) => [String(c.id), `${c.parent_id ? '— ' : ''}${catText(c.name_en, c.name_ar)}`]);
   const cash = (o.accounts || []).filter((a) => a.active && a.grp === 'CASH' && !String(a.sys_key || '').startsWith('PETTY:') && a.sys_key !== 'CLEARING').map((a) => [String(a.id), accLabel(a)]);
   main.innerHTML = head('Petty Cash', 'Cash boxes at head office', `${acc ? '<button class="btn" id="pc-box">New box</button>' : ''}${live.length && acc ? '<button class="btn primary" id="pc-spend">Record spending</button><button class="btn" id="pc-count">Count the box</button>' : ''}${acc && live.length ? '<button class="btn" id="pc-top">Top up</button><button class="btn" id="pc-ret">Take money back</button>' : ''}`) + `<div class="stack">
     ${boxes.length ? `<div class="tiles">${boxes.map((b) => `<a class="card tile money-t ${b.low || b.pending ? 'hot' : ''} ${b.active ? '' : 'muted'}" href="#/petty?box_id=${b.id}"><div class="v">${amt(b.balance_h)}</div>
       <div class="l"><b data-noi18n>${esc(b.name)}</b>${b.branch_name ? ` · <span data-noi18n>${esc(b.branch_name)}</span>` : ''}</div>
-      ${b.pending ? `<div class="l"><span data-noi18n>${b.pending}</span> <span>waiting for accounts</span></div>` : ''}${b.low ? '<div class="l neg">Below the reminder level</div>' : ''}${b.topup_needed_h && acc ? `<div class="l muted"><span>To bring it back to its usual amount</span>: <span data-noi18n>${sar(b.topup_needed_h)}</span></div>` : ''}${b.active ? '' : '<div class="l">Switched off</div>'}
+      ${b.pending ? `<div class="l"><span data-noi18n>${b.pending}</span> <span>waiting for a second person</span></div>` : ''}${b.low ? '<div class="l neg">Below the reminder level</div>' : ''}${b.topup_needed_h && acc ? `<div class="l muted"><span>To bring it back to its usual amount</span>: <span data-noi18n>${sar(b.topup_needed_h)}</span></div>` : ''}${b.active ? '' : '<div class="l">Switched off</div>'}
       ${acc ? `<button class="btn sm" data-boxedit="${b.id}" type="button">Change</button>` : ''}</a>`).join('')}</div>` : `<div class="empty">${acc ? 'No petty cash boxes yet. Add one for each office that keeps cash.' : 'No petty cash boxes yet.'}</div>`}
-    <div class="seg no-print">${[['', 'All'], ['PENDING', 'Waiting for accounts'], ['POSTED', 'Posted'], ['RETURNED', 'Returned']].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/petty?${qs({ box_id: q.box_id || '', status: k })}">${l}</a>`).join('')}</div>
+    ${!pcs ? '' : `<div class="note"><span>Spending or money taken back above</span> <b data-noi18n>${sar(pcs.second_eye_h)}</b> <span>SAR waits for another accountant or the CFO to post it; the person who recorded it cannot.</span>${isCfo() ? ' <button class="btn sm" id="pc-eye" type="button">Change the amount</button>' : ''}</div>`}
+    <div class="seg no-print">${[['', 'All'], ['PENDING', 'Waiting for a second person'], ['POSTED', 'Posted'], ['RETURNED', 'Returned']].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/petty?${qs({ box_id: q.box_id || '', status: k })}">${l}</a>`).join('')}</div>
     <div class="card">${moves.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Reference</th><th>Box</th><th>What</th><th>Status</th><th class="num">SAR</th><th></th></tr></thead><tbody>
       ${moves.map((m) => `<tr><td class="nowrap" data-noi18n>${fmtDate(m.move_date)}</td><td class="code" data-noi18n>${esc(m.code)}</td><td data-noi18n>${esc(m.box_name)}</td>
         <td><b>${PC_KIND[m.kind]}</b>${m.description ? ` · <span data-noi18n>${esc(m.description)}</span>` : ''}${m.category_en ? `<div class="muted">${catName(m.category_en, m.category_ar)}</div>` : ''}${m.receipt_no ? `<div class="muted"><span>Receipt no.</span> <span data-noi18n>${esc(m.receipt_no)}</span></div>` : ''}
@@ -28,7 +29,7 @@ async function PettyCash(main, _p, q) {
           ${m.kind === 'EXPENSE' ? `<div class="row no-print" style="gap:6px;margin-top:4px">${m.photos ? `<button class="btn sm ghost" type="button" data-photos="${m.id}"><span>Receipt photos</span> (<span data-noi18n>${m.photos}</span>)</button>` : '<span class="muted">No receipt photo</span>'}
             ${m.photos < 3 && m.status !== 'CANCELLED' && acc ? `<label class="btn sm"><input type="file" accept="image/*" hidden data-addphoto="${m.id}">Add receipt photo</label>` : ''}</div>` : ''}</td>
         <td>${pcBadge(m.status)}</td><td class="num">${m.kind === 'EXPENSE' || m.kind === 'RETURN' ? amt(-m.amount_h) : amt(m.amount_h)}${m.vat_h ? `<div class="muted"><span>VAT</span> <span data-noi18n>${sar(m.vat_h)}</span></div>` : ''}</td>
-        <td class="nowrap">${m.status === 'PENDING' && acc ? `<button class="btn sm primary" data-post="${m.id}">Post</button> <button class="btn sm" data-back="${m.id}">Return</button> ` : ''}${(m.status === 'PENDING' || m.status === 'RETURNED') && acc ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}${m.status === 'POSTED' && isCfo() ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded yet.</div>'}</div>
+        <td class="nowrap">${m.status === 'PENDING' && decider && m.created_by !== state.me.id ? `<button class="btn sm primary" data-post="${m.id}">Post</button> <button class="btn sm" data-back="${m.id}">Return</button> ` : ''}${(m.status === 'PENDING' || m.status === 'RETURNED') && acc ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}${m.status === 'POSTED' && isCfo() && !m.hr_ref ? `<button class="btn sm" data-cancel="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing recorded yet.</div>'}</div>
     <div class="muted"><span>Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.</span></div></div>`;
   const boxOpts = live.map((b) => [String(b.id), b.name]);
   const boxField = { name: 'box_id', label: 'Box', value: q.box_id || live[0]?.id, options: boxOpts };
@@ -38,7 +39,7 @@ async function PettyCash(main, _p, q) {
   const send = (kind, extra = []) => formModal({ title: { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' }[kind],
     note: kind === 'COUNT' ? '<div class="note">Count the cash in the box and enter what is there. Any difference with the books is booked by itself.</div>' : '',
     fields: [boxField, { name: 'date', label: 'Date', type: 'date', value: state.me.today, required: true }, { name: 'amount', label: kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)', required: true, attrs: 'inputmode="decimal"' }, ...extra, ...(kind === 'COUNT' ? [] : whenField)],
-    save: async (v) => { const r = await api('POST', '/api/petty/moves', { ...v, kind }); toast(r.recounted ? recountText(r.recounted) : acc ? 'Posted' : 'Sent to accounts'); router(); } });
+    save: async (v) => { const r = await api('POST', '/api/petty/moves', { ...v, kind }); toast(r.recounted ? recountText(r.recounted) : r.status === 'PENDING' ? 'Saved. It waits for another accountant or the CFO to post it.' : 'Posted'); router(); } });
   const bind = (id, fn) => { const b = $(id, main); if (b) b.onclick = fn; };
   // Record spending: with AI on, accounts can fill the form from a receipt photo, and the photo is kept on the record.
   const spend = async () => {
@@ -52,7 +53,7 @@ async function PettyCash(main, _p, q) {
       save: async (v) => {
         const m = await api('POST', '/api/petty/moves', { ...v, kind: 'EXPENSE' });
         if (photo && m && m.id) await api('POST', `/api/petty/moves/${m.id}/photos`, { data: photo }).catch(() => toast('The receipt photo was not added. Add it from the list.'));
-        toast(acc ? 'Posted' : 'Sent to accounts'); router();
+        toast(m.status === 'PENDING' ? 'Saved. It waits for another accountant or the CFO to post it.' : 'Posted'); router();
       } });
     const b = $('#pc-ai', $$('.modal-bg').pop() || document);
     if (b) b.onclick = () => busy(b, async () => {
@@ -76,6 +77,8 @@ async function PettyCash(main, _p, q) {
     ...(b ? [{ name: 'active', label: 'In use', value: b.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No — switched off']] }] : [])],
   save: async (v) => { await api(b ? 'PUT' : 'POST', b ? `/api/petty/boxes/${b.id}` : '/api/petty/boxes', { ...v, active: v.active === undefined ? undefined : v.active === '1' }); toast('Box saved'); router(); } });
   bind('#pc-box', () => boxForm(null));
+  bind('#pc-eye', () => formModal({ title: 'Second person above', fields: [{ name: 'second_eye', label: 'Amount (SAR)', value: sarIn(pcs.second_eye_h), required: true, attrs: 'inputmode="decimal"' }],
+    save: async (v) => { await api('PUT', '/api/petty/settings', v); toast('Saved'); router(); } }));
   main.addEventListener('change', async (e) => {
     const mid = e.target.dataset?.addphoto;
     if (!mid || !e.target.files?.[0]) return;
@@ -131,7 +134,7 @@ async function Receivables(main, _p, q) {
   const customers = await GET('/api/ar/customers');
   const acc = isAcc();
   const tabs = `<div class="seg no-print">${AR_TABS.map(([k, l]) => `<a class="${k === tab ? 'on' : ''}" href="#/receivables?tab=${k}">${l}</a>`).join('')}</div>`;
-  const actions = acc ? '<button class="btn" id="c-new">New customer</button><a class="btn primary" href="#/cust-invoices/new">New invoice</a><button class="btn" id="r-new">Money received</button>' : '';
+  const actions = acc ? '<button class="btn" id="c-new">New customer</button><a class="btn primary" href="#/cust-invoices/new">New invoice</a><button class="btn" id="r-new">Money received</button>' : isCfo() ? '<a class="btn" href="#/cust-invoices/new">New invoice</a>' : '';
   const real = (customers.length ? customers[0].zatca_mode : (await bkOpts()).zatca) === 'real'; // ZATCA clears every invoice from here
   let body = '', sheets = () => [];
   if (tab === 'customers') {
@@ -187,7 +190,7 @@ async function CustomerStatement(main, { id }, q) {
   const c = s.customer;
   const KIND = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received', REFUND: 'Money paid back' };
   const plain = (k) => k === 'RECEIPT' || k === 'REFUND'; // nothing to open
-  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : ''}${isCfo() && s.unapplied_h ? '<button class="btn primary" id="c-refund">Pay money back</button>' : ''}${exportBtns()}`) + `<div class="stack">
+  main.innerHTML = head(`<span data-noi18n>${esc(c.name)}</span>`, 'Statement of account', `${isAcc() ? `<a class="btn primary" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a><button class="btn" id="r-new">Money received</button><button class="btn" id="c-edit">Change</button>` : isCfo() ? `<a class="btn" href="#/cust-invoices/new?customer_id=${c.id}">New invoice</a>` : ''}${isCfo() && s.unapplied_h ? '<button class="btn primary" id="c-refund">Pay money back</button>' : ''}${exportBtns()}`) + `<div class="stack">
     ${filterForm('csf', `<label class="f">From<input class="input" type="date" name="from" value="${esc(s.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(s.to)}"></label>`)}
     ${s.unapplied_h ? `<div class="note no-print"><span>Money received that no invoice needs</span>: <b data-noi18n>${sar(s.unapplied_h)}</b>. <span>It goes to the next invoice by itself, or the CFO pays it back.</span></div>` : ''}
     <div class="card doc"><div class="card-b">${docHead(s.company, 'Statement of account', `<div data-noi18n>${s.from ? `${fmtDate(s.from)} – ` : ''}${fmtDate(s.to)}</div>`)}
@@ -213,7 +216,7 @@ async function CustomerStatement(main, { id }, q) {
   bind('#c-edit', () => custForm(customers.find((x) => x.id === c.id) || c));
 }
 async function CustInvoiceEditor(main, _p, q) {
-  if (!isAcc()) { location.hash = '#/receivables'; return; }
+  if (!isAcc() && !isCfo()) { location.hash = '#/receivables'; return; }
   let customers;
   const [list, o, company] = await Promise.all([GET('/api/ar/customers'), bkOpts(), GET('/api/finance/company')]);
   customers = list;

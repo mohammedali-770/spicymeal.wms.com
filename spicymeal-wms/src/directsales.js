@@ -89,6 +89,13 @@ function options(db, user) {
 }
 
 /** agreed: the lines and prices of a quote the customer accepted (companysales.js); the CFO has already agreed its prices. */
+// Accounts issue the invoice; over the customer's credit limit, the CFO does, and hears about it (audit MO-6).
+function readyToInvoice(db, user, d) {
+  const c = db.prepare('SELECT * FROM customers WHERE id=?').get(d.customer_id);
+  const over = c && AR().overLimit(db, c, d.total_h);
+  if (over) tell(db, user, N().roleUsers(db, CFO), `Sale ${d.number} is over the customer's credit limit: only you can issue its invoice`, `${c.name} owes SAR ${sar(over.owed_h)}; the limit is SAR ${sar(over.limit_h)}.`, d.id);
+  else tell(db, user, N().roleUsers(db, ACC), `Sale ${d.number} is ready for its invoice`, 'Open it to issue the invoice.', d.id);
+}
 function createSale(db, user, { customer_id, lines, note, price_reason }, { agreed = false } = {}) {
   only(user, [MGR], 'Only the warehouse or factory manager can record a sale');
   const wh = whOf(user), d = today();
@@ -124,7 +131,7 @@ function createSale(db, user, { customer_id, lines, note, price_reason }, { agre
     const total = clean.reduce((s, l) => s + l.q * l.price, 0);
     audit(db, user, 'DIRECT_SALE', 'direct_sale', sid, `${number} for ${c.name}: ${clean.slice(0, 8).map((l) => `${l.it.item_code} ${l.q} × ${sar(l.price)}`).join(', ')} — SAR ${sar(total)} before VAT${asks ? ', price waiting for the CFO' : ''}`);
     if (asks) tell(db, user, N().roleUsers(db, CFO), `Sale ${number} needs your approval of its price`, 'Open it to approve or reject the price.', sid);
-    else tell(db, user, N().roleUsers(db, ACC), `Sale ${number} is ready for its invoice`, 'Open it to issue the invoice.', sid);
+    else readyToInvoice(db, user, getSale(db, { ...user, role: ACC }, sid));   // with VAT, as the customer will owe it
     return getSale(db, user, sid);
   });
 }
@@ -185,7 +192,8 @@ function getSale(db, user, saleId) {
       d.over_limit = c.credit_limit_h != null && c.owed_h + d.total_h > c.credit_limit_h;
     }
   }
-  d.can = { decide: user.role === CFO && d.status === 'PRICE_APPROVAL' && d.created_by !== user.id, invoice: user.role === ACC && d.status === 'READY' && d.created_by !== user.id,
+  // over the customer's credit limit, only the CFO issues the invoice (audit MO-6)
+  d.can = { decide: user.role === CFO && d.status === 'PRICE_APPROVAL' && d.created_by !== user.id, invoice: (d.over_limit ? user.role === CFO : [ACC, CFO].includes(user.role)) && d.status === 'READY' && d.created_by !== user.id,
     reject: user.role === ACC && d.status === 'READY', withdraw: user.role === MGR && waiting };
   return d;
 }
@@ -202,7 +210,7 @@ function decidePrice(db, user, saleId, { approve, note }) {
     setStatus(db, d, user, approve ? 'READY' : 'REJECTED', why);
     audit(db, user, approve ? 'DIRECT_SALE_APPROVED' : 'DIRECT_SALE_REJECTED', 'direct_sale', d.id, `${d.number} price ${approve ? 'approved' : 'rejected'}${why ? `: ${why}` : ''}`);
     tell(db, user, [d.created_by], `The price of sale ${d.number} was ${approve ? 'approved' : 'rejected'}`, why || 'Accounts issue the invoice next.', d.id);
-    if (approve) tell(db, user, N().roleUsers(db, ACC), `Sale ${d.number} is ready for its invoice`, 'Open it to issue the invoice.', d.id);
+    if (approve) readyToInvoice(db, user, d);
     return getSale(db, user, d.id);
   });
 }
@@ -222,7 +230,7 @@ function stopSale(db, user, saleId, { reason }) {
 
 // ───────────────────────── the invoice: stock out and cost, together ─────────────────────────
 function invoiceSale(db, user, saleId, body) {
-  only(user, [ACC], 'Only accounts can do this');
+  only(user, [ACC, CFO], 'Only accounts or the CFO can do this');
   const date = reqDate(body.date || today(), 'invoice date');
   if (date > today()) throw bad('The date cannot be in the future');
   return db.tx(() => {
@@ -232,9 +240,10 @@ function invoiceSale(db, user, saleId, body) {
     if (d.created_by === user.id) throw new AppError(403, 'Another person must invoice a sale you recorded');
     const short = d.lines.filter((l) => l.short);
     if (short.length) throw conflict(`Not enough stock: ${short.map((l) => `${l.item_code} has ${l.stock}, the sale needs ${l.quantity}`).join('; ')}`);
+    if (d.over_limit && user.role !== CFO) throw conflict(`This sale takes ${d.customer_name} over their credit limit of SAR ${sar(d.credit_limit_h)} (they owe SAR ${sar(d.customer_owed_h)} now). Only the CFO can issue the invoice.`);
     const inv = AR().createInvoice(db, user, { customer_id: d.customer_id, date, due_date: body.due_date, einvoice_no: body.einvoice_no, notes: body.notes ?? d.note,
       account_id: require('./ledger').accountFor(db, 'SALES_DIRECT'),
-      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, name_ar: l.item_name_ar, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) });
+      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, name_ar: l.item_name_ar, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) }, { limitChecked: true });
     const cost = db.prepare('SELECT unit_cost_h FROM item_costs WHERE item_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1');
     const setCost = db.prepare('UPDATE direct_sale_lines SET unit_cost_h=? WHERE sale_id=? AND item_id=?');
     for (const l of d.lines) {

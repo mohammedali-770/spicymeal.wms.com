@@ -148,3 +148,28 @@ test('cash collection: a deposit already on the bank statement cannot be taken b
   CC.undoDeposit(db, cfo, a);
   assert.equal(bal('CASH_COLLECTOR'), 31500);
 });
+
+test('petty cash: spending above the second-eye amount waits for another accountant or the CFO (audit MO-4)', () => {
+  const { db, acc, cfo, bal, box, move } = setup();
+  move('TOPUP', D3, '2000');
+  assert.equal(PC.getSettings(db, acc).second_eye_h, 50000, 'default SAR 500');
+  const small = move('EXPENSE', D2, '500');
+  assert.equal(small.status, 'POSTED', 'up to the amount: posted at once');
+  const big = move('EXPENSE', D2, '600');
+  assert.equal(big.status, 'PENDING');
+  assert.equal(bal(`PETTY:${box}`), 150000, 'a waiting record is not in the books');
+  assert.equal(PC.listBoxes(db, acc)[0].pending, 1);
+  assert.throws(() => PC.decideMove(db, acc, big.id, { approve: true }), /cannot post it/, 'not by the one who recorded it');
+  const other = { ...acc, id: 9999, name: 'TEST other accountant' };
+  db.prepare("INSERT INTO users (id, name, email, password_hash, role, active) VALUES (9999, 'TEST other accountant', 'acc2', 'x', 'ACCOUNTANT', 1)").run();
+  assert.equal(PC.decideMove(db, other, big.id, { approve: true }).status, 'POSTED');
+  assert.equal(bal(`PETTY:${box}`), 90000);
+  const back = move('RETURN', D2, '700');
+  assert.equal(back.status, 'PENDING', 'money taken back above the amount waits too');
+  assert.equal(PC.decideMove(db, cfo, back.id, { approve: false, note: 'TEST not now' }).status, 'RETURNED');
+  // the CFO changes the amount
+  assert.throws(() => PC.setSettings(db, acc, { second_eye: '100' }), /Only the CFO/);
+  PC.setSettings(db, cfo, { second_eye: '100' });
+  assert.equal(move('EXPENSE', D2, '150').status, 'PENDING');
+  balanced(db, cfo);
+});

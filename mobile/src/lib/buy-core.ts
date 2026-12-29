@@ -28,9 +28,11 @@ export interface Hints { items: HintItem[]; suppliers: { id: number; supplier_na
 export interface SugLine { item_id: number; item_code: string; item_name: string; item_name_ar: string | null; stock: number; on_order: number; daily: number; days_left: number | null; suggested: number; price_h: number | null }
 export interface Suggestions { lead_days: number; cover_days: number; groups: { supplier_id: number | null; supplier_name: string | null; lines: SugLine[]; total_h: number }[] }
 
+// Orders above the limit: the CFO approves them, and the administrator may too (rule of 28 Dec 2026).
+export const canApprovePo = (role?: string) => role === 'CFO' || role === 'ADMIN';
 // What the manager may do with an order, by its state (PODetail on the website).
 export function poActions(po: Pick<Po, 'status' | 'sent_at' | 'receipts'>, role: string | undefined) {
-  const mgr = role === 'WAREHOUSE_MANAGER', admin = role === 'ADMIN';
+  const mgr = role === 'WAREHOUSE_MANAGER';
   const canReceive = mgr && (po.status === 'APPROVED' || po.status === 'PARTIALLY_RECEIVED');
   return {
     edit: mgr && po.status === 'DRAFT',
@@ -38,13 +40,13 @@ export function poActions(po: Pick<Po, 'status' | 'sent_at' | 'receipts'>, role:
     sent: canReceive && !po.sent_at,
     cancel: mgr && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(po.status) && !po.receipts.length,
     close: mgr && po.status === 'PARTIALLY_RECEIVED',
-    decide: admin && po.status === 'PENDING_APPROVAL',
+    decide: canApprovePo(role) && po.status === 'PENDING_APPROVAL',
   };
 }
 // The note at the top of an order.
 export function poNote(po: Pick<Po, 'status' | 'total_h' | 'approval_limit_h' | 'sent_at' | 'close_reason'>, role: string | undefined): { phrase: string; tone: Tone } | null {
   if (po.status === 'PENDING_APPROVAL') {
-    const who = role === 'ADMIN' ? 'Waiting for your approval' : 'Waiting for the administrator';
+    const who = canApprovePo(role) ? 'Waiting for your approval' : 'Waiting for the CFO';
     return { phrase: who + (po.total_h > po.approval_limit_h ? ': the total is above SAR {limit}.' : ': together with other orders placed with this supplier today, the total is above SAR {limit}.'), tone: 'warn' };
   }
   if (po.status === 'APPROVED' && role === 'WAREHOUSE_MANAGER') {

@@ -90,7 +90,8 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
-  Each part can be changed until its manager accepts it.
+  Each part can be changed until its manager accepts it. One order per day per source: tomorrow's order can be sent
+  while today's is still waiting for the manager (assumption from the 28 Dec 2026 audit; before, a waiting order blocked the next day).
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **One open order per source.** While a source's order is still waiting for its manager, a new day's order can only go to
   the other source; the page says so ("Factory only") instead of refusing the lines afterwards. On the branch's screens a
@@ -184,7 +185,8 @@ Each person has their own login and sees only the applications and screens their
 ## Purchasing
 
 - **Purchase Orders.** Order from a supplier with quantities and prices, then print or share the order.
-- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the administrator. Splitting an
+- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the CFO (the administrator can also
+  approve them; assumption from the 28 Dec 2026 audit, since every other spend is the CFO's). Splitting an
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
@@ -285,9 +287,13 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending or money taken back above the second-eye amount (SAR 500 unless the CFO changes it on the Petty Cash page) waits for
+  another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
-- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account. An invoice
+  (typed in, or from a direct sale) that takes the customer over their credit limit is issued only by the CFO: accounts are
+  stopped with the amounts, and the CFO is told (a rule chosen in the 28 December audit). An empty limit means no check.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
@@ -815,7 +821,10 @@ Marketing → Menu Screens.
 - **Budgets.** The CFO sets a monthly budget for warehouse purchases, factory purchases and maintenance. The
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
-  repeats: who is paid, how often, fixed or variable, amount and cost center.
+  repeats: who is paid, how often, fixed or variable, amount and cost center. A payment typed in by an accountant waits for
+  the CFO: the books post it only when the CFO confirms it on the due payment, or when a line of an imported bank
+  statement is matched to it; a bank line typed in by hand proves nothing (a rule chosen in the 28 December audit). When
+  accounts undo the match that proved a payment, it waits for the CFO again. A payment recorded from the bank statement, or by the CFO, is in the books at once.
 - **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
   or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
   name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
@@ -1074,8 +1083,8 @@ Marketing → Menu Screens.
   that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
   within 7 days.
 - **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
-- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
-  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+- **Each role sees its own.** Documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, purchase orders, quote prices and changes to recurring payments are the CFO's (purchase orders also the administrator's). A branch that uses far more stock than its sales explain is in the
   sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
 - **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
   read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
@@ -1516,6 +1525,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
   the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Where HR money is paid from.** When a payroll is marked paid, an advance is paid out or a final settlement is paid,
+  the person says which bank account paid it, or for cash which petty cash box it came from (rules chosen in the
+  28 December audit). The books post to that account instead of the clearing account; cash paid from a box is a record of
+  that box, so the box's balance and the books agree. Cashier custody given or returned goes through a box the same way.
+  The choice is required once the company has a bank account (or a box); what was recorded before is unchanged.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
@@ -1585,16 +1599,18 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
   signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
   document can also be cancelled with a reason; the file and the signatures stay on record.
-- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
-  signatures.
+- **Who sees it.** The uploader and the people asked. Nobody else can open the file or the signatures, the
+  administrator included: a contract or letter uploaded for signing stays between the people on it (assumption from
+  the 28 Dec 2026 audit; before, the administrator saw every document). The administrator can still cancel a
+  document by its link, with a reason, when someone asks.
 - **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
   fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
   never changed or deleted (database triggers). Each step is in the Change Log.
 - **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
   signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
-- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
-  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
+  Manager login too: each sees only documents of their own or that they were asked to sign.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
   signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
