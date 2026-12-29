@@ -90,8 +90,15 @@ function stockOf(db, itemId) {
 }
 
 // Stock at the end of a Riyadh day: the ledger entries made up to then.
+// The stock at the end of a day. A movement counts on the day of its own document where it has one: a supplier delivery on its
+// received date, a production batch on its production date and a count's difference on the counted day, even when they were typed
+// in later. Everything else (orders, write-offs, returns) counts on the day it was recorded.
 function stockOn(db, itemId, date) {
-  return db.prepare("SELECT COALESCE(SUM(direction*quantity),0) s FROM inventory_transactions WHERE item_id=? AND date(created_at, '+3 hours') <= ?").get(itemId, date).s;
+  return db.prepare(`SELECT COALESCE(SUM(t.direction*t.quantity),0) s FROM inventory_transactions t
+      LEFT JOIN supplier_receipts sr ON t.reference_type='SUPPLIER_RECEIPT' AND sr.id=t.reference_id
+      LEFT JOIN production_batches pb ON t.reference_type='PRODUCTION' AND pb.id=t.reference_id
+      LEFT JOIN stock_counts sc ON t.reference_type='STOCK_COUNT' AND sc.id=t.reference_id
+      WHERE t.item_id=? AND COALESCE(sr.received_date, pb.production_date, sc.count_date, date(t.created_at, '+3 hours')) <= ?`).get(itemId, date).s;
 }
 
 function stockMap(db, whId) {

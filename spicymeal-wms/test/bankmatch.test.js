@@ -103,6 +103,7 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   const r1 = S.supplierReceipt(db, mgr, { supplier_name: 'TEST Meat Co', invoice_no: 'TEST-M-1', date: D, lines: [{ item_id: FF, quantity: 10, unit_price: '40' }] });
   const r2 = S.supplierReceipt(db, mgr, { supplier_name: 'TEST Meat Co', invoice_no: 'TEST-M-2', date: D, lines: [{ item_id: FF, quantity: 5, unit_price: '40' }] });
   const sup = db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Meat Co'").get().id;
+  F.saveSupplier(db, acc, sup, { vat_number: '300012345600003' }); // a registered supplier: its deliveries carry VAT (PR 231 review, rule 4)
   let list = SA.listSupplierAccounts(db, acc, {});
   let row = list.rows.find((x) => x.id === sup);
   assert.equal(row.owed_h, 69000, 'owed at the invoice prices plus the VAT booked on the invoice date');

@@ -283,12 +283,17 @@ function buildStock(ctx) {
   // from then on it is owed to the supplier and claimable. A payment request that says "no VAT" takes the VAT off the
   // receipts IN that request only. A receipt not yet in any request keeps its VAT: one request never changes another
   // document's VAT (28 Dec 2026 audit, MO-1: the old "latest request of the supplier" rule moved VAT between periods).
+  // The one exception is a supplier that charges none: no VAT number on file AND its latest request made without VAT.
+  // Its new receipts claim nothing, so a month closed before the request is made never claims VAT that was never paid.
   const rate = require('./finance').getCompany(db).vat_rate_bp;
   const inReq = new Map(db.prepare(`SELECT x.receipt_id, pr.add_vat FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE pr.status IN ('SUBMITTED','APPROVED','PAID')`).all().map((r) => [r.receipt_id, r.add_vat]));
+  const noVatSupplier = new Set(db.prepare(`SELECT p.supplier_id FROM payment_requests p JOIN suppliers s ON s.id=p.supplier_id
+      WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0 AND COALESCE(s.vat_number,'')=''
+      AND p.id=(SELECT MAX(q.id) FROM payment_requests q WHERE q.supplier_id=p.supplier_id AND q.status IN ('SUBMITTED','APPROVED','PAID'))`).all().map((r) => r.supplier_id));
   ctx.receiptVat = new Map(); // receipt id → { v: VAT booked, base: the amount it is on }
   for (const x of rec.values()) {
     if (x.unpriced) ctx.notes.unpriced_receipts++;
-    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : true;
+    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVatSupplier.has(x.supplier_id);
     const v = x.invoice_no && !x.unpriced && withVat && rate ? Math.round((x.price * rate) / 10000) : 0;
     if (v) {
       ctx.receiptVat.set(x.id, { v, base: x.price });

@@ -1291,6 +1291,8 @@ for (const [k, v] of Object.entries({
   'Only an approved settlement can be paid': 'لا تُصرف إلا مخالصة معتمدة',
   'Only a draft can be cancelled': 'تُلغى المسودة فقط',
   'Marked as left': 'سُجّل كمغادر', 'Not yet marked as left': 'لم يُسجَّل كمغادر بعد',
+  'Final settlement paid, but still active: not in this payroll': 'دُفعت المخالصة النهائية لكنه ما زال على رأس العمل: ليس في هذه الرواتب',
+  'If they came back to work, put the new start date in the file and they are paid again. If not, mark them as left.': 'إن عاد إلى العمل فأدخل تاريخ البدء الجديد في ملفه ليُدفع له من جديد، وإلا فسجّله مغادرًا.',
   'Final settlement made: paid only up to the last day': 'أُعدّت مخالصة نهائية: يُدفع حتى آخر يوم عمل فقط',
   'Nothing is paid after the last day of the settlement. Check that the last day is right and that the person is marked as left.': 'لا يُصرف شيء بعد آخر يوم في المخالصة. تأكد من صحة آخر يوم ومن تسجيل الموظف كمغادر.',
   'On a schedule whose shifts have no times: absences cannot be seen': 'على جدول ورديّاته بلا أوقات: لا يمكن معرفة الغياب',

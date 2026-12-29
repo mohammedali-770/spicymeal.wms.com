@@ -775,6 +775,28 @@ test('final settlement: approving it marks the person as left and nothing is pai
   assert.equal(c.db.prepare('SELECT left_on FROM staff WHERE id=?').get(sid3).left_on, S.addDays(D, -2));
 });
 
+test('final settlement: a person who comes back is paid again from the new start date, and until then the payroll check names them (review of PR 231)', () => {
+  const c = setup(), m = lastMonth(), m2 = before(m);
+  const sid = paid(c, 'T1055', '4000');
+  const x = P.createSettlement(c.db, c.hr, sid, { last_day: `${m2}-10`, reason: 'RESIGNED' });
+  P.stepSettlement(c.db, c.cfo, x.id, { action: 'approve' });
+  P.stepSettlement(c.db, c.hr, x.id, { action: 'paid', paid_date: D });
+  // back at work, but nobody set a new start date: not paid, and the check says so
+  ST.returnStaff(c.db, c.admin, sid, { reason: 'TEST came back' });
+  let v = P.payMonth(c.db, c.hr, { month: m });
+  assert.equal(v.people, 0, 'not in the payroll until a new start date is set');
+  assert.deepEqual(v.checks.find((k) => k.code === 'SETTLED_ACTIVE').people.map((p) => p.staff_id), [sid]);
+  // with the new start date the old settlement is history: paid for the month, and a second settlement is possible
+  H.saveProfile(c.db, c.hr, sid, { start_date: `${m}-01` });
+  v = P.payMonth(c.db, c.hr, { month: m });
+  assert.equal(v.people, 1, 'paid again');
+  assert.ok(!v.checks.find((k) => k.code === 'SETTLED_ACTIVE'));
+  const run = P.createRun(c.db, c.hr, { month: m, close: true }).run.id;
+  const line = c.db.prepare('SELECT gross_h FROM hr_payrun_lines WHERE run_id=? AND staff_id=?').get(run, sid);
+  assert.equal(line?.gross_h, 400000, 'paid the full month again');
+  assert.ok(P.createSettlement(c.db, c.hr, sid, { last_day: S.addDays(D, 3), reason: 'ENDED' }).id);
+});
+
 test('payroll: a schedule whose shifts have no times is pointed out, since those days are never counted absent', () => {
   const c = setup(), m = lastMonth();
   const sid = paid(c, 'T1060', '4000'), b1 = c.db.prepare('SELECT id FROM branches ORDER BY id LIMIT 1').get().id;

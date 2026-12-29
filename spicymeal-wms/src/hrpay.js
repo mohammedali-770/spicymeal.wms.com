@@ -72,7 +72,9 @@ function loadPay(db, month, runId = null) {
     // an app store reviewer's demo login is never paid
     demo: new Set(db.prepare('SELECT l.staff_id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE u.demo=1').all().map((r) => r.staff_id)),
     // a final settlement approved or paid: nothing is paid after its last day, whatever the staff list says
-    settled: new Map(db.prepare("SELECT staff_id, last_day, status FROM hr_settlements WHERE status IN ('APPROVED','PAID')").all().map((r) => [r.staff_id, r])),
+    // (a settlement whose last day is before the person's current start date belongs to an earlier employment: they came back)
+    settled: new Map(db.prepare("SELECT staff_id, last_day, status FROM hr_settlements WHERE status IN ('APPROVED','PAID') ORDER BY last_day").all()
+      .filter((r) => !(bulk.profiles.get(r.staff_id)?.start_date > r.last_day)).map((r) => [r.staff_id, r])),
   };
   return bulk;
 }
@@ -233,6 +235,9 @@ function checksOf(bulk, month, lines, prev, run = null) {
   add('NO_PUNCH', 'LOOK', 'attendance', 'On the schedule, but never clocked in all month', 'They are counted as absent and lose that pay. Check that it is true.', is((l) => l.detail.no_punch));
   add('NO_SCHEDULE', 'LOOK', 'attendance', 'No schedule or usual hours: absences cannot be seen', 'They are paid the full month. Put them on a schedule, or set the usual hours in the file.', is((l) => l.detail.no_schedule));
   add('NO_TIMES', 'LOOK', 'attendance', 'On a schedule whose shifts have no times: absences cannot be seen', 'Those days are paid even without a clock-in. Give the shifts their times on Staff > Workplaces, or set the usual hours in the file.', is((l) => l.detail.no_times_days).map((l) => ({ ...l, note: `${l.detail.no_times_days} days` })));
+  // settled before this month and still active: not paid, and nobody would notice. Came back? A new start date in the file brings them back to the payroll.
+  if (!done) add('SETTLED_ACTIVE', 'LOOK', 'file', 'Final settlement paid, but still active: not in this payroll', 'If they came back to work, put the new start date in the file and they are paid again. If not, mark them as left.',
+    [...bulk.staff.values()].filter((s) => s.status === 'ACTIVE' && !paid.has(s.id) && bulk.pay.settled?.get(s.id)?.last_day < monthStart(month)).map((s) => ({ staff_id: s.id, note: bulk.pay.settled.get(s.id).last_day })));
   add('SETTLED', 'LOOK', 'file', 'Final settlement made: paid only up to the last day', 'Nothing is paid after the last day of the settlement. Check that the last day is right and that the person is marked as left.',
     is((l) => bulk.pay.settled?.has(l.staff_id)).map((l) => ({ ...l, note: `${bulk.pay.settled.get(l.staff_id).last_day}${bulk.staff.get(l.staff_id)?.status === 'LEFT' ? '' : ' · not yet marked as left'}` })));
   if (run?.status === 'DRAFT') add('LATE_CHOOSE', 'LOOK', 'attendance', 'Late this month: choose whether to deduct', 'Choose for each person under Lateness below. Until you choose, the HR setting decides.',
@@ -669,7 +674,9 @@ function settlementPreview(db, user, sidRaw, body) {
 }
 function createSettlement(db, user, sidRaw, body) {
   const pv = settlementPreview(db, user, sidRaw, body);
-  if (db.prepare("SELECT 1 FROM hr_settlements WHERE staff_id=? AND status IN ('DRAFT','APPROVED','PAID')").get(pv.staff_id)) throw conflict('A settlement for this person already exists');
+  // one settlement per employment: a person who came back (new start date after the old last day) can be settled again
+  const startDate = db.prepare('SELECT start_date FROM hr_profiles WHERE staff_id=?').get(pv.staff_id)?.start_date || null;
+  if (db.prepare("SELECT 1 FROM hr_settlements WHERE staff_id=? AND status IN ('DRAFT','APPROVED','PAID') AND NOT (? IS NOT NULL AND last_day < ?)").get(pv.staff_id, startDate, startDate)) throw conflict('A settlement for this person already exists');
   const sidNew = lastId(db.prepare("INSERT INTO hr_settlements (staff_id, last_day, reason, detail, gratuity_h, leave_pay_h, advances_h, total_h, status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,'DRAFT',?,?)")
     .run(pv.staff_id, pv.last_day, pv.reason, JSON.stringify(pv), pv.gratuity.amount_h, pv.leave_pay_h, pv.advances_h, pv.total_h, user.id, now()));
   audit(db, user, 'HR_SETTLEMENT', 'hr_person', pv.staff_id, `Final settlement drafted (last day ${pv.last_day})`);

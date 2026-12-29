@@ -19,7 +19,7 @@ const T = S.today();
 const daysAgo = (n) => S.addDays(T, -n);
 const stamp = (date) => `${date}T08:00:00.000Z`; // 11:00 Riyadh on that day
 // a ledger entry made on an earlier day (the ledger is append-only, so a test writes the dated row itself)
-const ledger = (db, itemId, delta, type, at, user, refId = 1) => db.prepare(`INSERT INTO inventory_transactions (item_id, transaction_type, quantity, direction, reference_type, reference_id, warehouse_id, created_by, created_at)
+const ledger = (db, itemId, delta, type, at, user, refId = 9999) => db.prepare(`INSERT INTO inventory_transactions (item_id, transaction_type, quantity, direction, reference_type, reference_id, warehouse_id, created_by, created_at)
   VALUES (?,?,?,?,?,?,1,?,?)`).run(itemId, type, Math.abs(delta), delta > 0 ? 1 : -1, type === 'SUPPLIER_RECEIPT' ? 'SUPPLIER_RECEIPT' : 'ORDER', refId, user.id, at);
 
 test('stock count dated earlier: compared with the stock at the end of that day, not with the stock today', () => {
@@ -50,6 +50,29 @@ test('stock count dated earlier: goods accepted for a branch and still on the sh
   // two days ago the shelf still held all 100 (70 in the ledger + 30 waiting for the car)
   const r = S.confirmStockCount(db, mgr, { date: daysAgo(2), reason: 'TEST', lines: [{ item_id: FF, physical_quantity: 100 }] });
   assert.deepEqual([r.results[0].system_quantity, r.results[0].awaiting_dispatch, r.results[0].variance], [100, 30, 0]);
+});
+
+test('stock count dated earlier: a delivery dated that day but typed in later counts on its own date (review of PR 231)', () => {
+  const { db, mgr, item } = setup();
+  const FF = item('W0001');
+  ledger(db, FF, 100, 'SUPPLIER_RECEIPT', stamp(daysAgo(4)), mgr);
+  // 50 arrived yesterday, typed in today; yesterday's shelf held 150
+  S.supplierReceipt(db, mgr, { supplier_name: 'TEST Supplier', date: daysAgo(1), lines: [{ item_id: FF, quantity: 50, unit_price: '5' }] });
+  const r = S.confirmStockCount(db, mgr, { date: daysAgo(1), reason: 'TEST', lines: [{ item_id: FF, physical_quantity: 150 }] });
+  assert.deepEqual([r.results[0].system_quantity, r.results[0].variance], [150, 0]);
+  assert.equal(S.stockOf(db, FF), 150);
+});
+
+test('stock count dated earlier: a second count for the same day sees the first count\'s difference (review of PR 231)', () => {
+  const { db, mgr, item } = setup();
+  const FF = item('W0001');
+  ledger(db, FF, 100, 'SUPPLIER_RECEIPT', stamp(daysAgo(4)), mgr);
+  const r1 = S.confirmStockCount(db, mgr, { date: daysAgo(1), reason: 'TEST first', lines: [{ item_id: FF, physical_quantity: 90 }] });
+  assert.equal(r1.results[0].variance, -10);
+  // the corrected count for the same day: compared with 90, not with 100 again
+  const r2 = S.confirmStockCount(db, mgr, { date: daysAgo(1), reason: 'TEST corrected', lines: [{ item_id: FF, physical_quantity: 95 }] });
+  assert.deepEqual([r2.results[0].system_quantity, r2.results[0].variance], [90, 5]);
+  assert.equal(S.stockOf(db, FF), 95);
 });
 
 test('production: raw material taken below zero is reported, like a branch order', () => {
