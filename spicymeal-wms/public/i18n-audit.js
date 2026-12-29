@@ -189,6 +189,17 @@ AUDIT_RULES.push(
   [/^Branch stock count for (\S+): (\d+) item\(s\)$/, (m) => `جرد مخزون الفرع ليوم ${m[1]}: ${m[2]} صنف`],
   [/^Transfer #(\d+): (.+?) → (.+?), (\d+) item\(s\)$/, (m) => `التحويل رقم ${m[1]}: ${m[2]} ← ${m[3]}، ${m[4]} صنف`],
   [/^Transfer #(\d+) (received|rejected|cancelled)(?:: (.+))?$/, (m) => `${{ received: 'استُلم', rejected: 'رُفض', cancelled: 'أُلغي' }[m[2]]} التحويل رقم ${m[1]}${m[3] ? `: ${m[3]}` : ''}`],
+  // branch supplier invoices by photo (src/branchinvoices.js)
+  [/^Branch invoice photo: (.+) (\d{4}-\d{2}-\d{2}) SAR ([\d.]+)(?: \((.+)\))?$/, (m) => `صورة فاتورة فرع: ${m[1]} ${m[2]} ${m[3]} ريال${m[4] ? ` (${m[4]})` : ''}`],
+  [/^Branch invoice cancelled: (.+) (\d{4}-\d{2}-\d{2}) — (.+)$/, (m) => `أُلغيت فاتورة فرع: ${m[1]} ${m[2]} — ${m[3]}`],
+  [/^Branch invoice (checked|changed): (.+?) (\d{4}-\d{2}-\d{2})(?: — (.+))?$/, (m) => `${m[1] === 'checked' ? 'دُقِّقت' : 'تغيّرت'} فاتورة فرع: ${m[2]} ${m[3]}${m[4] ? ` — ${m[4].replace(/\bnumber\b/, 'الرقم').replace(/\btotal\b/, 'الإجمالي')}` : ''}`],
+  [/^No delivery from (.+) on (\d{4}-\d{2}-\d{2})$/, (m) => `لا توريد من ${m[1]} في ${m[2]}`],
+  [/^Branch deliveries: (.+) → (.+), (\d+) invoice\(s\) a day, days (\d+)$/, (m) => `توريد للفروع: ${m[1]} ← ${m[2] === 'every branch' ? 'كل الفروع' : m[2]}، ${m[3]} فاتورة في اليوم، الأيام ${m[4]}`],
+  [/^Branch deliveries removed: (.+) → (.+)$/, (m) => `حُذف توريد للفروع: ${m[1]} ← ${m[2] === 'every branch' ? 'كل الفروع' : m[2]}`],
+  [/^Supplier statement imported: (.+) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}), (\d+) line\(s\), (\d+) to look at, (\d+) photo\(s\) not on it$/, (m) => `استُورد كشف حساب المورد ${m[1]} من ${m[2]} إلى ${m[3]}: ${m[4]} بند، ${m[5]} للمراجعة، ${m[6]} صورة ليست فيه`],
+  [/^Supplier statement removed: (.+) (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/, (m) => `حُذف كشف حساب المورد ${m[1]} من ${m[2]} إلى ${m[3]}`],
+  [/^Statement line (\d+) settled: (.+)$/, (m) => `سُوّي بند الكشف ${m[1]}: ${m[2]}`],
+  [/^Invoice count settled: (.+) \/ (.+) (\d{4}-\d{2}-\d{2}) — (.+)$/, (m) => `سُوّي عدد الفواتير: ${m[1]} / ${m[2]} ${m[3]} — ${m[4]}`],
   [/^Branch waste: (\S+) (\d+) \((\w+)\)(?: — (.+))?$/, (m) => `هدر الفرع: ${m[1]} ${m[2]} (${REASON[m[3]] || m[3]})${m[4] ? ` — ${m[4]}` : ''}`],
   [/^Branch waste cancelled: (\S+) (\d+) \((\S+)\) — (.+)$/, (m) => `أُلغي هدر الفرع: ${m[1]} ${m[2]} (${m[3]}) — ${m[4]}`],
   // ───── money: payment requests, periods, bank (finance.js, bank.js, ledger.js, vat.js)

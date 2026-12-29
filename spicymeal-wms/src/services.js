@@ -519,6 +519,8 @@ function saveDayOrder(db, user, { date, lines, submit }) {
     bySrc.get(it.warehouse_id).push({ item_id: it.id, quantity: q });
   }
   if (submit && !bySrc.size) throw bad('Enter at least one quantity');
+  // the day's supplier invoices (bread, drinks delivered to the branch) must be photographed before the order goes (src/branchinvoices.js)
+  if (submit) require('./branchinvoices').assertGate(db, user);
   return db.tx(() => {
     const day = branchDayOrder(db, user, date);
     for (const part of day.parts) {

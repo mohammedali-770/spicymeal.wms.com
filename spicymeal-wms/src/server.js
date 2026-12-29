@@ -138,6 +138,7 @@ const LOC = require('./locate');
 const MI = require('./moneyin');
 const ES = require('./esign');
 const HV = require('./helpvideos');
+const BI = require('./branchinvoices');
 const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -472,6 +473,29 @@ route('GET', '/api/branch-list', BSEE, ({ db }) => S.listBranches(db));
 route('GET', '/api/photos', BSEE, ({ db, user, query }) => BS.listPhotos(db, user, query));
 route('POST', '/api/photos', [BR], ({ db, user, body }) => BS.addPhoto(db, user, body), { maxBody: 2.5e6 });
 route('GET', '/api/photos/:id', BSEE, ({ db, user, params }) => BS.getPhoto(db, user, params.id));
+// Supplier invoices photographed at the branches (src/branchinvoices.js): the branch uploads, accounts set the rules and import
+// the supplier's statement, accounts and HR settle what does not agree. The order gate itself sits in S.saveDayOrder.
+const BI_SEE = [...BI.SEE, GM];
+route('GET', '/api/branch-invoices/today', [BR], ({ db, user, query }) => BI.branchToday(db, user, query));
+route('POST', '/api/branch-invoices', [BR], ({ db, user, body }) => BI.addInvoice(db, user, body), { maxBody: 4.4e6 });
+route('POST', '/api/branch-invoices/no-delivery', [BR], ({ db, user, body }) => BI.markNoDelivery(db, user, body));
+route('GET', '/api/branch-invoices', [BR, ...BI_SEE], ({ db, user, query }) => BI.listInvoices(db, user, query));
+route('GET', '/api/branch-invoices/board', BI_SEE, ({ db, user, query }) => BI.monthBoard(db, user, query));
+route('GET', '/api/branch-invoices/lists', BI_SEE, ({ db, user }) => BI.lists(db, user));
+route('GET', '/api/branch-invoices/rules', BI_SEE, ({ db, user }) => BI.listRules(db, user));
+route('POST', '/api/branch-invoices/rules', BI.FIN, ({ db, user, body }) => BI.saveRule(db, user, body));
+route('DELETE', '/api/branch-invoices/rules/:id', BI.FIN, ({ db, user, params }) => BI.removeRule(db, user, params.id));
+route('GET', '/api/branch-invoices/alerts', BI_SEE, ({ db, user, query }) => BI.listAlerts(db, user, query));
+route('POST', '/api/branch-invoices/alerts/:id/resolve', BI.WORK, ({ db, user, params, body }) => BI.resolveAlert(db, user, params.id, body));
+route('GET', '/api/branch-invoices/statements', BI_SEE, ({ db, user, query }) => BI.listStatements(db, user, query));
+route('POST', '/api/branch-invoices/statements', BI.FIN, ({ db, user, body }) => BI.importStatement(db, user, body), { maxBody: 2 * 1024 * 1024 });
+route('GET', '/api/branch-invoices/statements/:id', BI_SEE, ({ db, user, params }) => BI.getStatement(db, user, params.id));
+route('DELETE', '/api/branch-invoices/statements/:id', BI.FIN, ({ db, user, params }) => BI.removeStatement(db, user, params.id));
+route('POST', '/api/branch-invoices/statement-lines/:id/resolve', BI.WORK, ({ db, user, params, body }) => BI.resolveLine(db, user, params.id, body));
+route('GET', '/api/branch-invoices/:id', [BR, ...BI_SEE], ({ db, user, params }) => BI.getInvoice(db, user, params.id));
+route('GET', '/api/branch-invoices/:id/photo', [BR, ...BI_SEE], ({ db, user, params }) => BI.photo(db, user, params.id));
+route('PUT', '/api/branch-invoices/:id', BI.FIN, ({ db, user, params, body }) => BI.updateInvoice(db, user, params.id, body));
+route('POST', '/api/branch-invoices/:id/cancel', [BR, ...BI.FIN], ({ db, user, params, body }) => BI.cancelInvoice(db, user, params.id, body));
 route('GET', '/api/expiring', [MGR], ({ db, user, query }) => S.expiringStock(db, user, query));
 route('GET', '/api/stock-counts/suggest', [MGR], ({ db, user, query }) => S.countSuggestions(db, user, query));
 
@@ -1799,7 +1823,9 @@ function createServer({ dbFile, timers = true }) {
     try { TW.evaluate(db); } catch (e) { failHour('Tills and licences check', e); }
     try { CP.reminders(db); } catch (e) { failHour('Complaint reminders', e); }
     // Loyalty cards: the stamps against the till's receipts, and the stamps of till orders that carry a card's number
-    try { STAMP.hourly(db); } catch (e) { failHour('Loyalty card check', e); } };
+    try { STAMP.hourly(db); } catch (e) { failHour('Loyalty card check', e); }
+    // Branch supplier invoices: yesterday's photos counted against what each supplier should have delivered
+    try { BI.morningCheck(db); } catch (e) { failHour('Branch invoice check', e); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));

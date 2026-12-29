@@ -57,6 +57,13 @@ test('branches: orders, counts, waste, photos, transfers, requests, checklists a
   await refuse(fac, 'POST', `/api/orders/${o.id}/accept`, { lines: [{ item_id: W, accepted_quantity: 5 }] });
   await refuse(fac, 'POST', `/api/orders/${o.id}/reject`, { reason: 'TEST' });
   await refuse(fac, 'POST', `/api/orders/${o.id}/assign`, { driver_id: db.prepare('SELECT id FROM drivers LIMIT 1').get().id });
+  // a supplier invoice photographed at branch a (src/branchinvoices.js)
+  const bsup = ins('suppliers', { supplier_name: 'TEST Branch supplier', active: 1 });
+  const binv = require('../src/branchinvoices').addInvoice(db, a, { supplier_id: bsup, date: D, total: '10', photo: JPEG }).id;
+  assert.equal((await ok(a, 'GET', `/api/branch-invoices/${binv}`)).id, binv, 'its own branch opens its invoice');
+  await refuse(b, 'GET', `/api/branch-invoices/${binv}`);
+  await refuse(b, 'GET', `/api/branch-invoices/${binv}/photo`);
+  await refuse(b, 'POST', `/api/branch-invoices/${binv}/cancel`, { reason: 'TEST' });
 
   await ok(a, 'POST', '/api/branch-stock/counts', { date: D, lines: [{ item_id: W, quantity: 9 }] });
   const count = db.prepare('SELECT id FROM branch_counts ORDER BY id DESC LIMIT 1').get().id;
