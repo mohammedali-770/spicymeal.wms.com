@@ -78,6 +78,19 @@ async function setComp(db, user, body, s = A.fromEnv()) {
   return out ?? { ok: true };
 }
 
+const CHECKED = ['paid', 'pending', 'failed', 'authorized', 'initiated', 'refunded', 'unavailable'];
+/** Asks the app to check an order's card payment with Moyasar. The app's own check: it marks the order paid only for a
+ *  real payment of the right amount found in Moyasar, and otherwise leaves the order as it is. */
+async function checkPayment(db, user, orderId, s = A.fromEnv()) {
+  const oid = id(orderId, 'order');
+  const r = await s.fn('payment-test-config', { action: 'verify_order', orderId: oid });
+  const status = CHECKED.includes(r?.status) ? r.status : 'error';
+  // the app answers a refusal in words ("No live key configured."), and an ordinary result with a bare key ("payment.pending")
+  const said = typeof r?.message === 'string' && /\s/.test(r.message) && r.message.length < 500 ? r.message : null;
+  log(db, user, 'sma.payment_check', `App card payment checked with Moyasar: ${status}`, { order_id: oid, status });
+  return { status, message: said };
+}
+
 /** Card payments that need a person: refunds that failed or are still being retried, double or mismatched payments to
  *  refund, and payments taken whose order was never confirmed. The app's own read (admin only); it changes nothing. */
 async function paymentsAttention(s = A.fromEnv()) {
@@ -88,4 +101,4 @@ async function paymentsAttention(s = A.fromEnv()) {
   return out;
 }
 
-module.exports = { paymentsAttention, setOrderStatus, retryPos, posHandled, pauseDelivery, resumeDelivery, setComp, NEXT, DELIVERY_REASONS, MINUTES };
+module.exports = { paymentsAttention, checkPayment, setOrderStatus, retryPos, posHandled, pauseDelivery, resumeDelivery, setComp, NEXT, DELIVERY_REASONS, MINUTES };

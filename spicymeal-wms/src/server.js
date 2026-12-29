@@ -902,16 +902,13 @@ route('POST', '/api/sma/coupons/:id/active', SMA_SEE, ({ db, user, params, body 
 route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
 route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
 route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('POST', '/api/sma/orders/:id/payment-check', SMA_SEE, ({ db, user, params }) => SME.checkPayment(db, user, params.id));
+route('GET', '/api/sma/delivery-map', SMA_SEE, () => SMA.deliveryMap());
 route('GET', '/api/sma/branches/:id', SMA_SEE, ({ params }) => SMB.detail(params.id));
 route('PUT', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editBranch(db, user, params.id, body));
 route('DELETE', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteBranch(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/hours', SMA_SEE, ({ db, user, params, body }) => SMB.saveHours(db, user, params.id, body));
-route('POST', '/api/sma/branches/:id/areas', SMA_SEE, ({ db, user, params, body }) => SMB.addArea(db, user, params.id, body));
-route('PUT', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editArea(db, user, params.id, body));
-route('POST', '/api/sma/areas/:id/move', SMA_SEE, ({ db, user, params, body }) => SMB.moveArea(db, user, params.id, body));
-route('DELETE', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteArea(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params, body }) => SMB.setZone(db, user, params.id, body), { maxBody: 4e5 });
-route('DELETE', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params }) => SMB.clearZone(db, user, params.id));
 route('GET', '/api/sma/delivery-requests', SMA_SEE, () => SMD.requests());
 route('POST', '/api/sma/delivery-requests/:id/answer', SMA_SEE, ({ db, user, params, body }) => SMD.answerRequest(db, user, params.id, body));
 route('GET', '/api/sma/branches/:id/references', SMA_SEE, ({ params }) => SMD.references(params.id));
@@ -1744,7 +1741,10 @@ function readBody(req, max = 1e6) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
-const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
+const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html', '/tv': '/tv.html' };
+// /tv.apk: the install file for branch TVs, too big for this server, so it sits on its GitHub release (mobile/TV.md).
+// For a new version, attach its file to its release and change this line.
+const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-1/application-6eeb06c1-35ce-417b-9dd0-8bc60d139672.apk';
 const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
 function fileTag(file) {
   const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);
@@ -1925,7 +1925,7 @@ function createServer({ dbFile, timers = true }) {
     res.setHeader('Permissions-Policy', PERMISSIONS);
     if (process.env.COOKIE_SECURE === '1') res.setHeader('Strict-Transport-Security', 'max-age=63072000');
     // Only the app's own files may run; inline style attributes are used by the screens.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleapis.com https://maps.gstatic.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
@@ -1970,7 +1970,9 @@ function createServer({ dbFile, timers = true }) {
           return res.end(visit.head || out.location ? undefined : out.html);
         } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
-      try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      // typed with a TV remote, whose keyboard may start with a capital letter
+      if (/^\/tv\.apk$/i.test(url.pathname)) { res.writeHead(302, { Location: TV_APK, 'Cache-Control': 'no-store' }); return res.end(); }
+      try { return serveStatic(req, res, /^\/tv\/?$/i.test(url.pathname) ? '/tv' : url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
     const send = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

@@ -83,7 +83,8 @@ test('overview: sales leave out cancelled orders; open orders, branches, types a
 
 test('orders: filters are checked before they reach the app, and one order hides its internal tokens', async () => {
   const { calls, c } = fakeApp({ orders: [order(1, { idempotency_key: 'secret-key', pos_create_attempt_token: 'secret-token' })], branches: [],
-    order_items: [{ id: id(50), order_id: id(1), name_en: 'Test item', unit_price: 50, quantity: 2, line_total: 100 }] });
+    order_items: [{ id: id(50), order_id: id(1), name_en: 'Test item', unit_price: 50, quantity: 2, line_total: 100, order_item_modifiers: [{ name_en: 'Extra cheese', name_ar: 'جبن إضافي', price: 3 }] }],
+    payment_records: [{ id: id(70), order_id: id(1), provider: 'moyasar', provider_ref: 'pay-1', status: 'paid', card_last_four: '1234' }] });
   for (const bad of [{ status: 'gone' }, { branch: 'x' }, { type: 'drone' }, { q: 'a),or=(id.neq.0' }, { date: 'yesterday' }]) {
     await assert.rejects(SMA.orders(bad, c), (e) => e.status === 400, JSON.stringify(bad));
   }
@@ -92,6 +93,8 @@ test('orders: filters are checked before they reach the app, and one order hides
   assert.ok(calls.some((x) => decodeURIComponent(x.url).includes('order_number.ilike.*SM-TEST*')));
   const one = await SMA.order(id(1), c);
   assert.equal(one.items.length, 1);
+  assert.deepEqual(one.items[0].addons.map((a) => [a.name_en, a.price]), [['Extra cheese', 3]]);
+  assert.equal(one.payment, null, 'a cash order has no card payment to show');
   assert.equal(one.order.idempotency_key, undefined);
   assert.equal(one.order.pos_create_attempt_token, undefined);
   await assert.rejects(SMA.order('not-an-id', c), (e) => e.status === 404);
@@ -114,6 +117,19 @@ test('report: best-selling items by quantity, cancelled orders left out, an item
     line(2, null, 'Old item', 1, 9), line(3, 51, 'Fries', 99, 990)] });
   const r = await SMA.report({ from: '2026-12-01', to: '2026-12-20' }, c);
   assert.deepEqual(r.best_sellers.map((b) => [b.name_en, b.quantity, b.orders, b.total]), [['Fries', 5, 1, 50], ['Burger', 4, 2, 85], ['Old item', 1, 1, 9]]);
+});
+
+test('order: a card order shows its latest payment attempt, only the safe columns', async () => {
+  const { calls, c } = fakeApp({ orders: [order(1, { payment_method: 'online', payment_status: 'pending' })], order_items: [], payment_records: [{ id: id(70), order_id: id(1), provider: 'moyasar', status: 'failed' }] });
+  assert.equal((await SMA.order(id(1), c)).payment.status, 'failed');
+  const u = new URL(calls.find((x) => x.url.includes('payment_records')).url);
+  assert.ok(!u.searchParams.get('select').includes('*'), 'never the whole row');
+  assert.match(u.searchParams.get('or'), /neq\.duplicate_payment/);
+});
+
+test('live mark: names the newest orders, so a new one can be told apart', async () => {
+  const { c } = fakeApp({ orders: [order(2), order(1)] });
+  assert.deepEqual((await SMA.liveMark(c)).newest.map((o) => o.order_number), ['SM-TEST-2', 'SM-TEST-1']);
 });
 
 test('live mark: changes when the newest changed order changes', async () => {

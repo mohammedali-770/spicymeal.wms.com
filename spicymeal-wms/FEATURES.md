@@ -733,7 +733,8 @@ Marketing → Menu Screens.
 - **The app on Android TVs** (`mobile/TV.md`, `mobile/plugins/with-tv.js`, `mobile/modules/tv-boot`). The Android build
   shows in a TV's home row with its own banner and can be installed from the Play Store on the TV once Google has
   reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
-  ready. Until then a release tagged `tvapk-…` builds an install file that is put on the TV with a USB stick. A linked
+  ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
+  address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
   that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
   cut. If drawing ever fails, the screen starts again after 5 seconds.
@@ -1263,15 +1264,35 @@ built in steps.
   `sma.reference_*`).
 - **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
   **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
-  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
-  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
-  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
-  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
-  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
-  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
-  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
-  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
-  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
+  shown, pickup, delivery; only what changed is written and logged, and a switch only when it was moved on the page, so
+  a page left open does not reopen a branch its hours closed), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app opens and
+  closes the branch by itself at these times, and a branch closed by a person stays closed), and the **Delivery zone**
+  (its size and last change, with a link to the delivery map). A branch with no orders can be deleted. Every change is
+  in the change log (`sma.branch_*`, `sma.zone_*`).
+- **29 Dec 2026, the seven gaps against the app's own console:**
+  - **Order page:** the add-ons chosen for each item with their prices; the full delivery address (label, description,
+    national short address, link to the map); and the latest card payment (state, card, payment number, why it
+    failed). **Check with Moyasar** runs the app's own `payment-test-config` check for that order
+    (`POST /api/sma/orders/:id/payment-check`): if Moyasar says it was paid, the app confirms the order. Shown only for
+    an unpaid Moyasar order; it never charges or refunds. Logged as `sma.payment_check`.
+  - **New-order sound:** a sound and a strip at the top when a new app order arrives while any Spicy Meal App screen is
+    open, also when the tab is in the background (checked every 20 seconds). Switched on or off per browser in App
+    Orders. Browsers play the sound only after the person has clicked somewhere on the site.
+  - **App Delivery Map** (`#/sma-map`, `public/smamap.js`): every branch's delivery areas on one map. Each tap adds a
+    pin, closing the shape gives an area, and the area is given to a branch; pins are dragged, added or deleted;
+    **Undo**; areas of one branch that overlap are joined into one (`public/vendor/polygon-clipping`); a search box goes
+    to any place Google Maps knows; **Try a customer** shows which branch gets the order (the nearest open one that covers the place); and the
+    residential streets with no delivery are coloured and listed by neighbourhood. Only branches that changed are saved
+    (`set_branch_delivery_zone`, `clear_branch_delivery_zone`), and a zone somebody else changed meanwhile is refused.
+    It replaces the GeoJSON upload and the typed list of area names. The map and the place search
+    are Google Maps (the Maps JavaScript API and Places API (New)), as in the app's own console. The browser key is the server
+    setting `GOOGLE_MAPS_KEY`; without it, or when Google refuses it, the page says so and draws nothing. The site's security
+    policy allows no other outside address. The street data for the coverage is `public/sma-streets.json` (OpenStreetMap and
+    Overture Maps, ODbL).
+    Areas are drawn on the website; the phone app's link opens its Branches tab.
+  - **First-order gift:** a promo code marked so is applied by the app itself for a customer who has never ordered, once
+    per phone number. One can be on at a time, and it cannot make an order free.
 - **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
   `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
   points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
