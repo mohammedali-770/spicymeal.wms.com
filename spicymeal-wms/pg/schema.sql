@@ -3809,6 +3809,17 @@ CREATE TABLE IF NOT EXISTS sign_saved (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS help_videos (
+  key TEXT PRIMARY KEY,                        
+  title TEXT NOT NULL,                         
+  file_name TEXT NOT NULL,                     
+  mime TEXT NOT NULL,                          
+  size BIGINT NOT NULL,
+  seconds BIGINT,                             
+  uploaded_by BIGINT NOT NULL REFERENCES users(id),
+  uploaded_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lw_orders (
   order_ref TEXT PRIMARY KEY CHECK (length(order_ref) BETWEEN 1 AND 64),
   lw_branch TEXT NOT NULL,                      
@@ -5511,6 +5522,8 @@ DROP TRIGGER IF EXISTS zz_changes ON sign_marks;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON sign_marks FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON sign_saved;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON sign_saved FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
+DROP TRIGGER IF EXISTS zz_changes ON help_videos;
+CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON help_videos FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON lw_orders;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON lw_orders FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON lw_order_payments;

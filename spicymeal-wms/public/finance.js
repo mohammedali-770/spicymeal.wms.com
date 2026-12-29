@@ -316,7 +316,7 @@ function poMatchCard(m) {
   return `<div class="card"><div class="card-h"><h2>Compared with purchase order <a href="#/po/${m.po_id}">${esc(m.po_number)}</a></h2>
     ${m.issues ? `<span class="badge b-REJECTED">${m.issues} difference${m.issues > 1 ? 's' : ''}${m.extra_cost_h ? ` · SAR ${sar(m.extra_cost_h)} more than ordered` : ''}</span>` : '<span class="badge b-RECEIVED">Matches the order</span>'}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Delivered so far</th><th class="num">Order price</th><th class="num">Invoice price</th><th>Check</th></tr></thead><tbody>
-    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
+    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
       <td class="num ${l.issues.includes('MORE_THAN_ORDERED') ? 'neg' : ''}">${n0(l.received_total)}</td><td class="num">${sar(l.po_price_h)}</td>
       <td class="num ${l.issues.includes('PRICE_HIGHER') ? 'neg' : ''}">${sar(l.invoice_price_h)}</td>
       <td>${l.issues.length ? l.issues.map((i) => `<div class="neg">${PO_ISSUE[i]}</div>`).join('') : '<span class="muted">OK</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -356,6 +356,7 @@ async function InvoiceDetail(main, { id }) {
       ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
+  addHistory(main, 'supplier_receipt', r.id);
   if (canFix) {
     $('#ifix', main).onclick = async () => {
       const done = await formModal({ title: 'Correct quantities', ok: 'Save the correction', note: '<p>Enter what really arrived. If an item never arrived, cancel the delivery and enter it again without it.</p>',
@@ -413,8 +414,8 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = true; read();
     const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
     const notes = [];
-    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
-    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${iName(l)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${iName(m)}</span>: <span>not found on the invoice</span></li>`);
     for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
     if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
     $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
@@ -445,7 +446,7 @@ async function Requests(main, _p, query) {
       <thead><tr><th>Request</th><th>Supplier</th><th>Status</th><th class="num">Invoices</th><th class="num">Total SAR</th><th>Due</th><th>Sent</th></tr></thead>
       <tbody>${list.map((p) => `<tr class="click" data-href="#/requests/${p.id}"><td><b>${esc(p.number)}</b></td><td>${esc(p.supplier_name)}</td><td>${prBadge(p.status)}${waitOwner(p) ? ' <span class="badge b-SUBMITTED">Waiting for administrator</span>' : ''}${p.status === 'PAID' ? `<div class="muted">${fmtDate(p.paid_date)} · ${esc(p.payment_ref || '')}</div>${p.paid_from ? `<div class="muted">${esc(p.paid_from)}</div>` : ''}` : ''}</td>
         <td class="num">${p.invoices}</td><td class="num"><b>${sar(p.total_h)}</b></td>
-        <td class="${p.due_date && p.due_date < state.me.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? 'neg' : ''}">${fmtDate(p.due_date)}</td><td class="muted">${fmtTime(p.created_at)}<div>${esc(p.created_by_name)}</div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No payment requests.</td></tr>'}</tbody>
+        <td class="${p.due_date && p.due_date < state.me.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? 'neg' : ''}">${fmtDate(p.due_date)}</td><td class="muted">${fmtTime(p.created_at)}<div>${esc(p.created_by_name)}</div></td></tr>`).join('') || (canOpen('requests/new') ? emptyRow(7, 'No payment requests yet. Start one from a supplier invoice.', '#/requests/new', 'New payment request') : emptyRow(7, 'No payment requests. Accounts send them here from supplier invoices.'))}</tbody>
       ${list.length ? `<tfoot><tr><td>Total</td><td></td><td></td><td></td><td class="num">${sar(list.reduce((a, p) => a + p.total_h, 0))}</td><td></td><td></td></tr></tfoot>` : ''}</table></div></div></div>`;
   clickRows(main);
   wireExport(main, `payment-requests-${state.me.today}`, () => [{ name: 'Payment requests', header: ['Request', 'Supplier', 'Status', 'Invoices', 'Subtotal', 'VAT', 'Total', 'Due', 'Sent', 'Paid on', 'Paid from', 'Payment ref'],
@@ -640,14 +641,14 @@ async function Yield(main, _p, query) {
       <div><div class="k">Raw cost</div><div class="v">${sar(T.input_value_h)}</div></div><div><div class="k">Output at cost</div><div class="v">${sar(T.output_value_h)}</div></div></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Used</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
+        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
       <div class="card"><div class="card-h"><h2>Produced</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Per raw unit</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
+        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Batches</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Batch</th><th>Used</th><th>Produced</th><th class="num">Per raw unit</th></tr></thead><tbody>
       ${r.batches.map((b) => `<tr><td>${fmtDate(b.production_date)}</td><td>#${b.id}<div class="muted">${esc(b.notes || '')} · ${esc(b.created_by_name)}</div></td>
-        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td>
-        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
+        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td>
+        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
       </tbody></table></div></div></div>`;
   onFilter(main, 'yf', '#/yield');
   wireExport(main, `factory-yield-${r.from}-to-${r.to}`, () => [
@@ -793,7 +794,7 @@ async function AuditLog(main, _p, query) {
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
       ${r.entries.map((a) => `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.at)}</td><td>${esc(a.user_name || 'System')}<div class="muted">${esc(ROLE_LABEL[a.user_role] || '')}</div></td>
-        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity === 'order' && a.entity_id ? ` <a href="#/orders/${a.entity_id}">view</a>` : a.entity === 'payment_request' ? ` <a href="#/requests/${a.entity_id}">view</a>` : a.entity === 'supplier_receipt' ? ` <a href="#/invoices/${a.entity_id}">view</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
+        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity_id ? ` ${recordLink(a.entity, a.entity_id, 'view')}` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
       </tbody></table></div>${r.entries.length >= 1000 ? '<div class="card-b muted">Showing the latest 1000 — narrow the filter.</div>' : ''}</div></div>`;
   onFilter(main, 'af', '#/audit');
   wireExport(main, `change-log-${r.from}-to-${r.to}`, () => [{ name: 'Change log', header: ['When', 'User', 'Role', 'Action', 'Details'],
@@ -988,7 +989,7 @@ async function FoodCost(main, _p, query) {
       ${fc.without_recipe || fc.without_price ? `<div class="card-b"><div class="note warn">${fc.without_recipe ? `${fc.without_recipe} product(s) have no recipe. ` : ''}${fc.without_price ? `${fc.without_price} product(s) have no transfer price.` : ''}</div></div>` : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>Recipe</th><th class="num">Recipe cost</th><th class="num">Transfer price</th><th class="num">Food cost</th></tr></thead><tbody>
       ${fc.rows.filter((r) => r.lines.length || r.price_h != null).map((r) => `<tr><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td>
-        <td>${r.lines.map((l) => `<div>${l.quantity} × ${esc(l.item_name)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
+        <td>${r.lines.map((l) => `<div>${l.quantity} × ${iName(l)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
         <td class="num">${r.recipe_cost_h == null ? '—' : `<b>${sar(r.recipe_cost_h)}</b>`}</td><td class="num">${sar(r.price_h)}</td>
         <td class="num ${r.food_cost_pct > 35 ? 'neg' : ''}"><b>${pc(r.food_cost_pct)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No factory product has a recipe or a transfer price yet.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Food cost = recipe cost ÷ transfer price. Recipe cost uses each ingredient\u2019s cost price on the day chosen above.</div></div>
@@ -1105,6 +1106,7 @@ async function SupplierAccount(main, { id }, query) {
           <td class="num">${x.charged_h ? sar(x.charged_h) : ''}</td><td class="num">${x.paid_h ? sar(x.paid_h) : ''}</td><td class="num">${sar(x.balance_h)}</td></tr>`).join('')}
         <tr class="total"><td></td><td></td><td><b>Balance at the end</b></td><td></td><td></td><td class="num"><b>${sar(r.statement.closing_h)}</b></td></tr></tbody></table></div></div>
     ${paidInv.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices paid</h3><div class="muted">Received in these dates.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(paidInv)}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'supplier', s.id);
   onFilter(main, 'sacf', `#/supplier-accounts/${s.id}`);
   $('#sascore', main).onclick = () => supplierScoreDialog(s.id);
   clickRows(main);

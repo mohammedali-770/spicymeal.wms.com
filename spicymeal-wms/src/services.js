@@ -143,6 +143,11 @@ function itemsById(db) {
   return m;
 }
 
+// every item's two names, for screens that list stock lines in Arabic (inactive items too: old lines still name them)
+function itemNames(db) {
+  return db.prepare('SELECT id, item_code, item_name, item_name_ar FROM items ORDER BY id').all();
+}
+
 function listItems(db, { warehouse_id, orderableOnly = false } = {}) {
   return db.prepare(`SELECT id, item_code, item_name, item_name_ar, category, unit, warehouse_id, orderable, reorder_level, photo FROM items
     WHERE active=1 ${warehouse_id ? 'AND warehouse_id=?' : ''} ${orderableOnly ? 'AND orderable=1' : ''}
@@ -420,12 +425,25 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
     if (!o) {
       const r = db.prepare('INSERT INTO orders (branch_id, warehouse_id, order_date, status, created_by, created_at) VALUES (?,?,?,?,?,?)')
         .run(user.branch_id, wh, date, 'DRAFT', user.id, now());
-      o = { id: Number(r.lastInsertRowid), status: 'DRAFT' };
+      o = { id: Number(r.lastInsertRowid), status: 'DRAFT', order_date: date };
     }
+    // what the department had already been sent, so a change to a sent order is written down with its lines
+    const had = o.status === 'SUBMITTED' ? new Map(db.prepare('SELECT item_id, requested_quantity q FROM order_items WHERE order_id=?').all(o.id).map((l) => [l.item_id, l.q])) : null;
     db.prepare('DELETE FROM order_items WHERE order_id=?').run(o.id);
     const ins = db.prepare('INSERT INTO order_items (order_id, item_id, requested_quantity) VALUES (?,?,?)');
     for (const [itemId, q] of clean) ins.run(o.id, itemId, q);
-    if (submit && o.status === 'DRAFT') db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+    if (submit && o.status === 'DRAFT') {
+      db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+      const dept = db.prepare('SELECT name FROM warehouses WHERE id=?').get(wh)?.name || 'the department';
+      audit(db, user, 'ORDER_SENT', 'order', o.id, `Order #${o.id} for ${o.order_date} sent to ${dept}: ${clean.size} item(s)`);
+    } else if (had) {
+      const diffs = [];
+      for (const itemId of new Set([...had.keys(), ...clean.keys()])) {
+        const from = had.get(itemId) || 0, to = clean.get(itemId) || 0;
+        if (from !== to) diffs.push({ item: items.get(itemId)?.item_code || String(itemId), from, to });
+      }
+      if (diffs.length) audit(db, user, 'ORDER_CHANGED', 'order', o.id, `Order #${o.id} changed by the branch: ${diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', ')}`, diffs);
+    }
     return getOrder(db, user, o.id);
   });
 }
@@ -776,10 +794,16 @@ function refreshOrderStatus(db, user, orderId) {
   if (!rows.length) return;
   const last = (k) => rows.map((r) => r[k]).sort().at(-1);
   const allDelivered = rows.every((r) => r.delivered_at);
-  if (allDelivered && !o.delivered_at) db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
+  if (allDelivered && !o.delivered_at) {
+    db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
+    audit(db, user, 'ORDER_DELIVERED', 'order', orderId, `Order #${orderId} delivered to the branch`);
+  }
   if (o.status === 'RECEIVED' || o.status === 'DISPATCHED') return;
   const status = rows.every((r) => r.loaded_at) ? 'DISPATCHED' : rows.every((r) => r.driver_id) ? 'ASSIGNED' : 'ACCEPTED';
-  if (status === 'DISPATCHED') db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+  if (status === 'DISPATCHED') {
+    db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+    audit(db, user, 'ORDER_DISPATCHED', 'order', orderId, `Order #${orderId} loaded on the car`);
+  }
   else if (status !== o.status) db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, orderId);
 }
 
@@ -1638,7 +1662,7 @@ function driverProfile(db, user, driverId, range = {}) {
 module.exports = {
   money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
-  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
+  AppError, today, stockOf, setReorderLevel, stockMap, listItems, itemNames, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,

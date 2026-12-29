@@ -327,6 +327,7 @@ async function JournalDetail(main, { id }) {
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Account</th><th>Branch</th><th>Note</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
       ${j.lines.map((l) => `<tr><td data-noi18n>${esc(accLabel(l))}</td><td data-noi18n>${esc(l.branch_name || '')}</td><td data-noi18n>${esc([l.party_name, l.memo].filter(Boolean).join(' · '))}</td><td class="num">${l.amount_h > 0 ? amt(l.amount_h) : ''}</td><td class="num">${l.amount_h < 0 ? amt(-l.amount_h) : ''}</td></tr>`).join('')}
       <tr class="total"><td colspan="3"><b>Total</b></td><td class="num"><b>${amt(dr)}</b></td><td class="num"><b>${amt(dr)}</b></td></tr></tbody></table></div></div></div>`;
+  addHistory(main, 'gl_journal', j.id);
   wireExport(main, '', () => []);
   const act = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   act('#jv-post', (b) => busy(b, async () => { await api('POST', `/api/gl/journals/${id}/decide`, { approve: true }); toast('Journal posted'); router(); }));

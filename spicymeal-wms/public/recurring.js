@@ -177,6 +177,7 @@ async function RecurringDetail(main, { id }) {
     ${done.length ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${done.map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'recurring_payment', d.id);
   // accounts send changes to the whole payment to the CFO, with a reason; the CFO's own are made straight away
   const askReason = (title, body) => modal({ title, body, ok: 'Send to the CFO', input: 'Reason' });
   const sent = (r, msg) => { toast(r.request_id ? 'Sent to the CFO for approval' : msg); router(); };
@@ -445,6 +446,7 @@ async function DuePaymentDetail(main, { id }) {
     ${o.requests.some((q) => q.status !== 'PENDING') ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${o.requests.filter((q) => q.status !== 'PENDING').map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'payment_occurrence', o.id);
   const on = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   const done = (msg) => { toast(msg); router(); };
   const send = async (method, path, body, msg) => { try { await api(method, path, body); done(msg); } catch (err) { toast(err.message, true); } };
