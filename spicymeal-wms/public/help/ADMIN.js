@@ -1712,6 +1712,7 @@ H("sma-map", "ADMIN", {
   steps: [
     ["**Draw an area**: tap the map to add pins, tap the first pin to close the shape, then choose its branch.","**ارسم منطقة**: اضغط على الخريطة لإضافة النقاط، ثم اضغط على أول نقطة لإغلاق الشكل، ثم اختر الفرع."],
     ["Tap an area to change it: drag a pin, delete one, give the area to another branch or delete it.","اضغط على منطقة لتعديلها: اسحب نقطة أو احذفها، أو اربط المنطقة بفرع آخر، أو احذفها."],
+    ["To go to a place, type its name in the search box above the map and press Enter.","للذهاب إلى مكان، اكتب اسمه في خانة البحث فوق الخريطة واضغط Enter."],
     ["**Try a customer** and tap a place to see which branch gets the order.","**جرّب موقع عميل** واضغط على مكان لترى أي فرع يستلم الطلب."],
     ["Press **Save**. Until then customers see no change, and **Undo** takes back the last one.","اضغط **حفظ**. قبل ذلك لا يتغير شيء عند العملاء، و**تراجع** يلغي آخر تعديل."]
   ],

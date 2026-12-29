@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const PUB = path.join(__dirname, '..', 'public');
 const src = fs.readFileSync(path.join(PUB, 'smamap.js'), 'utf8');
-const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
+const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapJoin, smapFind, smapIn, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const sq = (x, y, s = 1) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const area = (branch, ring, ...holes) => ({ id: branch + ring[0], branch, rings: [ring, ...holes] });
@@ -27,7 +27,7 @@ test('delivery map: a zone read and saved again is the same shape, and only chan
   assert.deepEqual(plain(M.smapChanged(areas, areas.map((a, i) => (i ? a : { ...a, branch: 'b' })))).sort(), ['a', 'b'], 'an area given to another branch changes both');
 });
 
-test('delivery map: a border may not cut itself, and areas of one branch may not share ground', () => {
+test('delivery map: a border may not cut itself, and areas that share ground are noticed', () => {
   assert.equal(M.smapSelfCuts(sq(0, 0)), false);
   assert.equal(M.smapSelfCuts([[0, 0], [1, 1], [1, 0], [0, 1]]), true);
   assert.equal(M.smapNextCuts([[0, 0], [2, 0], [2, 2]], [1, -1]), true);
@@ -39,6 +39,28 @@ test('delivery map: a border may not cut itself, and areas of one branch may not
   assert.equal(M.smapOverlap(a, area('a', sq(0, 0, 4))), true, 'the same area twice');
   assert.equal(M.smapOverlap(a, area('a', sq(6, 0))), false);
   assert.ok(Math.abs(M.smapSize([sq(50, 26, 0.01)]) - 1.111) < 0.01, 'square kilometres');
+});
+
+test('delivery map: overlapping areas of one branch become one area, and nothing else moves', () => {
+  const lib = require('../public/vendor/polygon-clipping/polygon-clipping.umd.min.js');
+  const far = area('a', sq(10, 0)), other = area('b', sq(1, 1)), list = [area('a', sq(0, 0, 4)), area('a', sq(3, 3, 4)), far, other];
+  const out = M.smapJoin(list, 'a', lib), own = out.filter((a) => a.branch === 'a');
+  assert.equal(own.length, 2);
+  assert.ok(out.includes(far) && out.includes(other), 'an area that touches nothing, and another branch, stay as they are');
+  const joined = own.find((a) => a !== far);
+  for (const p of [[1, 1], [3.5, 3.5], [6, 6]]) assert.equal(M.smapIn(p, joined), true, `${p} is still covered, the shared part too`);
+  assert.equal(M.smapIn([6, 1], joined), false);
+  assert.notDeepEqual(plain(joined.rings[0][0]), plain(joined.rings[0].at(-1)), 'the ring is kept open');
+  const apart = [far, other];
+  assert.equal(M.smapJoin(apart, 'a', undefined), apart, 'nothing to join needs no library');
+  assert.throws(() => M.smapJoin(list, 'a', undefined), 'never saved unjoined');
+});
+
+test('delivery map: a branch or a neighbourhood is found however its name is typed', () => {
+  const b = [{ id: 'q', name_en: 'Al Qatif', name_ar: 'القطيف', latitude: 26.5, longitude: 50 }], hoods = [['حي الأثير', 50.1, 26.4]];
+  for (const w of ['qatif', 'القطيف', 'قطيف']) assert.equal(M.smapFind(w, b, hoods)[0]?.branch, 'q', w);
+  assert.deepEqual(plain(M.smapFind('الاثير', b, hoods)), [{ name: 'حي الأثير', p: [50.1, 26.4] }]);
+  assert.equal(M.smapFind('x', b, hoods).length, 0);
 });
 
 test('delivery map: the nearest open branch that covers the customer gets the order', () => {
@@ -73,6 +95,10 @@ test('new-order alert: the first list only is remembered, then each order rings 
   assert.match(app, /if \(state\.me\) smaNotice\(j\.newest\)/);
 });
 
-test('delivery map: the street pictures are the only outside address allowed, on both hosts', () => {
-  for (const f of ['../vercel.json', '../src/server.js']) assert.match(fs.readFileSync(path.join(__dirname, f), 'utf8'), /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org;/, f);
+test('delivery map: OpenStreetMap’s pictures and search are the only outside addresses allowed, on both hosts', () => {
+  for (const f of ['../vercel.json', '../src/server.js']) {
+    const s = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    assert.match(s, /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org;/, f);
+    assert.match(s, /connect-src 'self' https:\/\/nominatim\.openstreetmap\.org;/, f);
+  }
 });

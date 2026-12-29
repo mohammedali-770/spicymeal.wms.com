@@ -1272,12 +1272,13 @@ built in steps.
     Orders. Browsers play the sound only after the person has clicked somewhere on the site.
   - **App Delivery Map** (`#/sma-map`, `public/smamap.js`): every branch's delivery areas on one map. Each tap adds a
     pin, closing the shape gives an area, and the area is given to a branch; pins are dragged, added or deleted;
-    **Undo**; **Try a customer** shows which branch gets the order (the nearest open one that covers the place); and the
+    **Undo**; areas of one branch that overlap are joined into one (`public/vendor/polygon-clipping`); a search box goes
+    to a branch, a neighbourhood or any place in OpenStreetMap; **Try a customer** shows which branch gets the order (the nearest open one that covers the place); and the
     residential streets with no delivery are coloured and listed by neighbourhood. Only branches that changed are saved
     (`set_branch_delivery_zone`, `clear_branch_delivery_zone`), and a zone somebody else changed meanwhile is refused.
     It replaces the GeoJSON upload and the typed list of area names. The street pictures come from
-    `https://tile.openstreetmap.org`, the only outside address the site's security policy allows for pictures; the
-    street data is `public/sma-streets.json` (OpenStreetMap and Overture Maps, ODbL).
+    `https://tile.openstreetmap.org`, the only outside address the site's security policy allows for pictures, and the place
+    search asks `https://nominatim.openstreetmap.org`, only when Enter is pressed; the street data is `public/sma-streets.json` (OpenStreetMap and Overture Maps, ODbL).
     Areas are drawn on the website; the phone app's link opens its Branches tab.
   - **First-order gift:** a promo code marked so is applied by the app itself for a customer who has never ordered, once
     per phone number. One can be on at a time, and it cannot make an order free.
