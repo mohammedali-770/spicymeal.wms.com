@@ -49,6 +49,11 @@ function smapInRing([x, y], r) {
   return inside;
 }
 const smapIn = (p, a) => smapInRing(p, a.rings[0]) && !a.rings.slice(1).some((r) => smapInRing(p, r));
+/** Which rings must be drawn backwards, so that every hole turns the other way from its border. */
+function smapBack(rings) {
+  const turn = rings.map((r) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + (p[0] - r[0][0]) * (q[1] - r[0][1]) - (q[0] - r[0][0]) * (p[1] - r[0][1]); }, 0) > 0);
+  return turn.map((t, k) => k > 0 && t === turn[0]);
+}
 /** Do two areas share ground? The app's database reads the shared part of ONE branch's areas as a hole, so they may not. */
 function smapOverlap(a, b) {
   const lines = (x) => x.rings.flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]]));
@@ -181,7 +186,8 @@ function smapView(box, cells, size, on) {
   map.addListener('zoom_changed', () => { if (now) branchMarks(); });
   const load = (id, rings) => {
     const shape = shapes.get(id);
-    shape.rings = rings; shape.poly.setPaths(rings.map((r) => r.map(smapLL)));
+    shape.rings = rings; shape.back = smapBack(rings); // Google cuts a hole out only when it turns the other way from its border
+    shape.poly.setPaths(rings.map((r, k) => (shape.back[k] ? [...r].reverse() : r).map(smapLL)));
     // only the pin that moved is read: an untouched stretch of border is saved with the very numbers it had
     shape.poly.getPaths().forEach((path, k) => {
       const moved = (edit) => {
@@ -190,8 +196,8 @@ function smapView(box, cells, size, on) {
         if (on.shape(id, next)) shape.rings = next;
         else setTimeout(() => { if (shapes.has(id)) load(id, shape.rings); }, 0); // after Google ends its own drag, or the refused shape stays drawn
       };
-      path.addListener('set_at', (i) => moved((r) => { r[i] = smapPin(path.getAt(i)); }));
-      path.addListener('insert_at', (i) => moved((r) => { r.splice(i, 0, smapPin(path.getAt(i))); }));
+      path.addListener('set_at', (i) => moved((r) => { r[shape.back[k] ? r.length - 1 - i : i] = smapPin(path.getAt(i)); }));
+      path.addListener('insert_at', (i) => moved((r) => { r.splice(shape.back[k] ? r.length - i : i, 0, smapPin(path.getAt(i))); }));
     });
   };
   const branchMarks = () => {
@@ -213,7 +219,7 @@ function smapView(box, cells, size, on) {
       const on1 = a.id === m.selected;
       if (!shapes.has(a.id)) {
         const poly = new g.Polygon({ map });
-        poly.addListener('click', (e) => { if (e.vertex !== undefined) on.pin(e.path || 0, e.vertex); else if (e.latLng && e.edge === undefined) tap(e); });
+        poly.addListener('click', (e) => { if (e.vertex !== undefined) { const k = e.path || 0, { rings, back } = shapes.get(a.id); on.pin(k, back[k] ? rings[k].length - 1 - e.vertex : e.vertex); } else if (e.latLng && e.edge === undefined) tap(e); });
         shapes.set(a.id, { poly, rings: [] });
       }
       const shape = shapes.get(a.id);
