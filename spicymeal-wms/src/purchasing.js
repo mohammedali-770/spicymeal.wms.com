@@ -231,6 +231,7 @@ function receivePO(db, user, poId, { date, invoice_no, notes, lines, override_re
   return db.tx(() => {
     const po = getPO(db, user, poId);
     if (!OPEN_FOR_RECEIVING.includes(po.status)) throw conflict(po.status === 'PENDING_APPROVAL' ? 'This purchase order is still waiting for approval' : 'This purchase order is not open for receiving');
+    if (!db.prepare('SELECT active FROM suppliers WHERE id=?').get(po.supplier_id)?.active) throw conflict('This supplier was switched off: switch it on again before receiving goods from it');
     const onPo = new Map(po.lines.map((l) => [l.item_id, l]));
     const out = [];
     for (const l of S.arr(lines)) {

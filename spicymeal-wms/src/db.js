@@ -2975,7 +2975,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -3257,6 +3257,7 @@ const LATE_COLUMNS = {
   // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
   fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
+  orders: ['branch_cancelled_at TEXT'],   // an undecided order the branch took back after its day: shown as cancelled, not as a department's rejection
   // issued_at: the time on the invoice · problem: what the ERP found wrong when it arrived (HASH, CHAIN) · an invoice ZATCA refused is
   // issued again by its till: when the office asked (reissue_at), and the new invoice (replaced_by there, replaces here)
   pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],

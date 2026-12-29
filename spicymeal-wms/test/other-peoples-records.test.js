@@ -49,6 +49,9 @@ test('branches: orders, counts, waste, photos, transfers, requests, checklists a
   assert.equal((await ok(a, 'GET', `/api/orders/${o.id}`)).id, o.id, 'its own branch opens it');
   await refuse(b, 'GET', `/api/orders/${o.id}`);
   await refuse(fac, 'GET', `/api/orders/${o.id}`, {}, 'the factory');
+  assert.ok((await ok(a, 'GET', `/api/history/order/${o.id}`)).lines.some((l) => l.action === 'ORDER_SENT'), 'its own branch reads the history');
+  await refuse(b, 'GET', `/api/history/order/${o.id}`);
+  await refuse(fac, 'GET', `/api/history/order/${o.id}`, {}, 'the factory');
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/receive`, { lines: [{ item_id: W, received_quantity: 5 }] });
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/cancel-late`);
   await refuse(fac, 'POST', `/api/orders/${o.id}/accept`, { lines: [{ item_id: W, accepted_quantity: 5 }] });
@@ -227,6 +230,7 @@ const SHARED = [
   [/^\/api\/ai\/mail\//, 'opens the message through the mailbox rules (aimail.test.js)'],
   [/^\/api\/(item-suppliers|supplier-contacts|supplier-scores|quotes\/files|factory\/recipes|menu-recipes|drivers|tasks|branches|items)\//, 'shared by the stores: suppliers, recipes, drivers, routes, item pictures'],
   [/^\/api\/maint\/assets\/:id\/(scan|report)$/, 'anyone who scans the label may see the simple page and report a problem'],
+  [/^\/api\/help\/videos\/:key\/file$/, 'the teaching videos are the same for everyone in the head office (helpvideos.test.js)'],
 ];
 test('every address with an id that a role below head office can reach is tried above or explained', () => {
   const below = ['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE', 'CASH_COLLECTOR', 'MARKETING', 'CALL_CENTER', 'GR_OFFICER', 'SCREEN'];

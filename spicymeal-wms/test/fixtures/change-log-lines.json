@@ -442,5 +442,11 @@
 "Written off (damaged): W0001 95",
 "iPad linked to POS till A of Safwa",
 "sandbox · VAT 399999999900003",
-"sent again"
+"sent again",
+"Order #3 for 2026-12-29 sent to Warehouse: 4 item(s)",
+"Order #3 changed by the branch: W0001 5→7, W0002 0→3",
+"Order #3 loaded on the car",
+"Order #3 delivered to the branch",
+"Created",
+"Order sent to the department"
 ]

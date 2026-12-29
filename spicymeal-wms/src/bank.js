@@ -725,10 +725,14 @@ function voidLine(db, user, lineId, body) {
 // ───────────────────────── reconciliation ─────────────────────────
 function monthFigures(db, accountId, month) {
   const lines = db.prepare(`${LINE_SELECT} WHERE l.account_id=? AND l.txn_date BETWEEN ? AND ? AND l.void_at IS NULL ORDER BY l.txn_date, l.id`).all(accountId, `${month}-01`, monthEnd(month)).map(dress);
-  const debits = lines.filter((l) => l.direction === 'DEBIT'), sum = (list, k) => list.reduce((a, l) => a + l[k], 0);
+  const debits = lines.filter((l) => l.direction === 'DEBIT'), credits = lines.filter((l) => l.direction === 'CREDIT'), sum = (list, k) => list.reduce((a, l) => a + l[k], 0);
   const open = debits.filter((l) => l.available_h > 0);
-  return { lines, open, figures: { line_count: lines.length, debit_count: debits.length, debit_h: sum(debits, 'amount_h'), matched_h: sum(debits, 'matched_h'), aside_h: sum(debits, 'aside_h'),
-    open_count: open.length, open_h: sum(open, 'available_h'), credit_count: lines.length - debits.length, credit_h: sum(lines.filter((l) => l.direction === 'CREDIT'), 'amount_h') } };
+  // money in that is in nobody's books yet: not booked to an account (Bank Lines to Book, including deposits shown by the bank),
+  // not tied to a customer receipt. A month cannot close while such a line exists (audit 28 Dec 2026, MO-2).
+  const openIn = credits.filter((l) => l.available_h > 0);
+  return { lines, open, openIn, figures: { line_count: lines.length, debit_count: debits.length, debit_h: sum(debits, 'amount_h'), matched_h: sum(debits, 'matched_h'), aside_h: sum(debits, 'aside_h'),
+    open_count: open.length, open_h: sum(open, 'available_h'), credit_count: credits.length, credit_h: sum(credits, 'amount_h'),
+    open_in_count: openIn.length, open_in_h: sum(openIn, 'available_h') } };
 }
 function reconciliation(db, user, { account_id, month } = {}) {
   canSee(user);
@@ -738,15 +742,15 @@ function reconciliation(db, user, { account_id, month } = {}) {
   const account = account_id ? getAccount(db, account_id) : accounts.find((a) => a.active) || accounts[0];
   const m = month === undefined || month === '' ? addDays(`${t.slice(0, 7)}-01`, -1).slice(0, 7) : month;   // last month by default
   if (!isMonth(m)) throw bad('Invalid month');
-  const { open, figures } = monthFigures(db, account.id, m);
+  const { open, openIn, figures } = monthFigures(db, account.id, m);
   const closing = db.prepare('SELECT c.*, u.name AS by_name FROM bank_closings c JOIN users u ON u.id=c.closed_by WHERE c.account_id=? AND c.month=? AND c.reopened_at IS NULL').get(account.id, m) || null;
   // recorded as paid in this month, by a method that passes through the bank, and not seen on any statement line
   const notAtBank = db.prepare(`${PAY_SELECT} AND p.paid_date BETWEEN ? AND ? AND p.method <> 'CASH' ORDER BY p.paid_date, p.id LIMIT 500`).all(`${m}-01`, monthEnd(m));
   const history = db.prepare(`SELECT c.month, c.closed_at, c.reopened_at, c.reopen_reason, c.note, c.debit_h, u.name AS by_name, r.name AS reopened_by_name FROM bank_closings c JOIN users u ON u.id=c.closed_by LEFT JOIN users r ON r.id=c.reopened_by
     WHERE c.account_id=? ORDER BY c.id DESC LIMIT 24`).all(account.id);
-  return { accounts, account: { id: account.id, name: account.name }, month: m, today: t, figures, open: open.slice(0, 500), not_at_bank: notAtBank, not_at_bank_h: notAtBank.reduce((a, p) => a + p.amount_h, 0),
+  return { accounts, account: { id: account.id, name: account.name }, month: m, today: t, figures, open: open.slice(0, 500), open_in: openIn.slice(0, 500), not_at_bank: notAtBank, not_at_bank_h: notAtBank.reduce((a, p) => a + p.amount_h, 0),
     closing, history, month_over: monthEnd(m) < t,
-    can_close: user.role === CFO && !closing && figures.line_count > 0 && figures.open_count === 0 && monthEnd(m) < t, can_reopen: user.role === CFO && !!closing };
+    can_close: user.role === CFO && !closing && figures.line_count > 0 && figures.open_count === 0 && figures.open_in_count === 0 && monthEnd(m) < t, can_reopen: user.role === CFO && !!closing };
 }
 function closeMonth(db, user, body) {
   cfoOnly(user, 'close a month');
@@ -758,6 +762,7 @@ function closeMonth(db, user, body) {
     const { figures } = monthFigures(db, account.id, body.month);
     if (!figures.line_count) throw conflict('There are no bank lines in this month. Import the statement first.');
     if (figures.open_count) throw conflict(`${figures.open_count} bank line(s) of this month are still to match or set aside`);
+    if (figures.open_in_count) throw conflict(`${figures.open_in_count} money-in line(s) of this month are not in the books yet. Book each one to an account or match it to a customer first.`);
     const cid = lastId(db.prepare('INSERT INTO bank_closings (account_id, month, debit_h, matched_h, aside_h, line_count, note, closed_by, closed_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(account.id, body.month, figures.debit_h, figures.matched_h, figures.aside_h, figures.line_count, text(body.note, 'Note', 300), user.id, now()));
     audit(db, user, 'BANK_MONTH_CLOSED', 'bank_account', account.id, `${account.name}: ${body.month} closed — SAR ${sar(figures.matched_h)} matched, SAR ${sar(figures.aside_h)} set aside`);

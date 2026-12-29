@@ -177,6 +177,7 @@ async function RecurringDetail(main, { id }) {
     ${done.length ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${done.map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'recurring_payment', d.id);
   // accounts send changes to the whole payment to the CFO, with a reason; the CFO's own are made straight away
   const askReason = (title, body) => modal({ title, body, ok: 'Send to the CFO', input: 'Reason' });
   const sent = (r, msg) => { toast(r.request_id ? 'Sent to the CFO for approval' : msg); router(); };
@@ -357,7 +358,7 @@ function filesCard(files, canEdit, kinds) {
       ${files.map((f) => `<tr class="${f.removed ? 'muted' : ''}"><td data-noi18n>${f.removed ? `<s>${esc(f.original_name)}</s>` : `<a href="/api/finance-files/${f.id}" target="_blank" rel="noopener"><b>${esc(f.original_name)}</b></a>`} <span class="muted">${fileSize(f.size)}</span></td>
         <td>${FILE_KIND[f.kind]}</td><td>${esc(f.by_name)}<div class="muted">${fmtTime(f.uploaded_at)}</div></td>
         <td>${f.removed ? `<span class="badge b-DRAFT">Removed</span><div class="muted">${esc(f.remove_reason || '')}</div>` : canEdit ? `<button class="btn sm danger no-print" data-frm="${f.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-    : '<div class="empty">No documents attached. PDF, JPEG or PNG, up to 5 MB each.</div>'}</div>`;
+    : '<div class="empty">No documents attached. PDF, JPEG or PNG, up to 4 MB each; photos are made smaller before they are sent.</div>'}</div>`;
 }
 function wireFiles(main, owner) {
   const add = $('#fadd', main), input = $('#ffile', main);
@@ -366,7 +367,13 @@ function wireFiles(main, owner) {
     input.onchange = async () => {
       const file = input.files[0]; if (!file) return;
       if (file.size > 5e6) return toast('The file is too large (at most 5 MB)', true);
-      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(file); });
+      // photos are made smaller in the browser first: the hosted site refuses a request over 4.5 MB before the ERP sees it
+      let data;
+      try {
+        data = /^image\/(jpeg|png)$/.test(file.type) && typeof shrinkPhoto === 'function' ? await shrinkPhoto(file, 1600)
+          : await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(file); });
+      } catch (e) { return toast(e.message, true); }
+      if (data.length > 4e6) return toast('The file is too large to upload (at most 4 MB). Shrink the PDF or take the photo again at a lower quality.', true);
       await busy(add, async () => { await api('POST', '/api/finance-files', { ...owner, kind: $('#fkind', main).value, file_name: file.name, data }); toast('Document attached'); router(); });
     };
   }
@@ -439,6 +446,7 @@ async function DuePaymentDetail(main, { id }) {
     ${o.requests.some((q) => q.status !== 'PENDING') ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${o.requests.filter((q) => q.status !== 'PENDING').map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'payment_occurrence', o.id);
   const on = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   const done = (msg) => { toast(msg); router(); };
   const send = async (method, path, body, msg) => { try { await api(method, path, body); done(msg); } catch (err) { toast(err.message, true); } };

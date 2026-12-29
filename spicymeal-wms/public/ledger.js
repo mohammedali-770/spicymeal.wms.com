@@ -32,7 +32,9 @@ const refreshBtn = () => (canBook() ? '<button class="btn" id="bk-refresh" type=
 const wireRefresh = (main) => { const b = $('#bk-refresh', main); if (b) b.onclick = () => refreshBooks(b); };
 
 // Where an automatic entry came from, as a link to that record (when there is a screen for it).
-function sourceLink(e) {
+// the address of the record behind an automatic entry, or '' when this login has no screen for it
+function sourceLink(e) { const h = sourceHref(e); return hasScreen(h) ? h : ''; }
+function sourceHref(e) {
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source || '').split(':');
   return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, ROS: `#/due-payments/${a}`, RPO: `#/recurring/${a}`, RPS: `#/recurring/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
@@ -48,7 +50,7 @@ const sourceLabel = (e) => (e.journal_id || e.kind !== 'AUTO' ? GL_KIND_LABEL[e.
 async function BooksHome(main) {
   const r = await GET('/api/gl/dashboard');
   const k = r.kpi, tm = r.this_month, lm = r.last_month;
-  const tile = (v, l, href, hot) => `<a class="card tile money-t ${hot ? 'hot' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  const tile = (v, l, href, hot) => (hasScreen(href) ? `<a class="card tile money-t ${hot ? 'hot' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>` : `<div class="card tile money-t ${hot ? 'hot' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`);
   main.innerHTML = head('Books Dashboard', `<span>Worked out from the books</span> · <span data-noi18n>${fmtDate(r.today)}</span>`, `${refreshBtn()}<a class="btn primary" href="#/balance-sheet">Balance Sheet</a><a class="btn" href="#/profit-loss">Profit &amp; Loss</a>`) + `<div class="stack">
     ${salesNote(r.sales_link)}
     <div class="tiles">
@@ -325,6 +327,7 @@ async function JournalDetail(main, { id }) {
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Account</th><th>Branch</th><th>Note</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
       ${j.lines.map((l) => `<tr><td data-noi18n>${esc(accLabel(l))}</td><td data-noi18n>${esc(l.branch_name || '')}</td><td data-noi18n>${esc([l.party_name, l.memo].filter(Boolean).join(' · '))}</td><td class="num">${l.amount_h > 0 ? amt(l.amount_h) : ''}</td><td class="num">${l.amount_h < 0 ? amt(-l.amount_h) : ''}</td></tr>`).join('')}
       <tr class="total"><td colspan="3"><b>Total</b></td><td class="num"><b>${amt(dr)}</b></td><td class="num"><b>${amt(dr)}</b></td></tr></tbody></table></div></div></div>`;
+  addHistory(main, 'gl_journal', j.id);
   wireExport(main, '', () => []);
   const act = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   act('#jv-post', (b) => busy(b, async () => { await api('POST', `/api/gl/journals/${id}/decide`, { approve: true }); toast('Journal posted'); router(); }));

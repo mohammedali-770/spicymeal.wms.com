@@ -7,6 +7,7 @@ const { verifyPassword, verifyNobody, hashPassword, newToken, hashToken } = requ
 const A = require('./accounts');
 const { backupNow } = require('./backup');
 const S = require('./services');
+const HY = require('./history');
 const F = require('./finance');
 const PY = require('./payables');
 const RC = require('./recurring');
@@ -136,6 +137,7 @@ const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
 const ES = require('./esign');
+const HV = require('./helpvideos');
 const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -157,6 +159,9 @@ function route(method, pattern, roles, handler, opts = {}) {
 }
 
 // Until a temporary password is replaced, only these routes answer.
+// A document sent from the browser (HR papers, leave papers) travels as base64 JSON; Vercel refuses request bodies over 4.5 MB before the
+// code runs, so the website shrinks photos first and the limit here matches the message it shows (src/hr.js HR_FILE_MAX).
+const HR_FILE_BODY = 4.4 * 1024 * 1024;
 const FIRST_LOGIN_ROUTES = new Set(['GET /api/me', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/logout']);
 // Someone who needs an authenticator and has none yet: only these routes answer until it is set up (src/mfa.js).
 const MFA_SETUP_ROUTES = new Set([...FIRST_LOGIN_ROUTES, 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
@@ -165,9 +170,9 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // The General Manager login only looks. It may read what the head office reads (anything open to everyone, the
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
-const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
+const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read', 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
 const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
-  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
+  '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/hr/payroll/:id/bank-file', '/api/hr/payroll/bank-test', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
 const GM_OWN = (pattern) => pattern === '/api/me' || pattern.startsWith('/api/me/') || pattern.startsWith('/api/mail/');
@@ -309,6 +314,8 @@ route('POST', '/api/me/password', [], ({ db, user, body, token }) => {
 
 // Shared reference data
 route('GET', '/api/sources', [BR, MGR, ACC, CFO, ADM], ({ db }) => S.listSources(db));
+// the two names of every item, so the Arabic site can put the Arabic name first on each line (any signed-in role)
+route('GET', '/api/items/names', [BR, MGR, ACC, CFO, ADM, DRV, SUP, TEC, 'CASH_COLLECTOR', 'MARKETING', 'GR_OFFICER', 'HR_MANAGER', 'EMPLOYEE', 'CALL_CENTER'], ({ db }) => S.itemNames(db));
 route('GET', '/api/items', [BR, MGR, ACC, CFO], ({ db, user, query }) => (
   user.role === BR ? S.listItems(db, { warehouse_id: Number(query.source) || 1, orderableOnly: true })
     : user.role === MGR ? S.listItems(db, { warehouse_id: user.warehouse_id || 1 })
@@ -320,6 +327,8 @@ route('DELETE', '/api/items/:id/photo', [MGR, ADM], ({ db, user, params }) => S.
 route('GET', '/api/branches', [MGR, ACC, CFO], ({ db, query }) => S.listBranches(db, { withRoutes: query.routes === '1' }));
 route('GET', '/api/orders', [BR, MGR, ACC, CFO], ({ db, user, query }) => S.listOrders(db, user, query));
 route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S.getOrder(db, user, params.id));
+// The history of one record (who created, changed or cancelled it): who may open the record may read it.
+route('GET', '/api/history/:entity/:id', [], ({ db, user, params }) => HY.recordHistory(db, user, params.entity, params.id));
 
 // Branch
 route('GET', '/api/branch/home', [BR], ({ db, user }) => S.branchHome(db, user));
@@ -1376,6 +1385,12 @@ route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
 // E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; only the people on a document see it
 route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
 route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
+// Teaching videos in the Help panel (src/helpvideos.js): head-office logins watch them, the administrator uploads them
+route('GET', '/api/help/videos', HV.HQ_ROLES, ({ db, user }) => HV.list(db, user));
+route('GET', '/api/help/videos/admin', [ADM], ({ db }) => HV.adminList(db));
+route('GET', '/api/help/videos/:key/file', HV.HQ_ROLES, ({ db, user, params }) => HV.file(db, user, params.key));
+route('POST', '/api/help/videos', [ADM], ({ db, user, body }) => HV.upload(db, user, body), { maxBody: 4.5e6 });
+route('DELETE', '/api/help/videos/:key', [ADM], ({ db, user, params }) => HV.remove(db, user, params.key));
 route('GET', '/api/sign/docs/:id', [], ({ db, user, params }) => ES.get(db, user, params.id));
 route('GET', '/api/sign/docs/:id/file', [], ({ db, user, params }) => ES.file(db, user, params.id));
 route('PUT', '/api/sign/docs/:id/pages', [], ({ db, user, params, body }) => ES.setPages(db, user, params.id, body));
@@ -1486,7 +1501,7 @@ route('GET', '/api/hr/punches', EVERYONE, ({ db, user, query }) => HT.dayPunches
 route('GET', '/api/hr/punches/:id/selfie', EVERYONE, ({ db, user, params }) => HT.getSelfie(db, user, params.id));
 route('POST', '/api/hr/fixes', EVERYONE, ({ db, user, body }) => HT.askFix(db, user, body));
 route('GET', '/api/hr/leave', EVERYONE, ({ db, user, query }) => HT.myLeave(db, user, query));
-route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: 8 * 1024 * 1024 });
+route('POST', '/api/hr/leave', EVERYONE, ({ db, user, body }) => HT.askLeave(db, user, body), { maxBody: HR_FILE_BODY });
 route('GET', '/api/hr/leave/:id/document', EVERYONE, ({ db, user, params }) => HT.getLeaveDoc(db, user, params.id));
 route('GET', '/api/hr/leave-types', EVERYONE, ({ db, user }) => HT.leaveTypes(db, user));
 route('GET', '/api/hr/holidays', EVERYONE, ({ db, user, query }) => HT.listHolidays(db, user, query));
@@ -1535,7 +1550,7 @@ route('POST', '/api/hr/people/:id/salary', ['HR_MANAGER'], ({ db, user, params, 
 route('POST', '/api/hr/people/:id/login', ['HR_MANAGER', ADM], ({ db, user, params, body }) => HRC.linkLogin(db, user, params.id, body));
 route('DELETE', '/api/hr/people/:id/login/:uid', ['HR_MANAGER', ADM], ({ db, user, params }) => HRC.unlinkLogin(db, user, params.id, params.uid));
 route('GET', '/api/hr/logins', ['HR_MANAGER', ADM], ({ db, user }) => HRC.linkableLogins(db, user));
-route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: 8 * 1024 * 1024 });
+route('POST', '/api/hr/people/:id/documents', EVERYONE, ({ db, user, params, body }) => HRC.addDocument(db, user, params.id, body), { maxBody: HR_FILE_BODY });
 route('GET', '/api/hr/documents/:id', EVERYONE, ({ db, user, params }) => HRC.getDocument(db, user, params.id));
 route('POST', '/api/hr/documents/:id', ['HR_MANAGER'], ({ db, user, params, body }) => HRC.decideDocument(db, user, params.id, body));
 route('GET', '/api/hr/custody', ['HR_MANAGER', ADM, CFO, ACC], ({ db, user }) => HCU.listCustody(db, user));
@@ -1693,6 +1708,22 @@ function readRaw(req, max) {
     req.on('error', reject);
   });
 }
+// A stored video, served whole or in the piece the player asks for (Range), so that it can start fast and be scrolled.
+function sendRange(req, res, out) {
+  const size = out.data ? out.data.length : fs.statSync(out.file).size;
+  const head = { 'Content-Type': out.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=31536000, immutable' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  let start = 0, end = size - 1;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; } else { start = Math.max(0, size - Number(m[2])); }
+    if (!(start <= end && start < size)) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  } else res.writeHead(200, { ...head, 'Content-Length': size });
+  if (req.method === 'HEAD') return res.end();
+  if (out.data) return res.end(Buffer.from(out.data.buffer, out.data.byteOffset + start, end - start + 1));
+  return fs.createReadStream(out.file, { start, end }).on('error', () => res.destroy()).pipe(res);
+}
+
 function readBody(req, max = 1e6) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -1776,70 +1807,76 @@ function createServer({ dbFile, timers = true }) {
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));
-  // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out
+  // every minute: reminders (requests due, calendar, morning summary) and WhatsApp messages waiting to go out.
+  // On Vercel one call has 60 seconds (vercel.json maxDuration), so the whole run shares ONE deadline: each job is started only
+  // while enough time is left (the ones that matter most come first), the jobs that work in pieces are handed the deadline, and
+  // the time of the run's end is written down whatever happened, so System health never shows a job as "not running" because a
+  // slow one before it took the minute. MINUTE_BUDGET_MS changes the total (tests use a small one).
   const minute = async () => {
-    try { const r = N.runReminders(db); if (r.requests || r.events || r.digests) changes += 1; } catch (e) { failMinute('Reminder check', e); }
-    // Call Centre: calls that never got an end, and phone orders no branch has answered
-    try { if (CALLS.minute(db)) changes += 1; } catch (e) { failMinute('Call centre check', e); }
-    try { await WA.processOutbox(db); } catch (e) { failMinute('WhatsApp sending', e); }
-    // quotation requests that need another try, and the photos and PDFs suppliers answered with
-    try { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); if (r.sent || r.failed || f) changes += 1; } catch (e) { failMinute('Quotation requests', e); }
-    // campaign levels a person pressed Send for: the next customers in line
-    try { const r = await CRMSEND.minute(db); if (r.sent || r.failed || r.finished) changes += 1; } catch (e) { failMinute('Campaign sending', e); }
-    try { if (RATE.closeDue(db)) changes += 1; } catch (e) { failMinute('Ratings', e); }
-    // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
-    // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
-    const social = SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e));
-    // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
-    const mailed = RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e));
-    // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
-    // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). On Vercel a call has 60 seconds:
-    // see deploy/VERCEL-SUPABASE.md.
-    // The sync works in pieces: it stops after LW_BUDGET_MS (default 40 s) and goes on from there at the next minute.
-    // Delivery drivers goes first: once the hourly pass has finished it reads the shared store, which is quick.
-    if (LM.configured(process.env, db)) {
-      const deadline = Date.now() + Number(process.env.LW_BUDGET_MS || 40e3);
-      let took = null;
-      try { took = await dtTick(); if (took) changes += 1; } catch (e) { failMinute('Delivery drivers collection', e); }
-      // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
-      let rebuilt = null;
-      if (!took && new Date().getUTCMinutes() % 2 === 0) {
-        try { rebuilt = await DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }); if (rebuilt) changes += 1; } catch (e) { failMinute('Delivery drivers rebuild', e); }
+    const until = Date.now() + Number(process.env.MINUTE_BUDGET_MS || 50e3);
+    const left = () => until - Date.now();
+    // run a job if at least `need` ms are left; a job's failure is written down and never stops the next one
+    const step = async (name, need, fn) => { if (left() < need) return null; try { const r = await fn(); if (r) changes += 1; return r; } catch (e) { failMinute(name, e); return null; } };
+    try {
+      await step('Reminder check', 0, () => { const r = N.runReminders(db); return !!(r.requests || r.events || r.digests); });
+      // Call Centre: calls that never got an end, and phone orders no branch has answered
+      await step('Call centre check', 1e3, () => CALLS.minute(db));
+      // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
+      await step('LazyWait check', 1e3, () => LWA.watch(db));
+      await step('Morning sales alerts', 1e3, () => SIA.tellMorning(db));
+      await step('WhatsApp sending', 5e3, async () => { await WA.processOutbox(db, { deadline: until - 2e3 }); return false; });
+      // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
+      // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
+      const social = left() > 10e3 ? SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e)) : null;
+      // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
+      const mailed = left() > 10e3 ? RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e)) : null;
+      // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
+      // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). See deploy/VERCEL-SUPABASE.md.
+      // The sync works in pieces: it stops at its deadline (LW_BUDGET_MS, default 40 s, never past the run's own) and goes on
+      // from there at the next minute. Delivery drivers goes first: once the hourly pass has finished it reads the shared store.
+      if (LM.configured(process.env, db) && left() > 5e3) {
+        const deadline = Math.min(until - 5e3, Date.now() + Number(process.env.LW_BUDGET_MS || 40e3));
+        const took = await step('Delivery drivers collection', 0, () => dtTick());
+        // a history rebuild asked for by the administrator: one day every second minute, so the orders sync keeps its turn
+        let rebuilt = null;
+        if (!took && new Date().getUTCMinutes() % 2 === 0) rebuilt = await step('Delivery drivers rebuild', 2e3, () => DC.rebuildTick(db, LM.fromEnv(process.env, db), { deadline }));
+        // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
+        let filled = null;
+        if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
+          filled = true;
+          await step('Till sales reading', 2e3, async () => { const r = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (!r) filled = false; return r; });
+        }
+        if (!rebuilt && !filled) await step('LazyWait sync', 2e3, () => siTick(Date.now(), { deadline }));
       }
-      // Till Sales: the day's sales and till closings, on the other minutes while there is a day to read
-      let filled = null;
-      if (!took && new Date().getUTCMinutes() % 2 === 1 && LD.due(db)) {
-        try { filled = await LD.tick(db, LM.fromEnv(process.env, db), { deadline }); if (filled) changes += 1; } catch (e) { filled = true; failMinute('Till sales reading', e); }
-      }
-      try { if (!rebuilt && !filled && await siTick(Date.now(), { deadline })) changes += 1; } catch (e) { failMinute('LazyWait sync', e); }
-    }
-    // told in the bell: LazyWait not answering, the morning's serious sales alerts, and Google review answers waiting for approval
-    try { if (LWA.watch(db)) changes += 1; } catch (e) { failMinute('LazyWait check', e); }
-    try { if (SIA.tellMorning(db)) changes += 1; } catch (e) { failMinute('Morning sales alerts', e); }
-    try { if (SOC.tellReviews(db)) changes += 1; } catch (e) { failMinute('Review reminder', e); }
-    // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
-    try { if (await PZ.reportPending(db)) changes += 1; } catch (e) { failMinute('ZATCA reporting', e); }
-    // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
-    try { if (await TX.run(db)) changes += 1; } catch (e) { failMinute('ZATCA clearance', e); }
-    // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
-    try { if (MSP.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens campaigns', e); }
-    // and an urgent message whose time is over (src/msurgent.js)
-    try { if (MSU.expire(db).ended) changes += 1; } catch (e) { failMinute('Menu screens urgent messages', e); }
-    // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
-    try { await TV.publishFeeds(db); } catch (e) { failMinute('Menu screens feed files', e); }
-    // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
-    try { if (MSW.watch(db).offline) changes += 1; } catch (e) { failMinute('Menu screens watch', e); }
-    // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
-    try { await STAMPW.push(db); } catch (e) { console.error('Wallet cards could not be updated:', e.code || e.message); }
-    await crmAfterNight();
-    await social;
-    await mailed;
-    PROB.beat(db, 'minute');
+      // quotation requests that need another try, and the photos and PDFs suppliers answered with
+      await step('Quotation requests', 5e3, async () => { const r = await WA.sendQuotes(db); const f = await WA.fetchQuoteFiles(db); return !!(r.sent || r.failed || f); });
+      // campaign levels a person pressed Send for: the next customers in line
+      await step('Campaign sending', 5e3, async () => { const r = await CRMSEND.minute(db, { deadline: Math.min(until - 2e3, Date.now() + 20e3) }); return !!(r.sent || r.failed || r.finished); });
+      await step('Ratings', 1e3, () => RATE.closeDue(db));
+      await step('Review reminder', 1e3, () => SOC.tellReviews(db));
+      // ZATCA: report the tills' signed invoices (does nothing until a till is linked to ZATCA)
+      await step('ZATCA reporting', 5e3, () => PZ.reportPending(db));
+      // and the invoices to companies, which ZATCA clears (src/einvoice.js), after making those due from the tills (src/tilltax.js)
+      await step('ZATCA clearance', 5e3, () => TX.run(db));
+      // menu screens: a campaign whose last day is over is marked as ended, so the screens stop keeping its files (src/msplan.js)
+      await step('Menu screens campaigns', 1e3, () => MSP.expire(db).ended);
+      // and an urgent message whose time is over (src/msurgent.js)
+      await step('Menu screens urgent messages', 1e3, () => MSU.expire(db).ended);
+      // menu screens: the feed files of linked TVs that a change did not manage to write (does nothing without a file storage)
+      await step('Menu screens feed files', 3e3, async () => { await TV.publishFeeds(db); return false; });
+      // menu screens: a screen that went silent is told once, in the bell (src/mswatch.js)
+      await step('Menu screens watch', 1e3, () => MSW.watch(db).offline);
+      // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
+      await step('Wallet cards', 3e3, async () => { await STAMPW.push(db); return false; });
+      if (left() > 2e3) await crmAfterNight();
+      if (social) await social;
+      if (mailed) await mailed;
+    } finally { PROB.beat(db, 'minute'); }
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
-  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db));
+  const dtTick = DC.scheduler(db, LM.fromEnv(process.env, db), { onError: (e) => failMinute('Delivery drivers collection', e) });
   // the shared LazyWait orders sync (Sales Intelligence, Delivery drivers, Customer insights): hourly list pass, night detail pass
-  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
+  const siTick = LY.scheduler(db, LM.fromEnv(process.env, db), { onError: (e) => failMinute('LazyWait sync', e), afterNight: (d, nowMs) => afterNight.forEach((fn) => fn(d, nowMs)) });
   // Customer insights reads the shared LazyWait store. It keeps an encrypted copy of each customer mobile through the sync's phone
   // hook, and after the sync's night pass it checks history days, rebuilds the profiles and reads LazyWait's campaign records.
   if (CRMCORE.keysConfigured()) require('./lwsync').onPhone(CRMK.phoneHook(CRMCORE.keysFromEnv()));
@@ -1993,6 +2030,7 @@ function createServer({ dbFile, timers = true }) {
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout' && !r.quiet) changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
+        if (out.range) return sendRange(req, res, out); // a video: the player asks for pieces of it and jumps about
         // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': out.keep ? 'private, max-age=31536000, immutable' : out.name || PRIVATE_FILES.test(r.pattern) ? 'private, no-store' : 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });

@@ -13,6 +13,7 @@ const H = require('./hr');
 const T = require('./hrtime');
 const N = require('./notify');
 const C = require('./hrcustody');
+const ST = require('./staff');
 const { AppError, bad, notFound, conflict, id, audit, now, today, addDays } = S;
 const { HR, CFO, ACC, isHr, hrOnly, canReadPay, txt, reqDay, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, J,
   staffRow, staffOf, myStaff, logPayView, salaryOn, totalOf, sarToH, lastId } = H.internal;
@@ -70,6 +71,10 @@ function loadPay(db, month, runId = null) {
     types: new Map(db.prepare('SELECT * FROM hr_leave_types').all().map((t) => [t.id, t])),
     // an app store reviewer's demo login is never paid
     demo: new Set(db.prepare('SELECT l.staff_id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE u.demo=1').all().map((r) => r.staff_id)),
+    // a final settlement approved or paid: nothing is paid after its last day, whatever the staff list says
+    // (a settlement whose last day is before the person's current start date belongs to an earlier employment: they came back)
+    settled: new Map(db.prepare("SELECT staff_id, last_day, status FROM hr_settlements WHERE status IN ('APPROVED','PAID') ORDER BY last_day").all()
+      .filter((r) => !(bulk.profiles.get(r.staff_id)?.start_date > r.last_day)).map((r) => [r.staff_id, r])),
   };
   return bulk;
 }
@@ -99,7 +104,9 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
   if (!records) return null;
   const sal = records[records.length - 1];
   const from = p.start_date && p.start_date > ms ? p.start_date : ms;
-  const to = s.status === 'LEFT' && s.left_on && s.left_on < me ? s.left_on : me;
+  const settled = bulk.pay.settled?.get(sid);
+  let to = s.status === 'LEFT' && s.left_on && s.left_on < me ? s.left_on : me;
+  if (settled && settled.last_day < to) to = settled.last_day;
   if (from > to) return null;
   const notes = [];
   const fullMonth = from === ms && to === me;
@@ -116,6 +123,8 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
   const inRange = (d) => d.day >= from && d.day <= to;
   const absent = mv.days.filter((d) => inRange(d) && d.status.includes('ABSENT')).map((d) => d.day), absentDays = absent.length;
   const noPunch = absentDays > 0 && !mv.days.some((d) => inRange(d) && d.punches), noSchedule = !mv.days.some((d) => inRange(d) && (d.scheduled || d.punches || d.leave));
+  // scheduled days whose shift has no times are never judged absent; the payroll check NO_TIMES points them out
+  const noTimesDays = mv.days.filter((d) => inRange(d) && d.status.includes('NO_TIMES')).length;
   if (noPunch) notes.push('No clock-ins at all this month: check the absences before approving');
   // leave without pay and sick leave tiers
   let sickH = 0, sick75 = 0, sickUnpaid = 0;
@@ -169,7 +178,7 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
     other_ded_h: otherDed, gosi_emp_h: gosiEmp, gosi_er_h: gosiEr, advance_h: advance, gross_h: gross, net_h: net,
     detail: { paid_days: paidDays, from, to, salary: { basic_h: sal.basic_h, housing_h: sal.housing_h, transport_h: sal.transport_h, food_h: sal.food_h, other_h: sal.other_h },
       housing_h: housing, ...(parts.length > 1 ? { pay_parts: parts.map((x) => ({ from: x.from, days: x.days, total_h: totalOf(x.sal) })) } : {}),
-      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_days: lateDays.length, late_worth_h: lateWorth, late_choice: lateChoice, late_free_min: st.late_free_min, overtime_min: otMin, ot_cap_h: st.ot_cap_h, ...(noPunch ? { no_punch: true } : {}), ...(noSchedule ? { no_schedule: true } : {}), ...(advanceCut ? { advance_cut_h: advanceCut } : {}), bank: bankMark(p.iban),
+      absent_days: absentDays, unpaid_days: unpaidDays, sick_75_days: sick75, sick_unpaid_days: sickUnpaid, late_min: lateMin, late_days: lateDays.length, late_worth_h: lateWorth, late_choice: lateChoice, late_free_min: st.late_free_min, overtime_min: otMin, ot_cap_h: st.ot_cap_h, ...(noPunch ? { no_punch: true } : {}), ...(noSchedule ? { no_schedule: true } : {}), ...(noTimesDays ? { no_times_days: noTimesDays } : {}), ...(advanceCut ? { advance_cut_h: advanceCut } : {}), bank: bankMark(p.iban),
       gosi: { ...g, saudi: !!p.saudi }, advances: adv, items: items.map((i) => ({ id: i.id, kind: i.kind, amount_h: i.amount_h, reason: i.reason })), notes },
   };
 }
@@ -177,7 +186,8 @@ function computeLine(db, sid, month, runId, bulk = loadPay(db, month, runId)) {
 // ───────────────────────── payroll runs ─────────────────────────
 const COUNTED = ['basic_h', 'allowances_h', 'overtime_h', 'additions_h', 'absence_h', 'late_h', 'sick_h', 'other_ded_h', 'gosi_emp_h', 'gosi_er_h', 'advance_h', 'gross_h', 'net_h'];
 // who worked in the month: current staff, and those who left during or after it
-const inMonth = (bulk, month) => [...bulk.staff.values()].filter((s) => !bulk.pay.demo.has(s.id) && (s.status === 'ACTIVE' || (s.status === 'LEFT' && s.left_on >= monthStart(month))))
+const inMonth = (bulk, month) => [...bulk.staff.values()].filter((s) => !bulk.pay.demo.has(s.id) && (s.status === 'ACTIVE' || (s.status === 'LEFT' && s.left_on >= monthStart(month)))
+  && !(bulk.pay.settled?.get(s.id)?.last_day < monthStart(month)))
   .sort((a, b) => (a.staff_no < b.staff_no ? -1 : a.staff_no > b.staff_no ? 1 : 0));
 const computeAll = (db, month, runId, bulk) => inMonth(bulk, month).map((s) => computeLine(db, s.id, month, runId, bulk)).filter(Boolean);
 const total = (lines, k) => lines.reduce((a, l) => a + l[k], 0);
@@ -224,6 +234,12 @@ function checksOf(bulk, month, lines, prev, run = null) {
     is((l) => old.get(l.staff_id) && bankMark(file(l).iban) !== old.get(l.staff_id)).map((l) => ({ ...l, note: `${old.get(l.staff_id)} → ${bankMark(file(l).iban) || '—'}` })));
   add('NO_PUNCH', 'LOOK', 'attendance', 'On the schedule, but never clocked in all month', 'They are counted as absent and lose that pay. Check that it is true.', is((l) => l.detail.no_punch));
   add('NO_SCHEDULE', 'LOOK', 'attendance', 'No schedule or usual hours: absences cannot be seen', 'They are paid the full month. Put them on a schedule, or set the usual hours in the file.', is((l) => l.detail.no_schedule));
+  add('NO_TIMES', 'LOOK', 'attendance', 'On a schedule whose shifts have no times: absences cannot be seen', 'Those days are paid even without a clock-in. Give the shifts their times on Staff > Workplaces, or set the usual hours in the file.', is((l) => l.detail.no_times_days).map((l) => ({ ...l, note: `${l.detail.no_times_days} days` })));
+  // settled before this month and still active: not paid, and nobody would notice. Came back? A new start date in the file brings them back to the payroll.
+  if (!done) add('SETTLED_ACTIVE', 'LOOK', 'file', 'Final settlement paid, but still active: not in this payroll', 'If they came back to work, put the new start date in the file and they are paid again. If not, mark them as left.',
+    [...bulk.staff.values()].filter((s) => s.status === 'ACTIVE' && !paid.has(s.id) && bulk.pay.settled?.get(s.id)?.last_day < monthStart(month)).map((s) => ({ staff_id: s.id, note: bulk.pay.settled.get(s.id).last_day })));
+  add('SETTLED', 'LOOK', 'file', 'Final settlement made: paid only up to the last day', 'Nothing is paid after the last day of the settlement. Check that the last day is right and that the person is marked as left.',
+    is((l) => bulk.pay.settled?.has(l.staff_id)).map((l) => ({ ...l, note: `${bulk.pay.settled.get(l.staff_id).last_day}${bulk.staff.get(l.staff_id)?.status === 'LEFT' ? '' : ' · not yet marked as left'}` })));
   if (run?.status === 'DRAFT') add('LATE_CHOOSE', 'LOOK', 'attendance', 'Late this month: choose whether to deduct', 'Choose for each person under Lateness below. Until you choose, the HR setting decides.',
     is((l) => l.detail.late_worth_h > 0 && l.detail.late_choice == null).map((l) => ({ ...l, note: sar(l.detail.late_worth_h) })));
   add('NO_START', 'LOOK', 'file', 'No start date in the file', 'They are paid the full month, even if they joined during it.', is((l) => !file(l).start_date));
@@ -667,27 +683,31 @@ function settlementPreview(db, user, sidRaw, body) {
 }
 function createSettlement(db, user, sidRaw, body) {
   const pv = settlementPreview(db, user, sidRaw, body);
-  if (db.prepare("SELECT 1 FROM hr_settlements WHERE staff_id=? AND status IN ('DRAFT','APPROVED','PAID')").get(pv.staff_id)) throw conflict('A settlement for this person already exists');
+  // one settlement per employment: a person who came back (new start date after the old last day) can be settled again
+  const startDate = db.prepare('SELECT start_date FROM hr_profiles WHERE staff_id=?').get(pv.staff_id)?.start_date || null;
+  if (db.prepare("SELECT 1 FROM hr_settlements WHERE staff_id=? AND status IN ('DRAFT','APPROVED','PAID') AND NOT (? IS NOT NULL AND last_day < ?)").get(pv.staff_id, startDate, startDate)) throw conflict('A settlement for this person already exists');
   const sidNew = lastId(db.prepare("INSERT INTO hr_settlements (staff_id, last_day, reason, detail, gratuity_h, leave_pay_h, advances_h, total_h, status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,'DRAFT',?,?)")
     .run(pv.staff_id, pv.last_day, pv.reason, JSON.stringify(pv), pv.gratuity.amount_h, pv.leave_pay_h, pv.advances_h, pv.total_h, user.id, now()));
   audit(db, user, 'HR_SETTLEMENT', 'hr_person', pv.staff_id, `Final settlement drafted (last day ${pv.last_day})`);
-  N.notify(db, N.roleUsers(db, CFO), { kind: 'REQUEST', title: `Final settlement to approve: ${staffRow(db, pv.staff_id).name}`, link: '#/hr/settlements' }, user);
+  N.notify(db, N.roleUsers(db, CFO), { kind: 'REQUEST', title: `Final settlement to approve: ${staffRow(db, pv.staff_id).name}`, link: '#/hr/eosb' }, user);
   return { id: sidNew, ...pv };
 }
 function listSettlements(db, user) {
   payOnly(user);
-  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all().map((x) => ({ ...x, detail: J(x.detail, {}), custody_h: C.heldOf(db, x.staff_id) })) };
+  return { settlements: db.prepare('SELECT x.*, s.staff_no, s.name, s.status AS staff_status, s.left_on FROM hr_settlements x JOIN staff s ON s.id=x.staff_id ORDER BY x.id DESC').all()
+    .map((x) => ({ ...x, detail: J(x.detail, {}), custody_h: C.heldOf(db, x.staff_id), left: x.staff_status === 'LEFT', left_differs: x.staff_status === 'LEFT' && x.left_on !== x.last_day })) };
 }
 function stepSettlement(db, user, xId, body) {
   const x = db.prepare('SELECT * FROM hr_settlements WHERE id=?').get(id(xId, 'settlement'));
   if (!x) throw notFound('Not found');
+  let left = null; // { marked, left_on } once the person is marked as left (staff.js)
   if (body.action === 'approve') {
     if (user.role !== CFO) throw new AppError(403, 'The CFO approves settlements');
     if (x.status !== 'DRAFT') throw conflict('Not waiting for approval');
     // a payroll approved in between may have taken an instalment already
     const owed = db.prepare('SELECT id, amount_h FROM hr_advances WHERE staff_id=? AND paid_date IS NOT NULL').all(x.staff_id).reduce((a, d) => a + Math.max(0, d.amount_h - repaidOf(db, d.id)), 0);
     if (owed !== x.advances_h) throw conflict('The advance left to repay has changed since this settlement was made. HR cancels it and makes it again.');
-    db.prepare("UPDATE hr_settlements SET status='APPROVED', approved_by=?, approved_at=? WHERE id=?").run(user.id, now(), x.id);
+    db.tx(() => { db.prepare("UPDATE hr_settlements SET status='APPROVED', approved_by=?, approved_at=? WHERE id=?").run(user.id, now(), x.id); left = ST.leftBySettlement(db, user, x.staff_id, x.last_day, x.reason); });
   } else if (body.action === 'paid') {
     if (![HR, ACC].includes(user.role)) throw new AppError(403, 'HR or accounts mark it paid');
     if (x.status !== 'APPROVED') throw conflict('Only an approved settlement can be paid');
@@ -697,6 +717,7 @@ function stepSettlement(db, user, xId, body) {
     const method = body.method === 'CASH' ? 'CASH' : 'BANK', from = require('./paysource').paidFrom(db, body, method);
     db.tx(() => {
       db.prepare("UPDATE hr_settlements SET status='PAID', paid_date=?, paid_method=?, bank_account_id=?, box_id=? WHERE id=?").run(d, method, from.bank_account_id, from.box_id, x.id);
+      left = ST.leftBySettlement(db, user, x.staff_id, x.last_day, x.reason);
       if (from.box_id) {
         const s = db.prepare('SELECT staff_no FROM staff WHERE id=?').get(x.staff_id);
         require('./pettycash').hrMove(db, user, { box_id: from.box_id, kind: 'EXPENSE', date: d, amount_h: x.total_h, account_id: require('./ledger').accountFor(db, 'SALARIES_PAYABLE'), description: `Final settlement #${x.id} of ${s.staff_no}`, hr_ref: `HRS:${x.id}` });
@@ -708,7 +729,9 @@ function stepSettlement(db, user, xId, body) {
     db.prepare("UPDATE hr_settlements SET status='CANCELLED' WHERE id=?").run(x.id);
   } else throw bad('Invalid action');
   audit(db, user, 'HR_SETTLEMENT', 'hr_person', x.staff_id, `Final settlement ${body.action}`);
-  return { ok: true };
+  // the person's own leaving date wins when the administrator marked them as left on another day; the screen shows both
+  const warning = left && left.marked && left.left_on !== x.last_day ? `Already marked as left on ${left.left_on}, not on the settlement's last day ${x.last_day}` : null;
+  return { ok: true, left: left?.marked || false, ...(warning ? { warning } : {}) };
 }
 
 // ───────────────────────── letters ─────────────────────────

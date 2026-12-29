@@ -112,6 +112,7 @@ test('phone orders: priced from the menu, sent to the branch once, typed into it
   assert.equal(CC.takeOrder(c.db, c.agent, body).id, o.id, 'sent twice, saved once');
   assert.equal(told(c.db, c.br1).filter((t) => t.includes('phone order')).length, 1);
   assert.equal(CC.branchOrders(c.db, c.br2).orders.length, 0);
+  { const k = process.env.CUSTOMER_KEY_SECRET; delete process.env.CUSTOMER_KEY_SECRET; try { assert.equal(CC.branchOrders(c.db, c.br2).reason, 'NOT_CONFIGURED', 'the branch is told why the list is empty'); } finally { process.env.CUSTOMER_KEY_SECRET = k; } }
   const seen = CC.branchOrders(c.db, c.br1).orders[0];
   assert.deepEqual([seen.phone, seen.address, seen.lines.length], [PHONE, 'TEST street 1', 2]);
   assert.equal(status(() => CC.inTill(c.db, c.br2, o.id, {})), 404);

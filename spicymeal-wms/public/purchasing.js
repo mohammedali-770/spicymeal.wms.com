@@ -27,12 +27,12 @@ async function PurchaseOrders(main, params, query) {
         <a class="btn primary sm" href="#/po/new?suggest=${g.supplier_id || 0}">Create order</a>
         <a class="btn sm" href="#/quotes/new?suggest=${g.supplier_id || 0}">Ask for a quotation</a></div>
         <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">In stock</th><th class="num">On order</th><th class="num">Used per day</th><th class="num">Lasts</th><th class="num">Suggested</th></tr></thead><tbody>
-        ${g.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num ${l.stock <= 0 ? 'neg' : ''}">${n0(l.stock)}</td><td class="num">${l.on_order ? n0(l.on_order) : '—'}</td>
+        ${g.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num ${l.stock <= 0 ? 'neg' : ''}">${n0(l.stock)}</td><td class="num">${l.on_order ? n0(l.on_order) : '—'}</td>
           <td class="num">${l.daily || '—'}</td><td class="num">${l.days_left == null ? '—' : l.days_left + ' days'}</td><td class="num"><b>${n0(l.suggested)}</b></td></tr>`).join('')}</tbody></table></div></div>`).join('')}</div>` : ''}
     <div class="card"><div class="card-h no-print"><div class="seg">${Object.entries(tabs).map(([k, v]) => `<a class="${k === tab ? 'on' : ''}" href="#/po?tab=${k}">${v[0]}</a>`).join('')}</div></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Date</th><th>Expected</th><th class="num">Total SAR</th><th class="num">Delivered</th><th>Status</th></tr></thead><tbody>
     ${list.map((p) => `<tr class="click" data-href="#/po/${p.id}"><td><b>${esc(p.number)}</b>${isPoMgr() ? '' : ` ${srcTag(p.source_code, p.source_name)}`}</td><td>${esc(p.supplier_name)}</td><td>${fmtDate(p.order_date)}</td><td>${fmtDate(p.expected_date)}</td>
-      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No purchase orders here.</td></tr>'}
+      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || emptyRow(7, 'No purchase orders here. Start one when stock runs low or a supplier quotation is accepted.', canOpen('po/new') ? '#/po/new' : '', 'New purchase order')}
     </tbody></table></div></div></div>`;
   clickRows(main);
 }
@@ -150,6 +150,7 @@ async function PODetail(main, { id }) {
     ${po.receipts.length ? `<div class="card no-print"><div class="card-h"><h2>Supplier deliveries</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Receipt</th><th>Date</th><th>Supplier invoice</th><th class="num">Units</th><th>Received by</th></tr></thead><tbody>
       ${po.receipts.map((r) => `<tr><td>${fin ? `<a href="#/invoices/${r.id}">Receipt #${r.id}</a>` : `Receipt #${r.id}`}</td><td>${fmtDate(r.received_date)}</td><td>${esc(r.invoice_no || '—')}</td><td class="num">${n0(r.units)}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   </div>`;
+  addHistory(main, 'purchase_order', po.id);
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a; if (!a) return;
     if (a === 'print') return window.print();
@@ -235,7 +236,7 @@ async function StockAdjustments(main, params, query) {
     <div class="actionbar"><div class="grow" id="asum"></div><button class="btn primary lg" id="asave">Confirm</button></div>
     <div class="card"><div class="card-h"><h2>Last 30 days</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th>Item</th><th class="num">Quantity</th><th>Reason</th><th>By</th></tr></thead><tbody>
     ${recent.map((r) => `<tr><td>${fmtDate(r.adj_date)}</td><td>${KIND_LABEL[r.kind]}${r.supplier_name ? `<div class="muted">${esc(r.supplier_name)}</div>` : ''}${r.branch_name ? `<div class="muted">${esc(r.branch_name)}</div>` : ''}</td>
-      <td><span class="code">${esc(r.item_code)}</span> ${esc(r.item_name)}</td><td class="num ${r.kind === 'BRANCH_RETURN' ? 'pos' : 'neg'}">${r.kind === 'BRANCH_RETURN' ? '+' : '−'}${n0(r.quantity)}</td>
+      <td><span class="code">${esc(r.item_code)}</span> ${iName(r)}</td><td class="num ${r.kind === 'BRANCH_RETURN' ? 'pos' : 'neg'}">${r.kind === 'BRANCH_RETURN' ? '+' : '−'}${n0(r.quantity)}</td>
       <td>${REASON_LABEL[r.reason] || esc(r.reason)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td><td class="muted">${esc(r.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing recorded.</td></tr>'}
     </tbody></table></div></div></div>`;
   const addLine = () => {
@@ -267,7 +268,7 @@ async function StockAdjustments(main, params, query) {
   $('#asave', main).onclick = async (e) => {
     const lines = read();
     if (!await modal({ title: { WRITE_OFF: 'Write off this stock?', SUPPLIER_RETURN: 'Return this to the supplier?', BRANCH_RETURN: 'Put this back into stock?' }[kind], ok: 'Confirm',
-      body: `<table class="t"><tbody>${lines.map((l) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${esc(l.item.item_name)}</td><td class="num ${kind === 'BRANCH_RETURN' ? 'pos' : 'neg'}">${kind === 'BRANCH_RETURN' ? '+' : '−'}${l.quantity}</td></tr>`).join('')}</tbody></table>` })) return;
+      body: `<table class="t"><tbody>${lines.map((l) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${iName(l.item)}</td><td class="num ${kind === 'BRANCH_RETURN' ? 'pos' : 'neg'}">${kind === 'BRANCH_RETURN' ? '+' : '−'}${l.quantity}</td></tr>`).join('')}</tbody></table>` })) return;
     await busy(e.target, async () => {
       await api('POST', '/api/adjustments', { kind, date: $('#adate', main).value, reason: $('#areason', main).value, note: $('#anote', main).value,
         supplier_id: $('#asup', main)?.value || null, branch_id: $('#abr', main)?.value || null, lines: lines.map(({ item_id, quantity }) => ({ item_id, quantity })) });
@@ -293,7 +294,7 @@ async function LossesReport(main, params, query) {
     ${tbl('By item', r.by_item, 'Item', (x) => esc(x.label))}
     <div class="card"><div class="card-h"><h2>Every entry</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th>Item</th><th class="num">Quantity</th><th class="num">Value SAR</th><th>Reason</th><th>By</th></tr></thead><tbody>
     ${r.rows.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>${KIND_LABEL[x.kind]} ${srcTag(x.source_code, x.source_name)}${x.supplier_name ? `<div class="muted">${esc(x.supplier_name)}</div>` : ''}${x.branch_name ? `<div class="muted">${esc(x.branch_name)}</div>` : ''}</td>
-      <td><span class="code">${esc(x.item_code)}</span> ${esc(x.item_name)}</td><td class="num">${n0(x.quantity)}</td><td class="num">${x.unit_cost_h == null ? '—' : sar(x.unit_cost_h * x.quantity)}</td>
+      <td><span class="code">${esc(x.item_code)}</span> ${iName(x)}</td><td class="num">${n0(x.quantity)}</td><td class="num">${x.unit_cost_h == null ? '—' : sar(x.unit_cost_h * x.quantity)}</td>
       <td>${REASON_LABEL[x.reason] || esc(x.reason)}${x.note ? `<div class="muted">${esc(x.note)}</div>` : ''}</td><td class="muted">${esc(x.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing recorded in this period.</td></tr>'}
     </tbody></table></div></div></div>`;
   $('#lf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/losses?' + qs(Object.fromEntries(new FormData(e.target))); };

@@ -280,16 +280,20 @@ function buildStock(ctx) {
     ctx.moves.push([r.item_id, r.d, r.quantity]);
   }
   // the VAT on a supplier invoice, on the day the goods came, once the invoice is entered (its number and every price):
-  // from then on it is owed to the supplier and claimable. A supplier whose request says "no VAT" charges none: the receipts
-  // in such a request get no VAT, and nor do a supplier's new receipts while their latest request says so.
+  // from then on it is owed to the supplier and claimable. A payment request that says "no VAT" takes the VAT off the
+  // receipts IN that request only. A receipt not yet in any request keeps its VAT: one request never changes another
+  // document's VAT (28 Dec 2026 audit, MO-1: the old "latest request of the supplier" rule moved VAT between periods).
+  // The one exception is a supplier that charges none: no VAT number on file AND its latest request made without VAT.
+  // Its new receipts claim nothing, so a month closed before the request is made never claims VAT that was never paid.
   const rate = require('./finance').getCompany(db).vat_rate_bp;
   const inReq = new Map(db.prepare(`SELECT x.receipt_id, pr.add_vat FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE pr.status IN ('SUBMITTED','APPROVED','PAID')`).all().map((r) => [r.receipt_id, r.add_vat]));
-  const noVat = new Set(db.prepare(`SELECT supplier_id FROM payment_requests p WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0
+  const noVatSupplier = new Set(db.prepare(`SELECT p.supplier_id FROM payment_requests p JOIN suppliers s ON s.id=p.supplier_id
+      WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0 AND COALESCE(s.vat_number,'')=''
       AND p.id=(SELECT MAX(q.id) FROM payment_requests q WHERE q.supplier_id=p.supplier_id AND q.status IN ('SUBMITTED','APPROVED','PAID'))`).all().map((r) => r.supplier_id));
   ctx.receiptVat = new Map(); // receipt id → { v: VAT booked, base: the amount it is on }
   for (const x of rec.values()) {
     if (x.unpriced) ctx.notes.unpriced_receipts++;
-    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVat.has(x.supplier_id);
+    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVatSupplier.has(x.supplier_id);
     const v = x.invoice_no && !x.unpriced && withVat && rate ? Math.round((x.price * rate) / 10000) : 0;
     if (v) {
       ctx.receiptVat.set(x.id, { v, base: x.price });
@@ -625,15 +629,23 @@ function runSync(db, t) {
 
   const locked = lockedMonths(db);
   const isLocked = (d) => locked.has(String(d).slice(0, 7));
-  const desired = new Map();
+  // An entry that does not balance, or a source built twice, is a fault in one record. It is set aside and shown in the books
+  // check, so one bad record does not stop every books screen (audit 28 Dec 2026, MO-12). In the tests it still throws, so a
+  // fault is found at once; GL_STRICT=1 does the same on a server, GL_STRICT=0 sets aside even in tests.
+  const strict = process.env.GL_STRICT === '1' || (!!process.env.NODE_TEST_CONTEXT && process.env.GL_STRICT !== '0');
+  const desired = new Map(), setAside = [];
+  const fault = (source, why) => { if (strict) throw new Error(`Automatic entry ${source}: ${why}`); setAside.push({ source, why }); };
   for (const e of ctx.entries) {
     if (!e.date) continue;
     const lines = sumLines(e.lines);
     const total = lines.reduce((s, l) => s + l.v, 0);
-    if (total !== 0) throw new Error(`Automatic entry ${e.source} does not balance (${total})`);
-    if (desired.has(e.source)) throw new Error(`Two automatic entries for ${e.source}`);
+    if (total !== 0) { fault(e.source, `does not balance (${total})`); continue; }
+    if (desired.has(e.source)) { fault(e.source, 'two automatic entries for one record'); continue; }
     desired.set(e.source, { ...e, lines });
   }
+  // what is set aside keeps whatever was booked for it before, untouched
+  const skip = new Set(setAside.map((b) => b.source));
+  for (const b of skip) desired.delete(b);
   const stored = new Map();
   for (const r of db.prepare("SELECT id, source, seq, entry_date, hash, lhash FROM gl_entries WHERE kind='AUTO'").all()) {
     if (!stored.has(r.source)) stored.set(r.source, []);
@@ -649,6 +661,7 @@ function runSync(db, t) {
   let added = 0, changed = 0, removed = 0, corrections = 0;
   const sources = new Set([...desired.keys(), ...stored.keys()]);
   for (const src of sources) {
+    if (skip.has(src)) continue;
     const want = desired.get(src);
     const have = stored.get(src) || [];
     const frozen = have.filter((r) => isLocked(r.entry_date)), open = have.filter((r) => !isLocked(r.entry_date));
@@ -683,7 +696,7 @@ function runSync(db, t) {
     if (keep) { updEntry.run(target.date, target.ref, target.memo, h, lh, now(), keep.id); delLines.run(keep.id); write(keep.id, target.date, target.lines); changed++; }
     else { const eid = Number(insEntry.run(target.date, src, target.seq, target.ref, target.memo, h, lh, now(), now()).lastInsertRowid); write(eid, target.date, target.lines); added++; }
   }
-  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size } };
+  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size, entries_set_aside: setAside } };
 }
 
 // ───────────────────────── manual journals ─────────────────────────

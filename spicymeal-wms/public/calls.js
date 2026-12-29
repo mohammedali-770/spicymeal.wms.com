@@ -392,6 +392,7 @@ async function telSettings(main, top) {
 async function PhoneOrders(main) {
   const o = await GET('/api/phone-orders/branch'), open = o.orders.filter((x) => x.status === 'NEW'), past = o.orders.filter((x) => x.status !== 'NEW');
   main.innerHTML = head('Phone Orders', 'Orders the call centre took for your branch. Type each one into the till, then mark it here.') + `<div class="stack">
+    ${o.reason === 'NOT_CONFIGURED' ? '<div class="card"><div class="card-b note warn">Phone orders are not set up on this server yet: the call centre cannot send orders until the administrator adds the customer keys.</div></div>' : ''}
     ${open.length ? open.map((x) => { const late = telMin(x.sent_at) >= o.late_min; return `<div class="card"><div class="card-h"><h2><span>Phone order</span> <span data-noi18n>${x.id}</span></h2><span class="badge ${late ? 'b-REJECTED' : 'b-SUBMITTED'}"><span>Waiting</span> ${telAgo(x.sent_at)}</span></div>
       <div class="card-b"><div class="info-grid"><div><div class="k">Customer</div><div>${telText(x.customer_name)}</div></div><div><div class="k">Phone number</div><div>${telRing(x.phone)}</div></div><div><div class="k">Kind</div><div><b>${TEL_KIND[x.kind]}</b></div></div><div><div class="k">Wanted</div><div><b>${telWanted(x)}</b></div></div></div>
         ${x.address ? `<p><span class="muted">Address:</span> ${telText(x.address)}</p>` : ''}${x.note ? `<div class="note warn">${telText(x.note)}</div>` : ''}</div>${telLinesTable(x)}

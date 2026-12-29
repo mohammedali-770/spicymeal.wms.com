@@ -285,7 +285,8 @@ async function rebuildTick(db, source, { nowMs = Date.now(), sleep, deadline } =
 }
 
 /** Called every minute by the server: runs the slot of this hour once, from minute 1. */
-function scheduler(db, source, { log = console } = {}) {
+// onError: how a failure reaches System health (src/problems.js); the message never carries LazyWait's answer itself
+function scheduler(db, source, { log = console, onError = null } = {}) {
   let running = false;
   return async function tick(nowMs = Date.now()) {
     if (running || !source) return null;
@@ -306,7 +307,8 @@ function scheduler(db, source, { log = console } = {}) {
       const out = await collect(db, source, { ...s, trigger: 'schedule' });
       return out;
     } catch (e) {
-      log.error('Delivery drivers collection failed:', e.code || e.message);   // never the response itself
+      if (onError) onError(new Error(`Delivery drivers collection failed: ${e.code || e.message}`));   // never the response itself
+      else log.error('Delivery drivers collection failed:', e.code || e.message);
       return null;
     } finally { running = false; }
   };

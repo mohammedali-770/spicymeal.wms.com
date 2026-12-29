@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS orders (
   reject_reason TEXT,
   dispatched_by BIGINT REFERENCES users(id),
   delivered_at TEXT,
-  delivered_by BIGINT REFERENCES users(id),
+  delivered_by BIGINT REFERENCES users(id), branch_cancelled_at TEXT,
   UNIQUE (branch_id, order_date, warehouse_id)
 );
 
@@ -3809,6 +3809,17 @@ CREATE TABLE IF NOT EXISTS sign_saved (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS help_videos (
+  key TEXT PRIMARY KEY,                        
+  title TEXT NOT NULL,                         
+  file_name TEXT NOT NULL,                     
+  mime TEXT NOT NULL,                          
+  size BIGINT NOT NULL,
+  seconds BIGINT,                             
+  uploaded_by BIGINT NOT NULL REFERENCES users(id),
+  uploaded_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lw_orders (
   order_ref TEXT PRIMARY KEY CHECK (length(order_ref) BETWEEN 1 AND 64),
   lw_branch TEXT NOT NULL,                      
@@ -4291,6 +4302,7 @@ ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_at TEXT;
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_by BIGINT REFERENCES users(id);
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_note TEXT;
 ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS import_layout TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS branch_cancelled_at TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS issued_at TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS problem TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS reissue_at TEXT;
@@ -5521,6 +5533,8 @@ DROP TRIGGER IF EXISTS zz_changes ON sign_marks;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON sign_marks FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON sign_saved;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON sign_saved FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
+DROP TRIGGER IF EXISTS zz_changes ON help_videos;
+CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON help_videos FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON lw_orders;
 CREATE TRIGGER zz_changes AFTER INSERT OR UPDATE OR DELETE ON lw_orders FOR EACH STATEMENT EXECUTE FUNCTION wms_count_change();
 DROP TRIGGER IF EXISTS zz_changes ON lw_order_payments;

@@ -355,7 +355,8 @@ async function syncDiscounts(db, source, { nowMs = Date.now() } = {}) {
  */
 const STALE_MS = 75e3;          // a run's heartbeat moves after every branch-day (or every 20 detail reads)
 const GIVE_UP_MS = 26 * 3600e3; // a run not finished within this is closed as FAILED
-function scheduler(db, source, { log = console, env = process.env, afterNight = null } = {}) {
+// onError: how a failure reaches System health (src/problems.js); the message never carries LazyWait's answer itself
+function scheduler(db, source, { log = console, env = process.env, afterNight = null, onError = null } = {}) {
   let running = false;
   const from = env.SI_SYNC_FROM || '2026-10-01';
   const limit = Number(env.SI_DETAIL_PER_NIGHT || 20000);
@@ -428,7 +429,8 @@ function scheduler(db, source, { log = console, env = process.env, afterNight = 
       }
       return null;
     } catch (e) {
-      log.error('LazyWait sync failed:', e.code || e.message);   // never the response itself
+      if (onError) onError(new Error(`LazyWait sync failed: ${e.code || e.message}`));   // never the response itself
+      else log.error('LazyWait sync failed:', e.code || e.message);
       return null;
     } finally { running = false; }
   };
