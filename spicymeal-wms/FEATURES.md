@@ -1574,8 +1574,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
 - **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
   (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **Company stamps.** The administrator keeps the company's stamps under **Company stamps** on the Signatures
+  screen: a PNG picture with a see-through background, a name, and the people who may place it (the administrator
+  always may; each change is in the Change Log). A person allowed presses **Add the company stamp** on a document and
+  places it like a signature. The server copies the stamp picture onto the document, so the browser never sends it,
+  and the record names the stamp beside who placed it, when and from where. A stamp taken out of use stays on every
+  document it was placed on. Tables `sign_stamps`, `sign_stamp_users`; column `sign_marks.stamp_id`.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
-  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  signatures and the company stamp, the record, asking others, decline, finish, cancel, and the signed PDF handed to the
+  share sheet. The stamps themselves are kept on the website.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
 
 ## Email

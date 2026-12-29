@@ -20,7 +20,7 @@ import { trApp } from '@/lib/apps';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday, type Option } from '@/lib/inbox-core';
 import { useSession } from '@/lib/session';
-import { partyState, SG_STATUS, shortHash, signActions, signedPdfName, type NewMark, type SignDoc } from '@/lib/sign-core';
+import { markKind, partyState, SG_STATUS, shortHash, signActions, signedPdfName, type NewMark, type SignDoc, type SignStamp } from '@/lib/sign-core';
 import { viewerHtml } from '@/lib/sign-view';
 import { color, space } from '@/lib/theme';
 
@@ -87,6 +87,24 @@ export default function SignDocScreen() {
     run(`window.sgAdd('SIGNATURE', ${JSON.stringify(signature.current)})`);
   };
   const addText = (text: string) => run(`window.sgAdd('TEXT', ${JSON.stringify(text).replace(/</g, '\\u003c')})`);
+  // the company stamp: its picture is fetched with the sign-in and shown; the server copies the real one when saving
+  const stampPictures = useRef<Record<number, string>>({});
+  const placeStamp = async (st: SignStamp) => {
+    try {
+      if (!stampPictures.current[st.id]) {
+        const r = await fetch(`${API_URL}/api/sign/stamps/${st.id}/image`, { headers: authHeaders() });
+        if (!r.ok) throw new Error('This stamp is not available');
+        stampPictures.current[st.id] = await new Promise<string>((ok, no) => { r.blob().then((b) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(b); }).catch(no); });
+      }
+      run(`window.sgAdd('SIGNATURE', ${JSON.stringify(stampPictures.current[st.id])}, ${st.id})`);
+    } catch (e) { Alert.alert(t((e as Error).message)); }
+  };
+  const addStamp = () => {
+    const list = d?.stamps ?? [];
+    if (!list.length) return;
+    if (list.length === 1) { void placeStamp(list[0]); return; }
+    Alert.alert(t('Which stamp?'), '', [...list.map((st) => ({ text: st.name, onPress: () => { void placeStamp(st); } })), { text: t('Cancel'), style: 'cancel' as const }]);
+  };
 
   const askSheet = () => d && setAsk([]);
   const sendAsk = () => d && ask && act('ask', async () => {
@@ -128,6 +146,7 @@ export default function SignDocScreen() {
                 <Button small label={t('Save')} icon="checkmark" busy={busy === 'save'} onPress={() => { setBusy('save'); run('window.sgSave()'); }} />
               </> : <>
                 <Button small label={t('Add my signature')} icon="create" onPress={() => { void addSignature(); }} style={{ flex: 1 }} />
+                {d.stamps?.length ? <Button small kind="plain" label={t('Stamp')} icon="ribbon" onPress={addStamp} /> : null}
                 <Button small kind="plain" label={t('Date')} onPress={() => addText(fmtDate(user?.today ?? riyadhToday()))} />
                 <Button small kind="plain" label={t('Name')} onPress={() => addText(user?.name ?? '')} />
               </>}
@@ -170,7 +189,7 @@ export default function SignDocScreen() {
                 {d.marks.length ? d.marks.map((m) => (
                   <View key={m.id} style={s.line}>
                     <View style={{ flex: 1 }}>
-                      <T weight="600">{`${m.name} · ${t(m.kind === 'TEXT' ? 'stamp' : 'signature')} · ${t('page')} ${m.page}`}</T>
+                      <T weight="600">{`${m.name} · ${t(markKind(m))}${m.stamp_id && m.stamp_name ? ` (${m.stamp_name})` : ''} · ${t('page')} ${m.page}`}</T>
                       <T size="xs" muted>{`${fmtDateTime(m.signed_at)}${m.ip ? ' · ' + m.ip : ''} · ${shortHash(m.sha256)}`}</T>
                     </View>
                   </View>

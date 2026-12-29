@@ -709,6 +709,8 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .sg-layer { position: absolute; inset: 0; }
 .sg-pn { position: absolute; right: 8px; bottom: 6px; padding: 1px 7px; border-radius: var(--r-full); background: rgba(255, 255, 255, .85); }
 .sg-mark { position: absolute; box-sizing: border-box; }
+.sg-stamp-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sg-stamp-row img { width: 96px; height: 64px; object-fit: contain; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 12px 12px; border-radius: 6px; }
 .sg-mark img, .sg-mark .sg-text { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .sg-mark.pend { cursor: grab; border: 2px dashed var(--accent-2, #c8102e); background: rgba(227, 24, 55, .06); touch-action: none; }
 .sg-mark.pend.moving { cursor: grabbing; }
