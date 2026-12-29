@@ -53,10 +53,13 @@ the Play Store, find First Taste Co, install and open it. The Play Store keeps i
 1. **Make the file.** Publish a GitHub release with a tag that starts with `tvapk-` (for example `tvapk-1.0.0-1`).
    `.eas/workflows/android-tv-apk.yml` builds it with the `preview` profile and sends nothing to Google Play. The
    build's page on expo.dev has the download link.
-2. **Put it on the TV.** Copy the `.apk` file to a USB stick, open it on the TV with the TV's file manager, and allow
-   "install unknown apps" for that file manager when the TV asks. (Settings > Apps > Security & restrictions on most
-   Android TVs.)
-3. **When moving that TV to the Play Store version later:** uninstall the app first, then install it from the Play
+2. **Put it behind the short address.** Edit that GitHub release and attach the `.apk` file. Then set `TV_APK` in
+   `spicymeal-wms/src/server.js` to the file's address; it takes effect with the next deploy.
+3. **Put it on the TV.** Open `portal.spicymeal.com.sa/tv` in the TV's browser and press the download button. A TV
+   without a browser: install the app "Downloader" from the Play Store and type the same address in it. Allow "install
+   unknown apps" for that browser when the TV asks. (Settings > Apps > Security & restrictions on most Android TVs.)
+   Without internet on the TV's browser, copy the file to a USB stick and open it with the TV's file manager.
+4. **When moving that TV to the Play Store version later:** uninstall the app first, then install it from the Play
    Store and link the TV again. Google signs the Play Store version with its own key, so the TV refuses to update one
    with the other.
 
