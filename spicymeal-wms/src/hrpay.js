@@ -442,7 +442,8 @@ function stepRun(db, user, rid, body) {
       const d = reqDay(body.paid_date, 'date paid');
       if (d < monthStart(r.month)) throw bad('The payroll cannot be paid before its month');
       S.assertOpen(db, d);
-      set('PAID', ', paid_by=?, paid_at=?, paid_date=?', [user.id, now(), d]);
+      const from = require('./paysource').paidFrom(db, body, 'BANK');   // which bank account paid it (audit MO-11)
+      set('PAID', ', paid_by=?, paid_at=?, paid_date=?, paid_account_id=?', [user.id, now(), d, from.bank_account_id]);
     } else if (action === 'cancel') {
       hrOnly(user);
       if (!['DRAFT', 'CHECKED'].includes(r.status)) throw conflict('An approved payroll cannot be cancelled');
@@ -578,9 +579,17 @@ function payAdvance(db, user, advId, body) {
   const method = body.method === 'CASH' ? 'CASH' : 'BANK';
   const first = body.first_month ? reqMonth(body.first_month) : (d.slice(0, 7) < a.first_month ? a.first_month : nextMonth(d.slice(0, 7)));
   if (db.prepare("SELECT 1 FROM hr_payruns WHERE month>=? AND status IN ('APPROVED','PAID')").get(first)) throw conflict('Repayment must start after the last approved payroll');
-  db.prepare('UPDATE hr_advances SET paid_date=?, paid_by=?, method=?, first_month=? WHERE id=?').run(d, user.id, method, first, a.id);
-  audit(db, user, 'HR_ADVANCE', 'hr_person', a.staff_id, `Advance #${a.id} paid out on ${d}; repaid from ${first}`);
-  return { ok: true };
+  // where the money came from: the bank account, or for cash the petty cash box, which records the cash going out (audit MO-11, PA-5)
+  const from = require('./paysource').paidFrom(db, body, method);
+  return db.tx(() => {
+    db.prepare('UPDATE hr_advances SET paid_date=?, paid_by=?, method=?, first_month=?, bank_account_id=?, box_id=? WHERE id=?').run(d, user.id, method, first, from.bank_account_id, from.box_id, a.id);
+    if (from.box_id) {
+      const s = db.prepare('SELECT staff_no FROM staff WHERE id=?').get(a.staff_id);
+      require('./pettycash').hrMove(db, user, { box_id: from.box_id, kind: 'EXPENSE', date: d, amount_h: a.amount_h, account_id: require('./ledger').accountFor(db, 'EMP_ADVANCES'), description: `Salary advance #${a.id} to ${s.staff_no}`, hr_ref: `HRA:${a.id}` });
+    }
+    audit(db, user, 'HR_ADVANCE', 'hr_person', a.staff_id, `Advance #${a.id} paid out on ${d}${from.box_id ? ' in cash from petty cash' : from.bank_account_id ? ' by bank transfer' : ''}; repaid from ${first}`);
+    return { ok: true };
+  });
 }
 function pauseAdvance(db, user, advId, body) {
   hrOnly(user);
@@ -684,7 +693,15 @@ function stepSettlement(db, user, xId, body) {
     if (x.status !== 'APPROVED') throw conflict('Only an approved settlement can be paid');
     const d = reqDay(body.paid_date, 'date paid');
     S.assertOpen(db, d);
-    db.prepare("UPDATE hr_settlements SET status='PAID', paid_date=? WHERE id=?").run(d, x.id);
+    // where the money came from (audit MO-11, PA-5): cash comes out of a petty cash box, which records it
+    const method = body.method === 'CASH' ? 'CASH' : 'BANK', from = require('./paysource').paidFrom(db, body, method);
+    db.tx(() => {
+      db.prepare("UPDATE hr_settlements SET status='PAID', paid_date=?, paid_method=?, bank_account_id=?, box_id=? WHERE id=?").run(d, method, from.bank_account_id, from.box_id, x.id);
+      if (from.box_id) {
+        const s = db.prepare('SELECT staff_no FROM staff WHERE id=?').get(x.staff_id);
+        require('./pettycash').hrMove(db, user, { box_id: from.box_id, kind: 'EXPENSE', date: d, amount_h: x.total_h, account_id: require('./ledger').accountFor(db, 'SALARIES_PAYABLE'), description: `Final settlement #${x.id} of ${s.staff_no}`, hr_ref: `HRS:${x.id}` });
+      }
+    });
   } else if (body.action === 'cancel') {
     hrOnly(user);
     if (x.status !== 'DRAFT') throw conflict('Only a draft can be cancelled');
@@ -820,14 +837,18 @@ function glEntries(ctx) {
     lines.push({ a: ctx.acc('SALARIES_PAYABLE'), v: -net });
     ctx.add({ source: `HRP:${r.id}`, date: monthEnd(r.month), ref: `Payroll ${r.month}`, memo: `Salaries for ${r.month} (${r.people} people)`, lines });
     if (r.status === 'PAID' && r.paid_date) {
-      ctx.add({ source: `HRPP:${r.id}`, date: r.paid_date, ref: `Payroll ${r.month}`, memo: `Salaries for ${r.month} paid`, lines: [{ a: ctx.acc('SALARIES_PAYABLE'), v: net }, { a: ctx.acc('CLEARING'), v: -net }] });
+      ctx.add({ source: `HRPP:${r.id}`, date: r.paid_date, ref: `Payroll ${r.month}`, memo: `Salaries for ${r.month} paid`, lines: [{ a: ctx.acc('SALARIES_PAYABLE'), v: net }, { a: r.paid_account_id ? ctx.acc(`BANK:${r.paid_account_id}`) : ctx.acc('CLEARING'), v: -net }] });
     }
   }
-  for (const a of db.prepare('SELECT a.*, s.staff_no FROM hr_advances a JOIN staff s ON s.id=a.staff_id WHERE a.paid_date IS NOT NULL').all()) {
-    ctx.add({ source: `HRA:${a.id}`, date: a.paid_date, ref: `Advance #${a.id}`, memo: `Salary advance to ${a.staff_no}`, lines: [{ a: ctx.acc('EMP_ADVANCES'), v: a.amount_h }, { a: ctx.acc(a.method === 'CASH' ? 'CASH_HQ' : 'CLEARING'), v: -a.amount_h }] });
+  // paid from a petty cash box: the box's own record carries the entry (src/pettycash.js), so nothing is booked twice
+  for (const a of db.prepare('SELECT a.*, s.staff_no FROM hr_advances a JOIN staff s ON s.id=a.staff_id WHERE a.paid_date IS NOT NULL AND a.box_id IS NULL').all()) {
+    const from = a.bank_account_id ? ctx.acc(`BANK:${a.bank_account_id}`) : ctx.acc(a.method === 'CASH' ? 'CASH_HQ' : 'CLEARING');
+    ctx.add({ source: `HRA:${a.id}`, date: a.paid_date, ref: `Advance #${a.id}`, memo: `Salary advance to ${a.staff_no}`, lines: [{ a: ctx.acc('EMP_ADVANCES'), v: a.amount_h }, { a: from, v: -a.amount_h }] });
   }
   for (const x of db.prepare("SELECT x.*, s.staff_no, s.branch_id FROM hr_settlements x JOIN staff s ON s.id=x.staff_id WHERE x.status='PAID'").all()) {
-    const lines = [{ a: ctx.acc('EOSB_EXP'), v: x.gratuity_h, b: x.branch_id }, { a: ctx.acc('SALARIES'), v: x.leave_pay_h, b: x.branch_id }, { a: ctx.acc('CLEARING'), v: -x.total_h }];
+    // paid in cash from a box: owed to the person until the box's record pays it (that record debits salaries payable)
+    const from = x.box_id ? ctx.acc('SALARIES_PAYABLE') : x.bank_account_id ? ctx.acc(`BANK:${x.bank_account_id}`) : ctx.acc('CLEARING');
+    const lines = [{ a: ctx.acc('EOSB_EXP'), v: x.gratuity_h, b: x.branch_id }, { a: ctx.acc('SALARIES'), v: x.leave_pay_h, b: x.branch_id }, { a: from, v: -x.total_h }];
     if (x.advances_h) lines.push({ a: ctx.acc('EMP_ADVANCES'), v: -x.advances_h });
     ctx.add({ source: `HRS:${x.id}`, date: x.paid_date, ref: `Settlement #${x.id}`, memo: `Final settlement of ${x.staff_no}`, lines });
   }

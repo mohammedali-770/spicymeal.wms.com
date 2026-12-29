@@ -309,6 +309,7 @@ const OCC_SELECT = `SELECT o.*, rp.code AS rp_code, rp.name, rp.payment_type, rp
     COALESCE(s.supplier_name, rp.beneficiary) AS payee, c.name_en AS category_en, c.name_ar AS category_ar, cc.code AS cc_code, cc.name AS cc_name,
     COALESCE((SELECT SUM(p.amount_h) FROM occurrence_payments p WHERE p.occurrence_id=o.id AND p.reversed_at IS NULL),0) AS paid_h,
     (SELECT MAX(p.paid_date) FROM occurrence_payments p WHERE p.occurrence_id=o.id AND p.reversed_at IS NULL) AS last_paid,
+    COALESCE((SELECT SUM(p.amount_h) FROM occurrence_payments p WHERE p.occurrence_id=o.id AND p.reversed_at IS NULL AND p.confirm_state='WAITING'),0) AS waiting_h,
     COALESCE((SELECT SUM(a.amount_h) FROM occurrence_adjustments a WHERE a.occurrence_id=o.id),0) AS adjust_h
   FROM payment_occurrences o JOIN recurring_payments rp ON rp.id=o.recurring_payment_id
   JOIN expense_categories c ON c.id=rp.category_id LEFT JOIN suppliers s ON s.id=rp.supplier_id LEFT JOIN cost_centers cc ON cc.id=rp.cost_center_id`;
@@ -370,7 +371,7 @@ function getOccurrence(db, user, occId) {
   // the seller's VAT number is the same every time: offered from the supplier's file or this payment's last tax invoice
   o.seller_vat_no = o.invoice_vat_no || (o.supplier_id && db.prepare('SELECT vat_number v FROM suppliers WHERE id=?').get(o.supplier_id)?.v)
     || db.prepare('SELECT invoice_vat_no v FROM payment_occurrences WHERE recurring_payment_id=? AND invoice_vat_no IS NOT NULL ORDER BY invoice_date DESC, id DESC LIMIT 1').get(o.recurring_payment_id)?.v || null;
-  o.can_edit = [ACC, CFO].includes(user.role); o.can_reverse = user.role === CFO; o.can_decide = user.role === CFO; o.can_request = user.role === ACC;
+  o.can_edit = [ACC, CFO].includes(user.role); o.can_reverse = user.role === CFO; o.can_decide = user.role === CFO; o.can_request = user.role === ACC; o.can_confirm = user.role === CFO;
   o.today = today();
   return o;
 }
@@ -755,13 +756,20 @@ function payInto(db, user, o, body, amountH = null) {
       WHERE p.reversed_at IS NULL AND ((p.occurrence_id=? AND p.amount_h=? AND p.paid_date=?) OR (? IS NOT NULL AND p.reference_norm=?)) ORDER BY p.id LIMIT 10`).all(o.id, amount, paid, refNorm, refNorm)
       .map((p) => ({ what: `${p.code} · ${p.name}`, detail: `SAR ${sar(p.amount_h)} · ${p.paid_date}${p.reference ? ` · ${p.reference}` : ''}` }));
     const override = resolveDuplicate(user, 'This looks like a payment that is already recorded', dups, body.override_reason);
-    const pid = lastId(db.prepare('INSERT INTO occurrence_payments (occurrence_id, paid_date, amount_h, method, reference, reference_norm, note, dup_reason, dup_by, recorded_by, recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(o.id, paid, amount, method, reference, refNorm, text(body.note, 'Note', 300), override, override ? user.id : null, user.id, now()));
+    // Typed in by hand by anyone but the CFO: the payment waits for the CFO (or a matched bank line) before the books
+    // post it. A payment the bank statement proves (amountH given) is confirmed at once. (audit MO-3)
+    const waiting = amountH === null && user.role !== CFO;
+    const pid = lastId(db.prepare('INSERT INTO occurrence_payments (occurrence_id, paid_date, amount_h, method, reference, reference_norm, note, dup_reason, dup_by, recorded_by, recorded_at, confirm_state, confirmed_by, confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(o.id, paid, amount, method, reference, refNorm, text(body.note, 'Note', 300), override, override ? user.id : null, user.id, now(), waiting ? 'WAITING' : null, waiting ? null : user.id, waiting ? null : now()));
     if (override) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'payment_occurrence', o.id, `${o.code}: duplicate payment warning overridden: ${override}`);
     keepPaidSplits(db, o.id);   // the first payment fixes which cost centers this period is charged to
     const left = o.outstanding_h - amount;
-    audit(db, user, 'DUE_PAYMENT_PAID', 'payment_occurrence', o.id, `${o.code} (${o.name}): SAR ${sar(amount)} paid on ${paid}${left ? `, SAR ${sar(left)} still to pay` : ' — paid in full'}`);
-    return { id: pid, outstanding_h: left, status: left ? 'PARTIALLY_PAID' : 'PAID' };
+    audit(db, user, 'DUE_PAYMENT_PAID', 'payment_occurrence', o.id, `${o.code} (${o.name}): SAR ${sar(amount)} paid on ${paid}${left ? `, SAR ${sar(left)} still to pay` : ' — paid in full'}${waiting ? '; waits for the CFO to confirm it' : ''}`);
+    if (waiting) {
+      const to = db.prepare('SELECT id FROM users WHERE role=? AND active=1').all(CFO).map((u) => u.id);
+      require('./notify').notify(db, to, { kind: 'REQUEST', title: `${user.name} recorded a payment to confirm: ${o.code}`, body: 'Open it to confirm the payment, or match it to a bank line.', link: `#/due-payments/${o.id}` }, user);
+    }
+    return { id: pid, outstanding_h: left, status: left ? 'PARTIALLY_PAID' : 'PAID', waiting };
   }
 }
 const getPayment = (db, payId) => { const p = db.prepare('SELECT * FROM occurrence_payments WHERE id=?').get(id(payId, 'payment')); if (!p) throw notFound('Payment not found'); if (p.reversed_at) throw conflict('This payment is already reversed'); return p; };
@@ -784,6 +792,25 @@ function reversePayment(db, user, payId, body) {
   return db.tx(() => {
     const p = getPayment(db, payId);
     doReverse(db, user, p, text(body.reason, 'Reason', 300, true));
+    return { id: p.id };
+  });
+}
+// A payment typed in by an accountant enters the books only once the CFO confirms it, or a bank line is matched to it
+// (the statement proves it). The person who recorded it hears the answer.
+function doConfirm(db, user, p, how) {
+  if (p.confirm_state !== 'WAITING') return false;
+  db.prepare("UPDATE occurrence_payments SET confirm_state=NULL, confirmed_by=?, confirmed_at=? WHERE id=?").run(user.id, now(), p.id);
+  const o = getOcc(db, p.occurrence_id);
+  audit(db, user, 'DUE_PAYMENT_CONFIRMED', 'payment_occurrence', o.id, `${o.code} (${o.name}): payment of SAR ${sar(p.amount_h)} on ${p.paid_date} confirmed ${how}`);
+  if (p.recorded_by !== user.id) require('./notify').notify(db, [p.recorded_by], { kind: 'REQUEST_UPDATE', title: `${user.name} confirmed your payment: ${o.code}`, link: `#/due-payments/${o.id}` }, user);
+  return true;
+}
+function confirmPayment(db, user, payId) {
+  if (user.role !== CFO) throw new AppError(403, 'Only the CFO can confirm a payment');
+  return db.tx(() => {
+    const p = getPayment(db, payId);
+    if (p.confirm_state !== 'WAITING') throw conflict('This payment is already confirmed');
+    doConfirm(db, user, p, 'by the CFO');
     return { id: p.id };
   });
 }
@@ -1103,8 +1130,8 @@ function removeFile(db, user, fileId, body) {
 module.exports = {
   listCategories, saveCategory, listCostCenters, saveCostCenter, importCostCenters, listImports, getImport,
   listRecurring, recurringOptions, getRecurring, createRecurring, updateRecurring, setRecurringActive, submitRecurring,
-  listOccurrences, getOccurrence, addOccurrence, updateOccurrence, cancelOccurrence, recordPayment, reversePayment,
+  listOccurrences, getOccurrence, addOccurrence, updateOccurrence, cancelOccurrence, recordPayment, reversePayment, confirmPayment,
   saveInvoice, voidInvoice, addAdjustment, listChanges, requestChange, decideChange, withdrawChange, pendingChanges, addFile, getFile, removeFile,
   generateAll, openForPayables, horizonDays, setHorizon, scheduleBetween, periodKey, addMonths, METHODS,
-  internal: { getOcc, payInto, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp, readDefinition, monthsCovered, periodCovered, longPeriod, FREQ },
+  internal: { getOcc, payInto, doConfirm, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp, readDefinition, monthsCovered, periodCovered, longPeriod, FREQ },
 };

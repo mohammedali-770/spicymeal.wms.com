@@ -7535,6 +7535,20 @@ const AR = {
   'Delivery app changed in the price check': 'تعديل تطبيق توصيل في تدقيق الأسعار',
   'Delivery app price list saved': 'حفظ قائمة أسعار تطبيق توصيل',
   'Delivery app price typed': 'كتابة سعر في تطبيق توصيل',
+  // audit rules of 28 Dec 2026: petty cash second eye
+  'Waiting for a second person': 'بانتظار شخص ثانٍ', 'waiting for a second person': 'بانتظار شخص ثانٍ',
+  'Spending or money taken back above': 'الصرف أو سحب المبلغ فوق', 'SAR waits for another accountant or the CFO to post it; the person who recorded it cannot.': 'ريال ينتظر محاسبًا آخر أو المدير المالي لترحيله؛ ولا يستطيع من سجّله ترحيله.',
+  'Change the amount': 'تغيير المبلغ', 'Second person above': 'شخص ثانٍ فوق', 'Amount (SAR)': 'المبلغ (ريال)',
+  'Saved. It waits for another accountant or the CFO to post it.': 'حُفظ. ينتظر محاسبًا آخر أو المدير المالي لترحيله.',
+  'Only the CFO can change the petty cash settings': 'المدير المالي وحده يغيّر إعدادات العهدة النقدية', 'Enter the amount above which a second person must post': 'أدخل المبلغ الذي يلزم فوقه شخص ثانٍ للترحيل',
+  'Only accounts or the CFO can post petty cash': 'الحسابات أو المدير المالي وحدهم يرحّلون العهدة',
+  // audit rules of 28 Dec 2026: a payment typed in by accounts waits for the CFO
+  'Waiting for the CFO': 'بانتظار المدير المالي', 'Confirm this payment?': 'تأكيد هذه الدفعة؟', 'It enters the books with the date it was paid.': 'تدخل الدفاتر بتاريخ دفعها.',
+  'Payment confirmed': 'تم تأكيد الدفعة', 'Payment recorded. It waits for the CFO to confirm it.': 'سُجّلت الدفعة. تنتظر تأكيد المدير المالي.',
+  'A payment typed in by accounts is in the books only once the CFO confirms it or a bank line is matched to it.': 'الدفعة المسجلة يدويًا من الحسابات لا تدخل الدفاتر إلا بعد تأكيد المدير المالي أو مطابقتها بسطر بنكي.',
+  'Only the CFO can confirm a payment': 'المدير المالي وحده يؤكد الدفعة',
+  // audit rules of 28 Dec 2026: over the credit limit, only the CFO issues the invoice
+  'Only the CFO can issue the invoice.': 'المدير المالي وحده يستطيع إصدار الفاتورة.', 'Only accounts or the CFO can do this': 'الحسابات أو المدير المالي وحدهم يفعلون هذا', 'This payment is already confirmed': 'هذه الدفعة مؤكدة من قبل', 'The person who recorded it cannot post it: another accountant or the CFO does': 'من سجّل الحركة لا يستطيع ترحيلها؛ يرحّلها محاسب آخر أو المدير المالي',
 };
 
 // Patterns with a variable part (item names etc.)

@@ -248,9 +248,13 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending or money taken back above the second-eye amount (SAR 500 unless the CFO changes it on the Petty Cash page) waits for
+  another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
-- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account. An invoice
+  (typed in, or from a direct sale) that takes the customer over their credit limit is issued only by the CFO: accounts are
+  stopped with the amounts, and the CFO is told (a rule chosen in the 28 December audit). An empty limit means no check.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
@@ -768,7 +772,9 @@ Marketing → Menu Screens.
 - **Budgets.** The CFO sets a monthly budget for warehouse purchases, factory purchases and maintenance. The
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
-  repeats: who is paid, how often, fixed or variable, amount and cost center.
+  repeats: who is paid, how often, fixed or variable, amount and cost center. A payment typed in by an accountant waits for
+  the CFO: the books post it only when the CFO confirms it on the due payment, or when a bank line is matched to it (a rule
+  chosen in the 28 December audit). A payment recorded from the bank statement, or by the CFO, is in the books at once.
 - **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
   or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
   name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
@@ -1439,6 +1445,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
   the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Where HR money is paid from.** When a payroll is marked paid, an advance is paid out or a final settlement is paid,
+  the person says which bank account paid it, or for cash which petty cash box it came from (rules chosen in the
+  28 December audit). The books post to that account instead of the clearing account; cash paid from a box is a record of
+  that box, so the box's balance and the books agree. Cashier custody given or returned goes through a box the same way.
+  The choice is required once the company has a bank account (or a box); what was recorded before is unchanged.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator

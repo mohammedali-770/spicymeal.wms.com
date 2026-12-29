@@ -154,8 +154,22 @@ function incomeAccount(db, v) {
   if (!a || !a.active || a.type !== 'INCOME') throw bad('Choose an income account');
   return a.id;
 }
+// Over the credit limit: what the customer would owe with this invoice, against the limit set on the customer (audit MO-6).
+// No limit (empty) means no check; a limit of 0 means cash only.
+function overLimit(db, c, totalH) {
+  if (c.credit_limit_h == null) return null;
+  const owed = openByCustomer(db).get(c.id)?.owed_h || 0;
+  return owed + totalH > c.credit_limit_h ? { owed_h: owed, limit_h: c.credit_limit_h, total_h: totalH } : null;
+}
+// Only the CFO issues an invoice that takes the customer over their credit limit. Accounts are stopped and the CFO is told.
+function limitGate(db, user, c, totalH, link) {
+  const over = overLimit(db, c, totalH);
+  if (!over || user.role === CFO) return over;
+  require('./notify').notify(db, require('./notify').roleUsers(db, CFO), { kind: 'REQUEST', title: `${c.name} is over their credit limit: an invoice of SAR ${sar(totalH)} waits for you`, body: 'Only the CFO can issue it. Open the customer to see what they owe.', link }, user);
+  throw conflict(`This invoice takes ${c.name} over their credit limit of SAR ${sar(over.limit_h)} (they owe SAR ${sar(over.owed_h)} now). Only the CFO can issue it.`);
+}
 function createInvoice(db, user, body) {
-  accOnly(user);
+  if (![ACC, CFO].includes(user.role)) throw new AppError(403, 'Only accounts or the CFO can do this');
   const c = db.prepare('SELECT * FROM customers WHERE id=?').get(id(body.customer_id, 'customer'));
   if (!c || !c.active) throw bad('Customer not found');
   const date = reqDate(body.date || today(), 'invoice date');
@@ -168,6 +182,7 @@ function createInvoice(db, user, body) {
   const subtotal = lines.reduce((s, l) => s + l.amount_h, 0), vat = vatTotal(lines);
   if (subtotal <= 0) throw bad('The invoice total must be more than zero');
   EI().checkNew(db, c, lines, date);
+  if (!body.limit_checked) limitGate(db, user, c, subtotal + vat, `#/customers/${c.id}`);
   return db.tx(() => {
     const ein = EI().typedNo(db, str(body.einvoice_no, 60));
     const acc = incomeAccount(db, body.account_id);
@@ -505,4 +520,4 @@ function glEntries(ctx) {
 
 // what checks first and then saves runs under the write lock from start to end (locked.js)
 const { locked } = require('./locked');
-module.exports = { nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated: locked(applyUnallocated), invoiceOpen, glEntries };
+module.exports = { overLimit, limitGate, nextNumber, listRefunds, addRefund, cancelRefund, listCustomers, saveCustomer, listInvoices, getInvoice, createInvoice, createCredit, cancelInvoice, listReceipts, addReceipt, cancelReceipt, receiptFromBank, linkReceiptToBank, unlinkBankReceipt, aging, statement, applyUnallocated: locked(applyUnallocated), invoiceOpen, glEntries };

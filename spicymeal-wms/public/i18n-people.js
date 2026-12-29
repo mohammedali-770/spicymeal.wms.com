@@ -456,6 +456,11 @@ for (const [k, v] of Object.entries({
   'To pay out': 'بانتظار الصرف',
   'Pause a month': 'إيقاف شهر',
   'Advance paid out': 'صُرفت السلفة',
+  // audit rules of 28 Dec 2026: where HR money was paid from
+  'Paid from bank account': 'صُرف من الحساب البنكي', 'Bank account (if by bank transfer)': 'الحساب البنكي (إن كان بالتحويل)', 'Petty cash box (if in cash)': 'صندوق العهدة النقدية (إن كان نقدًا)',
+  'Petty cash box the cash comes from': 'صندوق العهدة الذي خرج منه النقد', 'Petty cash box the cash goes back to': 'صندوق العهدة الذي يعود إليه النقد',
+  'Choose the bank account the money was paid from': 'اختر الحساب البنكي الذي صُرف منه المبلغ', 'Choose the petty cash box the cash came from': 'اختر صندوق العهدة النقدية الذي خرج منه النقد',
+  'Petty cash box not found': 'صندوق العهدة غير موجود', 'This petty cash box is switched off': 'هذا الصندوق موقوف', 'Petty cash paid out for an HR record': 'صرف من العهدة النقدية لقيد موارد بشرية',
   'Date paid': 'تاريخ الصرف',
   'Pause repayment for a month': 'إيقاف السداد لشهر',
   'End of service': 'نهاية الخدمة',
