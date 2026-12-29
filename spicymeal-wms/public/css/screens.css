@@ -20,6 +20,8 @@
   transform: translate3d(calc(var(--px) * -12px), calc(var(--py) * -8px), 0); transition: transform var(--dur-4) var(--ease-out); }
 [dir="rtl"] .lx-hero::before { background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 36%), radial-gradient(42% 78% at 14% 50%, rgba(255, 214, 150, .32), rgba(255, 214, 150, 0) 70%), repeating-radial-gradient(circle at 14% 50%, rgba(255, 255, 255, .055) 0 1px, rgba(255, 255, 255, 0) 1px 26px), radial-gradient(60% 90% at 100% 112%, rgba(40, 2, 10, .6), rgba(40, 2, 10, 0) 70%); }
 .lx-hero::after { content: ""; position: absolute; inset-inline: 7%; bottom: 0; height: 1px; pointer-events: none; background: var(--gold-edge); }
+/* the packaging words across the stage, white at a few per cent, under the light (perspective above makes the stacking context) */
+.lx-words { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: #fff; opacity: .03; -webkit-mask: url(../words.png) center / cover no-repeat; mask: url(../words.png) center / cover no-repeat; }
 .lx-copy { position: relative; min-width: 0; }
 .lx-eyebrow { width: fit-content; margin: 0 0 14px; font-size: 11.5px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; background: var(--gold-text-lit); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lx-hi { margin: 0; color: rgba(255, 255, 255, .88); font-size: clamp(30px, 3.5vw, 46px); font-weight: 600; letter-spacing: var(--track-tight); line-height: 1.08; text-wrap: balance; text-shadow: 0 2px 16px rgba(70, 4, 14, .45); }
@@ -196,6 +198,8 @@
    plate ringed with gold; the form on a card of satin white that floats over the stage. */
 .login { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; min-height: 100vh; min-height: 100dvh; padding: 72px 20px 56px; overflow: hidden; background: radial-gradient(120% 120% at 50% -10%, #f2395a 0%, #d51531 24%, #a50f25 56%, #5d0a18 100%); color: #fff; }
 .login::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 30%), radial-gradient(46% 40% at 50% 30%, rgba(255, 214, 150, .3), rgba(255, 214, 150, 0) 70%), repeating-radial-gradient(circle at 50% 30%, rgba(255, 255, 255, .05) 0 1px, rgba(255, 255, 255, 0) 1px 34px), radial-gradient(100% 70% at 50% 124%, rgba(30, 2, 8, .8), rgba(30, 2, 8, 0) 70%); }
+/* the packaging words on the red, as on the boxes: white letters at a few per cent, under the glows */
+.login::after { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: #fff; opacity: .03; -webkit-mask: url(../words.png) center / cover no-repeat; mask: url(../words.png) center / cover no-repeat; }
 .login :focus-visible { outline-color: var(--p-gold-200); }
 .login-art { display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; animation: lxUp .6s var(--ease-out) backwards; }
 .login-medal { position: relative; display: grid; place-items: center; width: 112px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 24%, #fff, #f8f2e8 60%, #e9dfcf); box-shadow: inset 0 2px 0 #fff, inset 0 -8px 16px rgba(120, 90, 40, .2), 0 26px 40px -18px rgba(40, 2, 10, .85), 0 0 70px -4px rgba(255, 214, 150, .65); animation: medalIn .9s var(--ease-bounce) 80ms backwards; }

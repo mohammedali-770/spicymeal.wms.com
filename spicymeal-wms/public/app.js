@@ -320,7 +320,7 @@ async function router(quiet) {
     main.innerHTML = SKELETON;
     $('#hud')?.classList.add('busy'); // the thin moving line under the top bar while the screen loads
     window.scrollTo(0, 0);
-    done = (async () => { try { await page(main, params, query); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
+    done = (async () => { try { await page(main, params, query); tileLead(main); stampUpdated(main); } catch (e) { reportProblem(e); main.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; } })();
     return done;
   };
   const vt = glideStart(path, () => { swap(); return Promise.race([done.then(() => 'ready'), wait(GLIDE_WAIT)]).then((w) => { covered = w === 'ready'; }); });
@@ -345,7 +345,7 @@ async function swapInPlace(page, params, query, seq, ask) {
   const main = old.cloneNode(false);
   main.hidden = true; main.classList.remove('enter'); old.id = 'main-old'; old.before(main);
   let ok = true;
-  try { await page(main, params, query); } catch { ok = false; }
+  try { await page(main, params, query); tileLead(main); } catch { ok = false; }
   if (!ok || seq !== live.seq || !old.isConnected || (ask && !canAutoRefresh())) { main.remove(); if (old.isConnected) old.id = 'main'; return false; }
   const y = window.scrollY;
   const was = tileNumbers(old);
@@ -591,6 +591,42 @@ function stampUpdated(main) {
   };
 }
 for (const ev of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) window.addEventListener(ev, () => { live.touched = Date.now(); }, { passive: true, capture: true });
+
+/** Pull to refresh, on a phone or tablet: at the top of a screen, drag down past the mark and let go, and the
+    screen is read again, the same as its Refresh button. A pill under the top bar shows how far to pull.
+    Nothing happens while a form is being filled in, inside a dialog or panel, or when the page is scrolled. */
+const PULL = { limit: 72, start: 14 };
+function pullState(d, limit = PULL.limit) { return d < PULL.start ? null : { pull: Math.min(1, d / limit), ready: d >= limit }; }
+(function pullToRefresh() {
+  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
+  let y0 = null, st = null, pill = null, busy = false;
+  const show = () => {
+    if (!pill) { pill = document.createElement('div'); pill.className = 'pull-pill'; pill.setAttribute('aria-live', 'polite'); pill.innerHTML = '<span class="pull-ring"></span><span class="pull-t"></span>'; document.body.append(pill); }
+    return pill;
+  };
+  const hide = () => { if (pill) { pill.classList.remove('show', 'ready', 'busy'); pill.style.removeProperty('--pull'); } };
+  const inside = (t) => t.closest?.('dialog, .pop-menu, .peek, .bell-panel, .help-panel, .me-menu, input, textarea, select, [data-no-pull]');
+  addEventListener('touchstart', (e) => { st = null; y0 = !busy && state.me && window.scrollY <= 0 && e.touches.length === 1 && !inside(e.target) ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    if (window.scrollY > 0) { y0 = null; st = null; hide(); return; }
+    st = pullState(e.touches[0].clientY - y0);
+    if (!st) { hide(); return; }
+    const p = show();
+    p.classList.add('show'); p.classList.toggle('ready', st.ready);
+    p.style.setProperty('--pull', st.pull);
+    p.querySelector('.pull-t').textContent = tr(st.ready ? 'Let go to refresh' : 'Pull to refresh');
+  }, { passive: true });
+  addEventListener('touchend', async () => {
+    const go = !!st?.ready; y0 = null; st = null;
+    if (!go) { hide(); return; }
+    const main = $('#main');
+    if (!main || state.dirty || formTouched(main)) { hide(); return; } // never over something half typed
+    busy = true; pill.classList.add('busy'); pill.querySelector('.pull-t').textContent = tr('Refreshing…');
+    try { await router(); } finally { busy = false; hide(); }
+  }, { passive: true });
+  addEventListener('touchcancel', () => { y0 = null; st = null; hide(); }, { passive: true });
+})();
 setInterval(liveCheck, 20000);
 setInterval(smaLiveCheck, 20000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { liveCheck(); smaLiveCheck(); } });
@@ -626,6 +662,18 @@ function tileNumbers(root) {
     const m = el.children.length ? null : NUM_RE.exec(el.textContent);
     return { key: tileKey(el), n: m ? Number((m[2] + (m[3] || '')).replace(/,/g, '')) : null, text: el.textContent };
   });
+}
+/** The lead tile of a screen (onyx, its figure in gold) is the one that matters most, not the first by
+    position: the first tile that needs attention (.hot) and is not at zero; when nothing needs attention,
+    the first tile. Groups further down a screen and tiles inside a card have no lead, as before. */
+function tileLead(root) {
+  for (const g of root.querySelectorAll('.tiles')) {
+    if (g.matches('.tiles ~ .tiles, .card .tiles')) continue;
+    const tiles = [...g.children].filter((t) => t.classList.contains('tile'));
+    const num = (t) => { const v = t.querySelector('.v'); const m = v && !v.children.length ? NUM_RE.exec(v.textContent) : null; return m ? Number((m[2] + (m[3] || '')).replace(/,/g, '')) : NaN; };
+    const lead = tiles.find((t) => t.classList.contains('hot') && num(t) !== 0) || tiles[0];
+    for (const t of tiles) t.classList.toggle('lead', t === lead);
+  }
 }
 function tileKey(el) {
   const t = el.closest('.tile, .summary > *, .pod') || el.parentElement;
@@ -1029,6 +1077,11 @@ function renderOffline(retry) {
   $('#retry').onclick = (e) => { e.target.disabled = true; e.target.classList.add('is-busy'); location.reload(); };
 }
 
+/** An empty list says what to do next: the sentence, then a small button when the reader can take the step. */
+const canOpen = (k) => !!(state.me && ROUTES[state.me.role]?.[k]);
+const nextStep = (href, label) => (href ? `<span class="next"><a class="btn sm" href="${href}">${label}</a></span>` : '');
+const emptyNote = (text, href = '', label = '') => `<div class="empty">${text}${nextStep(href, label)}</div>`;
+const emptyRow = (cols, text, href = '', label = '') => `<tr><td colspan="${cols}" class="empty">${text}${nextStep(href, label)}</td></tr>`;
 const head = (title, sub = '', actions = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row no-print">${actions}</div></div>`;
 // Item names in the reader's language. In Arabic the Arabic name comes first and the English name
 // follows in small type (it still matches the cartons and codes); in English it is the other way round.
@@ -1079,6 +1132,7 @@ async function OrderDetail(main, { id }) {
   main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
     + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
+  addHistory(main, 'order', o.id);
   if (editable) return ManagerReview(main, o);
   if (role === 'BRANCH' && o.status === 'SUBMITTED' && o.order_date < state.me.today) {
     $('.stack', main).insertAdjacentHTML('afterbegin', '<div class="note warn row"><div class="grow"><b>Nobody accepted or rejected this order in time.</b> <span>Cancel it to send a new order.</span></div><button class="btn" id="olate">Cancel this order</button></div>');
@@ -1409,7 +1463,7 @@ async function BranchOrders(main) {
       <td class="num">${r.line_count}</td><td class="num">${n0(r.requested_total)}</td><td class="num">${n0(r.accepted_total)}</td>
       <td class="num">${r.status === 'RECEIVED' ? n0(r.received_total) : '—'}</td>
       <td>${r.status === 'DISPATCHED' ? `<a class="btn sm primary" href="#/receive/${r.id}">Receive</a>` : ''}</td></tr>`).join('')
-      || '<tr><td colspan="8" class="empty">No orders yet.</td></tr>'}</tbody></table></div></div>`;
+      || emptyRow(8, 'No orders for this day yet. Branches that have not ordered are listed on your Home page.', '#/home', 'Home')}</tbody></table></div></div>`;
   clickRows(main);
 }
 
@@ -1420,7 +1474,7 @@ async function BranchReceivingList(main) {
   main.innerHTML = head('Receiving', 'Confirm what actually arrived') + `<div class="stack">
     <div class="card"><div class="card-h"><h2>On the way</h2></div>${rows.length ? `<div class="tbl-wrap"><table class="t"><tbody>
       ${rows.map((r) => `<tr><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td>${esc(r.driver_name || '')}</td><td class="num">${n0(r.accepted_total)} units</td><td class="num"><a class="btn primary" href="#/receive/${r.id}">Receive</a></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Nothing to receive right now.</div>'}</div>
+      </tbody></table></div>` : emptyNote('Nothing to receive right now. Orders appear here once the warehouse sends the car.', canOpen('orders') ? '#/orders' : '', 'My Orders')}</div>
     <div class="card"><div class="card-h"><h2>Recently received</h2></div><div class="tbl-wrap"><table class="t"><tbody>
       ${recent.slice(0, 10).map((r) => `<tr class="click" data-href="#/orders/${r.id}"><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">Accepted ${n0(r.accepted_total)}</td><td class="num">Received ${n0(r.received_total)}</td><td>${badge(r.status, r.discrepancies)}</td></tr>`).join('') || '<tr><td class="empty">None yet.</td></tr>'}
     </tbody></table></div></div></div>`;
@@ -1773,7 +1827,7 @@ async function Production(main) {
         <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${iName(l)} <b class="neg">−${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('') || '—'}</td>
         <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${iName(l)} <b class="pos">+${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
         <td class="muted">${esc(b.notes || '')}${b.cancelled_at ? `<div><span class="badge b-REJECTED">Cancelled</span> <span data-noi18n>${esc(b.cancel_reason || '')}</span></div>` : ''}</td><td class="muted">${esc(b.created_by_name)}</td>
-        <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No production recorded yet.</td></tr>'}
+        <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || emptyRow(7, 'No production recorded yet. Record each batch as it comes off the line.')}
       </tbody></table></div></div></div>`;
   const addLine = (where, preset) => {
     const tr = document.createElement('tr');
@@ -1902,6 +1956,7 @@ async function ItemLedger(main, { id }) {
         <td class="num pos">${t.direction > 0 ? '+' + t.quantity : ''}</td><td class="num neg">${t.direction < 0 ? '−' + t.quantity : ''}</td>
         <td class="num"><b>${n0(t.balance)}</b></td><td class="muted">${esc(t.created_by_name)}</td><td class="muted">${esc(t.note || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No movements yet.</td></tr>'}
       </tbody></table></div></div></div>`;
+  addHistory(main, 'item', l.item.id);
   $('#ipic', main).onclick = async () => { if (await editItemPicture(l.item)) router(); };
   $('#save-rl', main).onclick = (e) => busy(e.target, async () => {
     const r = await api('PUT', `/api/items/${l.item.id}/reorder`, { reorder_level: $('#rlevel', main).value.trim() });
@@ -2181,6 +2236,7 @@ async function DriverProfile(main, { id }, query) {
         <td>${srcTag(o.source_code, o.source_name)}</td><td>${o.dispatched_at ? hhmm(o.dispatched_at) : '—'}</td><td>${o.delivered_at ? hhmm(o.delivered_at) : '—'}</td>
         <td>${badge(o.status, o.discrepancies)}</td><td class="num ${o.net_short > 0 ? 'neg' : ''}">${o.status === 'RECEIVED' ? o.net_short : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No deliveries in this period.</td></tr>'}
       </tbody></table></div></div></div>`;
+  addHistory(main, 'driver', d.id);
   $('#nt', main).onsubmit = async (e) => {
     e.preventDefault();
     const body = { ...Object.fromEntries(new FormData(e.target)), driver_id: d.id };

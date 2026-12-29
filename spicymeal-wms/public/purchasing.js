@@ -32,7 +32,7 @@ async function PurchaseOrders(main, params, query) {
     <div class="card"><div class="card-h no-print"><div class="seg">${Object.entries(tabs).map(([k, v]) => `<a class="${k === tab ? 'on' : ''}" href="#/po?tab=${k}">${v[0]}</a>`).join('')}</div></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Date</th><th>Expected</th><th class="num">Total SAR</th><th class="num">Delivered</th><th>Status</th></tr></thead><tbody>
     ${list.map((p) => `<tr class="click" data-href="#/po/${p.id}"><td><b>${esc(p.number)}</b>${isPoMgr() ? '' : ` ${srcTag(p.source_code, p.source_name)}`}</td><td>${esc(p.supplier_name)}</td><td>${fmtDate(p.order_date)}</td><td>${fmtDate(p.expected_date)}</td>
-      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No purchase orders here.</td></tr>'}
+      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || emptyRow(7, 'No purchase orders here. Start one when stock runs low or a supplier quotation is accepted.', canOpen('po/new') ? '#/po/new' : '', 'New purchase order')}
     </tbody></table></div></div></div>`;
   clickRows(main);
 }
@@ -150,6 +150,7 @@ async function PODetail(main, { id }) {
     ${po.receipts.length ? `<div class="card no-print"><div class="card-h"><h2>Supplier deliveries</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Receipt</th><th>Date</th><th>Supplier invoice</th><th class="num">Units</th><th>Received by</th></tr></thead><tbody>
       ${po.receipts.map((r) => `<tr><td>${fin ? `<a href="#/invoices/${r.id}">Receipt #${r.id}</a>` : `Receipt #${r.id}`}</td><td>${fmtDate(r.received_date)}</td><td>${esc(r.invoice_no || '—')}</td><td class="num">${n0(r.units)}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   </div>`;
+  addHistory(main, 'purchase_order', po.id);
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a; if (!a) return;
     if (a === 'print') return window.print();

@@ -30,6 +30,10 @@ Each person has their own login and sees only the applications and screens their
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
+- **Sample data in Arabic.** The demo starter asks whether to write the made-up names, messages and notes in
+  English or Arabic (`DEMO_LANG=ar` for `npm run demo`). Item codes, branch names and bank statement lines stay
+  as they are in both.
+
 ## Home and getting around
 
 - **Home page of applications.** After signing in you see one card for each application you may open: My Day,
@@ -43,8 +47,22 @@ Each person has their own login and sees only the applications and screens their
 - **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
   Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
   outline. On a phone the page head drops its subtitle so the list starts higher.
+- **The packaging words in the background (Dec 2026).** The words printed on the boxes (Spicy, Fresh, Crispy,
+  Delicious, Chicken, Meal) lie faintly under every page in deep red, in white under the dark top bar, on the red
+  sign-in screen and on the greeting card of the Home page, as they do on the packaging. They are a texture only:
+  one to three per cent of opacity, so tables and numbers read as before. Not printed.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **Empty lists say what to do next.** A list with nothing in it shows a small tray mark and one sentence: why it
+  is empty and what comes next (for example, the branch's receiving page says orders appear once the warehouse
+  sends the car). Where the reader can take that step, a button opens the screen: new purchase order, ask for a
+  quotation, new payment request, report a problem, branch orders.
+- **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
+  that matters most right now: the first one that needs attention (late, short, waiting) and is not at zero.
+  When nothing needs attention it is the first number, as before.
+- **Pull to refresh on a phone or tablet.** At the top of any screen, drag down past the mark and let go: the
+  screen is read again, like its Refresh button. A small pill under the top bar shows how far to pull. It does
+  nothing while a form is half filled in, so nothing typed is lost.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
@@ -1603,6 +1621,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Charts you can point at.** Point at or tap a month to see its numbers, and click it to open it. The same
   numbers are always in the table under the chart.
 - **Excel and print.** Reports and documents export to Excel and print or save as PDF.
+- **History of every record.** At the foot of a record's page (an order, purchase order, supplier receipt, payment
+  request, recurring and due payment, bank line, direct sale, customer invoice, customer, fixed asset, equipment,
+  maintenance job, item, quotation, journal, supplier, driver) a History box lists who created it, who changed what
+  (with the old and new values where they were written down), who cancelled it, and when: "Ahmed created it, Fahad
+  changed two quantities, Saad cancelled it". The lines are the record's lines in the Change Log, plus the steps the
+  record itself remembers (an order sent, loaded on the car, delivered). Whoever may open the record may read its
+  history; nobody can edit or delete a line. Orders now write their sending, each change by the branch after sending
+  (with the quantities before and after), loading and delivery into the Change Log as well, and every Change Log line
+  of a record with a page links to it.
 - **The look.** Light colours only, in the brand's red, white, black and gold. Buttons show a band of light
   while they save and a gold ring when the save worked. People who switched off animations on their device get
   none of the motion.

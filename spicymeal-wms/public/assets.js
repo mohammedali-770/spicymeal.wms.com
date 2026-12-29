@@ -213,6 +213,7 @@ async function AssetDetail(main, { id }) {
           : `${l.from_status ? aBadge(l.from_status) : ''} → ${aBadge(l.to_status)}${l.job_number ? ` <a href="#/maintenance/${l.job_id}" data-noi18n>${esc(l.job_number)}</a>` : ''}`}
         ${l.note ? `<div class="muted">${nd(l.note)}</div>` : ''}</td><td class="muted">${nd(l.user_name || '')}</td></tr>`).join('') || '<tr><td class="empty">History is kept from the day the register started.</td></tr>'}
     </tbody></table></div></div></div>`;
+  addHistory(main, 'maint_asset', a.id);
   if (role !== 'ADMIN') clickRows(main);
   else main.addEventListener('click', (e) => { const r = e.target.closest('tr[data-href^="#/fixed-assets"]'); if (r) location.hash = r.dataset.href; });
   if (!sup) return;

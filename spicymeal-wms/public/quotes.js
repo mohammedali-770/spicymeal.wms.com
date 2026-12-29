@@ -48,7 +48,7 @@ async function Quotes(main, _p, query) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Items</th><th>Asked</th><th>Message</th><th class="num">Answers</th><th>Status</th></tr></thead><tbody>
     ${list.map((q) => `<tr class="click" data-href="#/quotes/${q.id}"><td><b>${esc(q.number)}</b>${isPoMgr() ? '' : ` ${srcTag(q.source_code, q.source_name)}`}</td><td>${noTr(q.supplier_name)}</td>
       <td>${noTr(q.items.slice(0, 3).join(', '))}${q.items.length > 3 ? ` <span class="muted">+${q.items.length - 3}</span>` : ''}</td><td>${fmtTime(q.created_at)}</td>
-      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No quotation requests here.</td></tr>'}
+      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || emptyRow(7, 'No quotation requests here. Ask suppliers for prices before you order.', canOpen('quotes/new') ? '#/quotes/new' : '', 'Ask for a quotation')}
     </tbody></table></div></div>`;
   clickRows(main);
 }
@@ -168,6 +168,7 @@ async function QuoteDetail(main, { id }) {
       ${q.lead_days != null || q.valid_until || q.quote_note ? `<div class="card-b summary">${q.lead_days != null ? `<div><div class="k">Delivery days</div><div class="v">${n0(q.lead_days)}</div></div>` : ''}${q.valid_until ? `<div><div class="k">Price valid until</div><div class="v">${fmtDate(q.valid_until)}</div></div>` : ''}${q.quote_note ? `<div><div class="k">Note</div><div>${noTr(q.quote_note)}</div></div>` : ''}</div>` : ''}</div>
     <div class="card"><div class="card-h"><h2>Messages</h2><span class="muted"><span>Asked by</span> ${noTr(q.created_by_name)}</span></div><div class="card-b"><div class="chat">${q.messages.map(msg).join('')}</div>
       ${mgr && q.can_reply && q.status !== 'CLOSED' ? `<form class="row" id="qreply" style="margin-top:12px"><input class="input grow" name="text" maxlength="1000" placeholder="Answer the supplier on WhatsApp" aria-label="Answer the supplier on WhatsApp"><button class="btn primary">${icon('send')}<span>Send</span></button></form>` : ''}</div></div></div>`;
+  addHistory(main, 'quote_request', q.id);
   const f = $('#qreply', main);
   if (f) {
     f.oninput = () => { state.dirty = !!f.text.value.trim(); };

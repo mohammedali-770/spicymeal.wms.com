@@ -49,6 +49,9 @@ test('branches: orders, counts, waste, photos, transfers, requests, checklists a
   assert.equal((await ok(a, 'GET', `/api/orders/${o.id}`)).id, o.id, 'its own branch opens it');
   await refuse(b, 'GET', `/api/orders/${o.id}`);
   await refuse(fac, 'GET', `/api/orders/${o.id}`, {}, 'the factory');
+  assert.ok((await ok(a, 'GET', `/api/history/order/${o.id}`)).lines.some((l) => l.action === 'ORDER_SENT'), 'its own branch reads the history');
+  await refuse(b, 'GET', `/api/history/order/${o.id}`);
+  await refuse(fac, 'GET', `/api/history/order/${o.id}`, {}, 'the factory');
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/receive`, { lines: [{ item_id: W, received_quantity: 5 }] });
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/cancel-late`);
   await refuse(fac, 'POST', `/api/orders/${o.id}/accept`, { lines: [{ item_id: W, accepted_quantity: 5 }] });
