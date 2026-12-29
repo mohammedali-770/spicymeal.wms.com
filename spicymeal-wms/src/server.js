@@ -137,6 +137,7 @@ const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
 const ES = require('./esign');
+const HV = require('./helpvideos');
 const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -1378,6 +1379,12 @@ route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
 // E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
 route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
 route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
+// Teaching videos in the Help panel (src/helpvideos.js): head-office logins watch them, the administrator uploads them
+route('GET', '/api/help/videos', HV.HQ_ROLES, ({ db, user }) => HV.list(db, user));
+route('GET', '/api/help/videos/admin', [ADM], ({ db }) => HV.adminList(db));
+route('GET', '/api/help/videos/:key/file', HV.HQ_ROLES, ({ db, user, params }) => HV.file(db, user, params.key));
+route('POST', '/api/help/videos', [ADM], ({ db, user, body }) => HV.upload(db, user, body), { maxBody: 4.5e6 });
+route('DELETE', '/api/help/videos/:key', [ADM], ({ db, user, params }) => HV.remove(db, user, params.key));
 route('GET', '/api/sign/docs/:id', [], ({ db, user, params }) => ES.get(db, user, params.id));
 route('GET', '/api/sign/docs/:id/file', [], ({ db, user, params }) => ES.file(db, user, params.id));
 route('PUT', '/api/sign/docs/:id/pages', [], ({ db, user, params, body }) => ES.setPages(db, user, params.id, body));
@@ -1694,6 +1701,22 @@ function readRaw(req, max) {
     req.on('error', reject);
   });
 }
+// A stored video, served whole or in the piece the player asks for (Range), so that it can start fast and be scrolled.
+function sendRange(req, res, out) {
+  const size = out.data ? out.data.length : fs.statSync(out.file).size;
+  const head = { 'Content-Type': out.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=31536000, immutable' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  let start = 0, end = size - 1;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = Number(m[1]); end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1; } else { start = Math.max(0, size - Number(m[2])); }
+    if (!(start <= end && start < size)) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  } else res.writeHead(200, { ...head, 'Content-Length': size });
+  if (req.method === 'HEAD') return res.end();
+  if (out.data) return res.end(Buffer.from(out.data.buffer, out.data.byteOffset + start, end - start + 1));
+  return fs.createReadStream(out.file, { start, end }).on('error', () => res.destroy()).pipe(res);
+}
+
 function readBody(req, max = 1e6) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -1994,6 +2017,7 @@ function createServer({ dbFile, timers = true }) {
       if (req.method !== 'GET' && r.pattern !== '/api/login' && r.pattern !== '/api/logout' && !r.quiet) changes += 1; // open screens re-check only when this moves
       if (out && typeof out.redirect === 'string' && Object.keys(out).length === 1) { res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
       if (out && (out.file || out.data instanceof Uint8Array)) { // an answer may have its own `data` field (a request, a device): that stays JSON
+        if (out.range) return sendRange(req, res, out); // a video: the player asks for pieces of it and jumps about
         // a stored photo or document; documents open on their own, sandboxed
         res.writeHead(200, { 'Content-Type': out.mime, 'Cache-Control': out.keep ? 'private, max-age=31536000, immutable' : out.name || PRIVATE_FILES.test(r.pattern) ? 'private, no-store' : 'private, max-age=3600',
           'Content-Disposition': out.name ? `inline; filename*=UTF-8''${encodeURIComponent(out.name)}` : 'inline', ...(out.name ? { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; object-src 'self'" } : {}) });

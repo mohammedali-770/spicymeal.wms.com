@@ -1569,6 +1569,13 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Show me.** Scrolls to the button or box a step talks about and makes it glow.
 - **Ask someone about this screen.** Starts a request with a link to the screen.
 - **User manual.** Every screen of your role with its steps, a search box and Print. Useful for training.
+- **Teaching videos (head office).** Above the written steps, the Help panel and the manual show a short Arabic video for
+  the screen, with captions and a pointer that follows the steps. Only head-office logins see them (administrator, CFO,
+  accountants, cash collector, HR, GR, marketing, maintenance supervisor, call centre, General Manager); branches, the
+  warehouse, the factory, drivers, technicians and employees get the written guide only. The administrator uploads the
+  videos at **Settings → Teaching videos** (`#/help-videos`), many files at once with the `manifest.json` the recording
+  kit writes; each file is named after its guide and replaces the one with the same name. Videos live in the file store
+  (`file_store` on Postgres), at most 3 MB each, and are served in pieces so they start at once.
 - **Onboarding guides.** One guide per login in English and Arabic, plus a trainer guide, in
   [`docs/onboarding/`](docs/onboarding/README.md). They are written from the same help text, to send to new staff.
 
