@@ -47,6 +47,9 @@ Each person has their own login and sees only the applications and screens their
   saved and follows them to any device.
   The word after a number follows Arabic grammar (3 أصناف, 30 صنفًا), an English word with two meanings gets the right
   Arabic on each screen, and the website, the phone app and the help guides use one name for each thing.
+  On the Arabic website every stock line (orders, inventory, counts, transfers, receipts, batches, recipes, parts)
+  shows the item's Arabic name first and its English name small after it, so it still matches the cartons and
+  codes; an item with no Arabic name shows its English name. In English the Arabic name follows small, as before.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store

@@ -316,7 +316,7 @@ function poMatchCard(m) {
   return `<div class="card"><div class="card-h"><h2>Compared with purchase order <a href="#/po/${m.po_id}">${esc(m.po_number)}</a></h2>
     ${m.issues ? `<span class="badge b-REJECTED">${m.issues} difference${m.issues > 1 ? 's' : ''}${m.extra_cost_h ? ` · SAR ${sar(m.extra_cost_h)} more than ordered` : ''}</span>` : '<span class="badge b-RECEIVED">Matches the order</span>'}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Delivered so far</th><th class="num">Order price</th><th class="num">Invoice price</th><th>Check</th></tr></thead><tbody>
-    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
+    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
       <td class="num ${l.issues.includes('MORE_THAN_ORDERED') ? 'neg' : ''}">${n0(l.received_total)}</td><td class="num">${sar(l.po_price_h)}</td>
       <td class="num ${l.issues.includes('PRICE_HIGHER') ? 'neg' : ''}">${sar(l.invoice_price_h)}</td>
       <td>${l.issues.length ? l.issues.map((i) => `<div class="neg">${PO_ISSUE[i]}</div>`).join('') : '<span class="muted">OK</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -413,8 +413,8 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = true; read();
     const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
     const notes = [];
-    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
-    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${iName(l)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${iName(m)}</span>: <span>not found on the invoice</span></li>`);
     for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
     if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
     $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
@@ -639,14 +639,14 @@ async function Yield(main, _p, query) {
       <div><div class="k">Raw cost</div><div class="v">${sar(T.input_value_h)}</div></div><div><div class="k">Output at cost</div><div class="v">${sar(T.output_value_h)}</div></div></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Used</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
+        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
       <div class="card"><div class="card-h"><h2>Produced</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Per raw unit</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
+        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Batches</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Batch</th><th>Used</th><th>Produced</th><th class="num">Per raw unit</th></tr></thead><tbody>
       ${r.batches.map((b) => `<tr><td>${fmtDate(b.production_date)}</td><td>#${b.id}<div class="muted">${esc(b.notes || '')} · ${esc(b.created_by_name)}</div></td>
-        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td>
-        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
+        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td>
+        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
       </tbody></table></div></div></div>`;
   onFilter(main, 'yf', '#/yield');
   wireExport(main, `factory-yield-${r.from}-to-${r.to}`, () => [
@@ -987,7 +987,7 @@ async function FoodCost(main, _p, query) {
       ${fc.without_recipe || fc.without_price ? `<div class="card-b"><div class="note warn">${fc.without_recipe ? `${fc.without_recipe} product(s) have no recipe. ` : ''}${fc.without_price ? `${fc.without_price} product(s) have no transfer price.` : ''}</div></div>` : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>Recipe</th><th class="num">Recipe cost</th><th class="num">Transfer price</th><th class="num">Food cost</th></tr></thead><tbody>
       ${fc.rows.filter((r) => r.lines.length || r.price_h != null).map((r) => `<tr><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td>
-        <td>${r.lines.map((l) => `<div>${l.quantity} × ${esc(l.item_name)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
+        <td>${r.lines.map((l) => `<div>${l.quantity} × ${iName(l)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
         <td class="num">${r.recipe_cost_h == null ? '—' : `<b>${sar(r.recipe_cost_h)}</b>`}</td><td class="num">${sar(r.price_h)}</td>
         <td class="num ${r.food_cost_pct > 35 ? 'neg' : ''}"><b>${pc(r.food_cost_pct)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No factory product has a recipe or a transfer price yet.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Food cost = recipe cost ÷ transfer price. Recipe cost uses each ingredient\u2019s cost price on the day chosen above.</div></div>
