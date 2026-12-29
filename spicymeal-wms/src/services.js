@@ -481,22 +481,23 @@ function branchDayOrder(db, user, date) {
   return { date, deadline: orderDeadline(db, date), closed, parts };
 }
 
-// Days the branch can start a new order for: no order yet on that day and ordering still open. An order waiting for its
-// manager on another day does not make a source busy (one order per day per source).
+// Days the branch can start a new order for, and to which source. One order per day per source (28 Dec 2026 audit, SC-9):
+// a day is offered while at least one source has no live order on it, and an order waiting for its manager on another day
+// blocks nothing. open_sources are the sources still free on the first offered day; partial says the other source already
+// has that day's order.
 function dayOrderDates(db, user) {
   const t = today();
   const srcs = listSources(db);
-  const busy = [];
-  const free = [];
+  const free = [], openOn = new Map();
   for (let i = 0; i <= 7; i++) {
     const d = addDays(t, i);
     if (orderingClosed(db, d)) continue;
-    const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
-    if (!there.length && busy.length < srcs.length) free.push(d);
+    const taken = db.prepare('SELECT id, order_date, status, warehouse_id FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o)).map((o) => o.warehouse_id);
+    const open = srcs.filter((src) => !taken.includes(src.id));
+    if (open.length) { free.push(d); openOn.set(d, open); }
   }
-  // which sources a new order on these days can go to (a source whose earlier order is still waiting is not free)
-  const open_sources = srcs.filter((src) => !busy.includes(src.id)).map((src) => ({ id: src.id, code: src.code, name: src.name }));
-  return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])), open_sources, partial: busy.length > 0 };
+  const first = free[0] || null, open_sources = (first ? openOn.get(first) : srcs).map((src) => ({ id: src.id, code: src.code, name: src.name }));
+  return { free_dates: free, suggested_date: first, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])), open_sources, partial: !!first && open_sources.length < srcs.length };
 }
 
 // Save the day's order: lines from both sources together. A source whose part can no longer change must not get lines
