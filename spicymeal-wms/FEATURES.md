@@ -1507,16 +1507,18 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
   signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
   document can also be cancelled with a reason; the file and the signatures stay on record.
-- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
-  signatures.
+- **Who sees it.** The uploader and the people asked. Nobody else can open the file or the signatures, the
+  administrator included: a contract or letter uploaded for signing stays between the people on it (assumption from
+  the 28 Dec 2026 audit; before, the administrator saw every document). The administrator can still cancel a
+  document by its link, with a reason, when someone asks.
 - **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
   fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
   never changed or deleted (database triggers). Each step is in the Change Log.
 - **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
   signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
-- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
-  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
+  Manager login too: each sees only documents of their own or that they were asked to sign.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
   signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).

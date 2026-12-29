@@ -1370,7 +1370,7 @@ route('GET', '/api/pay/reminders', RSEE, ({ db, user }) => PR.reminders(db, user
 route('POST', '/api/pay/reminders/read', RSEE, ({ db, user, body }) => PR.markReminders(db, user, body));
 // Messages, requests, the bell, the calendar — every signed-in person; each only ever sees their own
 route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
-// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
+// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; only the people on a document see it
 route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
 route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
 route('GET', '/api/sign/docs/:id', [], ({ db, user, params }) => ES.get(db, user, params.id));

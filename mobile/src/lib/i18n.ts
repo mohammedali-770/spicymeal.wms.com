@@ -8142,7 +8142,6 @@ const AR: Record<string, string> = {
   'No documents yet. Upload a PDF or a picture to sign it.': 'لا توجد مستندات بعد. ارفع ملف PDF أو صورة لتوقيعه.',
   'Signature saved': 'حُفظ التوقيع',
   'Only the person who uploaded a document and the people asked to sign it can open it.': 'لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه.',
-  'Only the person who uploaded a document and the people asked to sign it can open it; the administrator sees all documents.': 'لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ويرى المدير كل المستندات.',
   'The file could not be shown': 'تعذّر عرض الملف',
   'Loading the pages…': 'جارٍ تحميل الصفحات…',
   'Mark this document as finished?': 'إنهاء هذا المستند؟',
