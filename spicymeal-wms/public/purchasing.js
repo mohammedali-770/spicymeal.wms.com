@@ -32,7 +32,7 @@ async function PurchaseOrders(main, params, query) {
     <div class="card"><div class="card-h no-print"><div class="seg">${Object.entries(tabs).map(([k, v]) => `<a class="${k === tab ? 'on' : ''}" href="#/po?tab=${k}">${v[0]}</a>`).join('')}</div></div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Date</th><th>Expected</th><th class="num">Total SAR</th><th class="num">Delivered</th><th>Status</th></tr></thead><tbody>
     ${list.map((p) => `<tr class="click" data-href="#/po/${p.id}"><td><b>${esc(p.number)}</b>${isPoMgr() ? '' : ` ${srcTag(p.source_code, p.source_name)}`}</td><td>${esc(p.supplier_name)}</td><td>${fmtDate(p.order_date)}</td><td>${fmtDate(p.expected_date)}</td>
-      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No purchase orders here.</td></tr>'}
+      <td class="num">${sar(p.total_h)}</td><td class="num">${n0(p.received_qty)} / ${n0(p.ordered_qty)}</td><td>${poBadge(p.status)}</td></tr>`).join('') || emptyRow(7, 'No purchase orders here. Start one when stock runs low or a supplier quotation is accepted.', canOpen('po/new') ? '#/po/new' : '', 'New purchase order')}
     </tbody></table></div></div></div>`;
   clickRows(main);
 }
