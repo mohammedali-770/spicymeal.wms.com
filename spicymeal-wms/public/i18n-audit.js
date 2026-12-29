@@ -65,10 +65,19 @@ Object.assign(AR, {
   'App payment choices changed': 'تغيّرت خيارات الدفع في التطبيق', 'App order marked as handled by hand at the POS': 'عُلّم طلب التطبيق كمعالَج يدويًا في جهاز البيع', 'App menu copied from the POS': 'نُسخت قائمة التطبيق من جهاز البيع', 'App POS menu fetched': 'جُلبت قائمة جهاز البيع للتطبيق',
   'App order sent to the POS again': 'أُعيد إرسال طلب التطبيق إلى جهاز البيع', 'App POS link on': 'تفعيل ربط التطبيق بجهاز البيع', 'App POS link off': 'إيقاف ربط التطبيق بجهاز البيع', 'App branch POS match removed': 'أُزيلت مطابقة فرع التطبيق مع جهاز البيع',
   'App branch password shown': 'عُرضت كلمة مرور فرع في التطبيق', 'App staff account deleted': 'حُذف حساب موظف في التطبيق', 'App staff authenticator confirmed': 'تم تأكيد تطبيق المصادقة لموظف في التطبيق', 'App staff password changed': 'تغيّرت كلمة مرور موظف في التطبيق',
+  'Created': 'أُنشئ', 'Order sent': 'إرسال طلب', 'Order changed': 'تغيير طلب', 'Order loaded': 'تحميل طلب', 'Order delivered': 'تسليم طلب', 'Order sent to the department': 'أُرسل الطلب إلى القسم',
+  'Order loaded on the car': 'حُمّل الطلب في السيارة', 'Order delivered to the branch': 'سُلّم الطلب إلى الفرع', 'Who created, changed or cancelled this, and when': 'من أنشأ هذا السجل أو غيّره أو ألغاه، ومتى',
+  'No changes recorded yet.': 'لا توجد تغييرات مسجلة بعد.', 'The history of this record is not open to this login.': 'سجل هذا القيد غير متاح لهذا الدخول.', 'The history could not be read.': 'تعذّرت قراءة السجل.',
+  'Record': 'السجل',
   'Administrator set up their authenticator': 'أعدّ مدير النظام تطبيق المصادقة الخاص به', 'sent again': 'أُعيد الإرسال', 'Opt-outs entered': 'إدخال طلبات إلغاء الاشتراك',
 });
 
 AUDIT_RULES.push(
+  // the History box on a record (public/history.js) and the order steps written since 29 Dec 2026 (src/services.js)
+  [/^Order #(\d+) for (\S+) sent to (.+?): (\d+) item\(s\)$/, (m) => `أُرسل الطلب رقم ${m[1]} ليوم ${m[2]} إلى ${PLACE(m[3])}: ${m[4]} صنف`],
+  [/^Order #(\d+) changed by the branch: (.+)$/, (m) => `غيّر الفرع الطلب رقم ${m[1]}: ${m[2].replace(/→/g, '←')}`],
+  [/^Order #(\d+) loaded on the car$/, (m) => `حُمّل الطلب رقم ${m[1]} في السيارة`],
+  [/^Order #(\d+) delivered to the branch$/, (m) => `سُلّم الطلب رقم ${m[1]} إلى الفرع`],
   // lines first seen after 24 Dec 2026 (leave setup, LazyWait and Customer Inbox links, uploads from files, licences)
   [/^Leave type (\S+) (added|changed)$/, (m) => `${m[2] === 'added' ? 'أُضيف' : 'تغيّر'} نوع الإجازة ${m[1]}`],
   [/^Opening leave balance set: (\S+) days on (\S+)$/, (m) => `حُدد رصيد الإجازة الافتتاحي: ${m[1]} يوم بتاريخ ${m[2]}`],

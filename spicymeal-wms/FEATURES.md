@@ -1614,6 +1614,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **Charts you can point at.** Point at or tap a month to see its numbers, and click it to open it. The same
   numbers are always in the table under the chart.
 - **Excel and print.** Reports and documents export to Excel and print or save as PDF.
+- **History of every record.** At the foot of a record's page (an order, purchase order, supplier receipt, payment
+  request, recurring and due payment, bank line, direct sale, customer invoice, customer, fixed asset, equipment,
+  maintenance job, item, quotation, journal, supplier, driver) a History box lists who created it, who changed what
+  (with the old and new values where they were written down), who cancelled it, and when: "Ahmed created it, Fahad
+  changed two quantities, Saad cancelled it". The lines are the record's lines in the Change Log, plus the steps the
+  record itself remembers (an order sent, loaded on the car, delivered). Whoever may open the record may read its
+  history; nobody can edit or delete a line. Orders now write their sending, each change by the branch after sending
+  (with the quantities before and after), loading and delivery into the Change Log as well, and every Change Log line
+  of a record with a page links to it.
 - **The look.** Light colours only, in the brand's red, white, black and gold. Buttons show a band of light
   while they save and a gold ring when the save worked. People who switched off animations on their device get
   none of the motion.
