@@ -427,6 +427,9 @@ li.miss .ck { background: var(--bad-soft); color: var(--bad); }
 .timeline li::before { content: ""; position: absolute; top: 6px; inset-inline-start: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-metal); box-shadow: 0 0 0 3px rgba(212, 175, 55, .16); }
 .timeline li:not(:last-child)::after { content: ""; position: absolute; top: 18px; bottom: -10px; inset-inline-start: 3.5px; width: 1px; background: var(--line-2); }
 .timeline.hist li::before { background: var(--line-3); }
+.hist-card .hist-who { font-size: var(--t-sm, 13px); margin-bottom: 2px; }
+.hist-diff { margin-top: 4px; font-size: var(--t-sm, 13px); color: var(--ink-2, #555); }
+.hist-diff > div { padding-inline-start: 10px; border-inline-start: 2px solid var(--line-2); margin-bottom: 2px; }
 .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .cat-grid .cat { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--panel); cursor: pointer; transition: border-color var(--dur-1), background-color var(--dur-1); }
 .cat-grid .cat:hover { border-color: var(--line-3); }

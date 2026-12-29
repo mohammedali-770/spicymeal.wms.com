@@ -150,6 +150,7 @@ async function PODetail(main, { id }) {
     ${po.receipts.length ? `<div class="card no-print"><div class="card-h"><h2>Supplier deliveries</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Receipt</th><th>Date</th><th>Supplier invoice</th><th class="num">Units</th><th>Received by</th></tr></thead><tbody>
       ${po.receipts.map((r) => `<tr><td>${fin ? `<a href="#/invoices/${r.id}">Receipt #${r.id}</a>` : `Receipt #${r.id}`}</td><td>${fmtDate(r.received_date)}</td><td>${esc(r.invoice_no || '—')}</td><td class="num">${n0(r.units)}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
   </div>`;
+  addHistory(main, 'purchase_order', po.id);
   main.addEventListener('click', async (e) => {
     const a = e.target.dataset.a; if (!a) return;
     if (a === 'print') return window.print();

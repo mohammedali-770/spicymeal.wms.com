@@ -356,6 +356,7 @@ async function InvoiceDetail(main, { id }) {
       ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
+  addHistory(main, 'supplier_receipt', r.id);
   if (canFix) {
     $('#ifix', main).onclick = async () => {
       const done = await formModal({ title: 'Correct quantities', ok: 'Save the correction', note: '<p>Enter what really arrived. If an item never arrived, cancel the delivery and enter it again without it.</p>',
@@ -792,7 +793,7 @@ async function AuditLog(main, _p, query) {
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
       ${r.entries.map((a) => `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.at)}</td><td>${esc(a.user_name || 'System')}<div class="muted">${esc(ROLE_LABEL[a.user_role] || '')}</div></td>
-        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity === 'order' && a.entity_id ? ` <a href="#/orders/${a.entity_id}">view</a>` : a.entity === 'payment_request' ? ` <a href="#/requests/${a.entity_id}">view</a>` : a.entity === 'supplier_receipt' ? ` <a href="#/invoices/${a.entity_id}">view</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
+        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity_id ? ` ${recordLink(a.entity, a.entity_id, 'view')}` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
       </tbody></table></div>${r.entries.length >= 1000 ? '<div class="card-b muted">Showing the latest 1000 — narrow the filter.</div>' : ''}</div></div>`;
   onFilter(main, 'af', '#/audit');
   wireExport(main, `change-log-${r.from}-to-${r.to}`, () => [{ name: 'Change log', header: ['When', 'User', 'Role', 'Action', 'Details'],
@@ -1104,6 +1105,7 @@ async function SupplierAccount(main, { id }, query) {
           <td class="num">${x.charged_h ? sar(x.charged_h) : ''}</td><td class="num">${x.paid_h ? sar(x.paid_h) : ''}</td><td class="num">${sar(x.balance_h)}</td></tr>`).join('')}
         <tr class="total"><td></td><td></td><td><b>Balance at the end</b></td><td></td><td></td><td class="num"><b>${sar(r.statement.closing_h)}</b></td></tr></tbody></table></div></div>
     ${paidInv.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices paid</h3><div class="muted">Received in these dates.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(paidInv)}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'supplier', s.id);
   onFilter(main, 'sacf', `#/supplier-accounts/${s.id}`);
   $('#sascore', main).onclick = () => supplierScoreDialog(s.id);
   clickRows(main);

@@ -118,6 +118,7 @@ async function DirectSaleView(main, { id }) {
       ${waiting ? fact('Customer owes now', `<span data-noi18n>${sar(d.customer_owed_h)}</span>`) + fact('Overdue', `<span class="${d.customer_overdue_h > 0 ? 'neg' : ''}" data-noi18n>${sar(d.customer_overdue_h)}</span>`) : ''}</div>` : ''}
     <div class="card card-b summary">${fact('Recorded by', `${dsName(d.created_by_name)}<div class="muted" data-noi18n>${fmtTime(d.created_at)}</div>`)}${d.decided_by_name ? fact(d.status === 'READY' || d.status === 'INVOICED' ? 'Price approved by' : 'Stopped by', `${dsName(d.decided_by_name)}<div class="muted" data-noi18n>${fmtTime(d.decided_at)}</div>`) : ''}
       ${d.invoice_number ? fact('Invoice', `<span class="code">${esc(d.invoice_number)}</span>`) : ''}${d.note ? fact('Note', dsName(d.note)) : ''}</div></div>`;
+  addHistory(main, 'direct_sale', d.id);
   wireExport(main, '', () => []);
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;

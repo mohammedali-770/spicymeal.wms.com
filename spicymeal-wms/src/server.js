@@ -7,6 +7,7 @@ const { verifyPassword, verifyNobody, hashPassword, newToken, hashToken } = requ
 const A = require('./accounts');
 const { backupNow } = require('./backup');
 const S = require('./services');
+const HY = require('./history');
 const F = require('./finance');
 const PY = require('./payables');
 const RC = require('./recurring');
@@ -320,6 +321,8 @@ route('DELETE', '/api/items/:id/photo', [MGR, ADM], ({ db, user, params }) => S.
 route('GET', '/api/branches', [MGR, ACC, CFO], ({ db, query }) => S.listBranches(db, { withRoutes: query.routes === '1' }));
 route('GET', '/api/orders', [BR, MGR, ACC, CFO], ({ db, user, query }) => S.listOrders(db, user, query));
 route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S.getOrder(db, user, params.id));
+// The history of one record (who created, changed or cancelled it): who may open the record may read it.
+route('GET', '/api/history/:entity/:id', [], ({ db, user, params }) => HY.recordHistory(db, user, params.entity, params.id));
 
 // Branch
 route('GET', '/api/branch/home', [BR], ({ db, user }) => S.branchHome(db, user));

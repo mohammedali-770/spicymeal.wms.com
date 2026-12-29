@@ -197,6 +197,7 @@ async function CustomerStatement(main, { id }, q) {
       ${s.moves.map((m) => `<tr class="${plain(m.kind) ? '' : 'click'}" ${plain(m.kind) ? '' : `data-href="#/cust-invoices/${m.id}"`}><td class="nowrap" data-noi18n>${fmtDate(m.date)}</td><td class="code" data-noi18n>${esc(m.ref)}</td><td><span>${KIND[m.kind]}</span>${m.einvoice_no ? ` <span class="muted" data-noi18n>· ${esc(m.einvoice_no)}</span>` : ''}${m.reference ? ` <span class="muted" data-noi18n>· ${esc(m.reference)}</span>` : ''}</td>
         <td class="num">${m.amount_h > 0 ? amt(m.amount_h) : ''}</td><td class="num">${m.amount_h < 0 ? amt(-m.amount_h) : ''}</td><td class="num">${amt(m.balance_h)}</td></tr>`).join('')}
       <tr class="total"><td></td><td></td><td><b>Balance owed</b></td><td></td><td></td><td class="num"><b>${amt(s.closing_h)}</b></td></tr></tbody></table></div></div></div>`;
+  addHistory(main, 'customer', c.id);
   onFilter(main, 'csf', `#/customers/${id}`);
   clickRows(main);
   wireExport(main, `statement-${c.name}`, () => [{ name: 'Statement', header: ['Date', 'Reference', 'What', 'Charged', 'Paid or credited', 'Balance'], rows: [['', '', 'Balance brought forward', '', '', sarNum(s.opening_h)], ...s.moves.map((m) => [m.date, m.ref, KIND[m.kind], m.amount_h > 0 ? sarNum(m.amount_h) : '', m.amount_h < 0 ? sarNum(-m.amount_h) : '', sarNum(m.balance_h)])] }]);
@@ -306,6 +307,7 @@ async function CustInvoiceView(main, { id }) {
       ${i.credits.map((c) => `<tr class="click" data-href="#/cust-invoices/${c.id}"><td class="code" data-noi18n>${esc(c.number)}</td><td data-noi18n>${fmtDate(c.invoice_date)}</td><td>Credit note${c.status === 'CANCELLED' ? ' <span class="badge b-DRAFT">Cancelled</span>' : ''}</td><td class="num">${amt(c.total_h)}</td></tr>`).join('')}
       <tr class="total"><td></td><td></td><td><b>Still owed</b></td><td class="num"><b>${amt(i.open_h)}</b></td></tr></tbody></table></div></div>`}
     ${(z.mode === 'real' && !z.elsewhere) || official ? '' : "<div class=\"muted no-print\">The official e-invoice (ZATCA) comes from the e-invoicing system; this is the company's record of it.</div>"}</div>`;
+  addHistory(main, 'cust_invoice', i.id);
   wireExport(main, '', () => []);
   clickRows(main);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
@@ -372,6 +374,7 @@ async function FixedAssetDetail(main, { id }) {
       ${a.notes ? `<div><div class="k">Notes</div><div data-noi18n>${esc(a.notes)}</div></div>` : ''}</div>
     <div class="card"><div class="card-h"><h2>Depreciation month by month</h2></div>${a.schedule.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Month</th><th class="num">Depreciation (SAR)</th><th class="num">Depreciated so far</th><th class="num">Book value</th><th></th></tr></thead><tbody>
       ${a.schedule.map((s) => `<tr class="${s.booked ? '' : 'muted'}"><td>${esc(monthName(s.month))}</td><td class="num">${amt(s.amount_h)}</td><td class="num">${amt(s.accumulated_h)}</td><td class="num">${amt(s.book_value_h)}</td><td>${s.booked ? '<span class="badge b-RECEIVED">Booked</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing to depreciate.</div>'}</div></div>`;
+  addHistory(main, 'fa_asset', a.id);
   wireExport(main, `asset-${a.code}`, () => [{ name: a.code, header: ['Month', 'Depreciation', 'Depreciated so far', 'Book value', 'Booked'], rows: a.schedule.map((s) => [s.month, sarNum(s.amount_h), sarNum(s.accumulated_h), sarNum(s.book_value_h), s.booked ? 'Yes' : '']) }]);
   const bind = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = fn; };
   bind('#fa-edit', () => assetForm(a));

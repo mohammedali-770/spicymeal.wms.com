@@ -1055,6 +1055,7 @@ async function OrderDetail(main, { id }) {
   main.innerHTML = head(`${esc(o.branch_name)} — ${fmtDate(o.order_date)} ${badge(o.status, o.discrepancies)}`, `${srcTag(o.source_code, o.source_name)} Order #${o.id} · ${esc(o.branch_code)}`,
     `<a class="btn" href="${back}" ${isFin() ? 'data-back' : ''}>Back</a>${role === 'BRANCH' && o.status === 'DISPATCHED' ? `<a class="btn primary" href="#/receive/${o.id}">Confirm receiving</a>` : ''}${role === 'BRANCH' && ['DRAFT', 'SUBMITTED'].includes(o.status) && !o.too_late ? `<a class="btn primary" href="#/order/${o.id}">${o.status === 'DRAFT' ? 'Continue editing' : 'Edit order'}</a>` : ''}`)
     + `<div class="stack"><div class="card card-b">${lifecycle(o)}</div>${carsCard(o)}<div id="lines"></div></div>`;
+  addHistory(main, 'order', o.id);
   if (editable) return ManagerReview(main, o);
   if (role === 'BRANCH' && o.status === 'SUBMITTED' && o.order_date < state.me.today) {
     $('.stack', main).insertAdjacentHTML('afterbegin', '<div class="note warn row"><div class="grow"><b>Nobody accepted or rejected this order in time.</b> <span>Cancel it to send a new order.</span></div><button class="btn" id="olate">Cancel this order</button></div>');
@@ -1878,6 +1879,7 @@ async function ItemLedger(main, { id }) {
         <td class="num pos">${t.direction > 0 ? '+' + t.quantity : ''}</td><td class="num neg">${t.direction < 0 ? '−' + t.quantity : ''}</td>
         <td class="num"><b>${n0(t.balance)}</b></td><td class="muted">${esc(t.created_by_name)}</td><td class="muted">${esc(t.note || '')}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No movements yet.</td></tr>'}
       </tbody></table></div></div></div>`;
+  addHistory(main, 'item', l.item.id);
   $('#ipic', main).onclick = async () => { if (await editItemPicture(l.item)) router(); };
   $('#save-rl', main).onclick = (e) => busy(e.target, async () => {
     const r = await api('PUT', `/api/items/${l.item.id}/reorder`, { reorder_level: $('#rlevel', main).value.trim() });
@@ -2157,6 +2159,7 @@ async function DriverProfile(main, { id }, query) {
         <td>${srcTag(o.source_code, o.source_name)}</td><td>${o.dispatched_at ? hhmm(o.dispatched_at) : '—'}</td><td>${o.delivered_at ? hhmm(o.delivered_at) : '—'}</td>
         <td>${badge(o.status, o.discrepancies)}</td><td class="num ${o.net_short > 0 ? 'neg' : ''}">${o.status === 'RECEIVED' ? o.net_short : '—'}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No deliveries in this period.</td></tr>'}
       </tbody></table></div></div></div>`;
+  addHistory(main, 'driver', d.id);
   $('#nt', main).onsubmit = async (e) => {
     e.preventDefault();
     const body = { ...Object.fromEntries(new FormData(e.target)), driver_id: d.id };
