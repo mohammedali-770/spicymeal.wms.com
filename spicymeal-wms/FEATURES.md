@@ -45,6 +45,10 @@ Each person has their own login and sees only the applications and screens their
   outline. On a phone the page head drops its subtitle so the list starts higher.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **Empty lists say what to do next.** A list with nothing in it shows a small tray mark and one sentence: why it
+  is empty and what comes next (for example, the branch's receiving page says orders appear once the warehouse
+  sends the car). Where the reader can take that step, a button opens the screen: new purchase order, ask for a
+  quotation, new payment request, report a problem, branch orders.
 - **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
   that matters most right now: the first one that needs attention (late, short, waiting) and is not at zero.
   When nothing needs attention it is the first number, as before.

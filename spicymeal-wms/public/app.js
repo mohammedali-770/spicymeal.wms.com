@@ -1041,6 +1041,11 @@ function renderOffline(retry) {
   $('#retry').onclick = (e) => { e.target.disabled = true; e.target.classList.add('is-busy'); location.reload(); };
 }
 
+/** An empty list says what to do next: the sentence, then a small button when the reader can take the step. */
+const canOpen = (k) => !!(state.me && ROUTES[state.me.role]?.[k]);
+const nextStep = (href, label) => (href ? `<span class="next"><a class="btn sm" href="${href}">${label}</a></span>` : '');
+const emptyNote = (text, href = '', label = '') => `<div class="empty">${text}${nextStep(href, label)}</div>`;
+const emptyRow = (cols, text, href = '', label = '') => `<tr><td colspan="${cols}" class="empty">${text}${nextStep(href, label)}</td></tr>`;
 const head = (title, sub = '', actions = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row no-print">${actions}</div></div>`;
 // Item names in the reader's language. In Arabic the Arabic name comes first and the English name
 // follows in small type (it still matches the cartons and codes); in English it is the other way round.
@@ -1421,7 +1426,7 @@ async function BranchOrders(main) {
       <td class="num">${r.line_count}</td><td class="num">${n0(r.requested_total)}</td><td class="num">${n0(r.accepted_total)}</td>
       <td class="num">${r.status === 'RECEIVED' ? n0(r.received_total) : '—'}</td>
       <td>${r.status === 'DISPATCHED' ? `<a class="btn sm primary" href="#/receive/${r.id}">Receive</a>` : ''}</td></tr>`).join('')
-      || '<tr><td colspan="8" class="empty">No orders yet.</td></tr>'}</tbody></table></div></div>`;
+      || emptyRow(8, 'No orders for this day yet. Branches that have not ordered are listed on your Home page.', '#/home', 'Home')}</tbody></table></div></div>`;
   clickRows(main);
 }
 
@@ -1432,7 +1437,7 @@ async function BranchReceivingList(main) {
   main.innerHTML = head('Receiving', 'Confirm what actually arrived') + `<div class="stack">
     <div class="card"><div class="card-h"><h2>On the way</h2></div>${rows.length ? `<div class="tbl-wrap"><table class="t"><tbody>
       ${rows.map((r) => `<tr><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td>${esc(r.driver_name || '')}</td><td class="num">${n0(r.accepted_total)} units</td><td class="num"><a class="btn primary" href="#/receive/${r.id}">Receive</a></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Nothing to receive right now.</div>'}</div>
+      </tbody></table></div>` : emptyNote('Nothing to receive right now. Orders appear here once the warehouse sends the car.', canOpen('orders') ? '#/orders' : '', 'My Orders')}</div>
     <div class="card"><div class="card-h"><h2>Recently received</h2></div><div class="tbl-wrap"><table class="t"><tbody>
       ${recent.slice(0, 10).map((r) => `<tr class="click" data-href="#/orders/${r.id}"><td><b>${fmtDate(r.order_date)}</b></td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">Accepted ${n0(r.accepted_total)}</td><td class="num">Received ${n0(r.received_total)}</td><td>${badge(r.status, r.discrepancies)}</td></tr>`).join('') || '<tr><td class="empty">None yet.</td></tr>'}
     </tbody></table></div></div></div>`;
@@ -1785,7 +1790,7 @@ async function Production(main) {
         <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${iName(l)} <b class="neg">−${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('') || '—'}</td>
         <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${iName(l)} <b class="pos">+${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
         <td class="muted">${esc(b.notes || '')}${b.cancelled_at ? `<div><span class="badge b-REJECTED">Cancelled</span> <span data-noi18n>${esc(b.cancel_reason || '')}</span></div>` : ''}</td><td class="muted">${esc(b.created_by_name)}</td>
-        <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No production recorded yet.</td></tr>'}
+        <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || emptyRow(7, 'No production recorded yet. Record each batch as it comes off the line.')}
       </tbody></table></div></div></div>`;
   const addLine = (where, preset) => {
     const tr = document.createElement('tr');
