@@ -3,8 +3,8 @@
    A tap adds a pin joined to the one before it, a closed shape is an area, and each area belongs to a branch. Nothing
    reaches the app until Save, which writes only the branches whose areas changed. Areas of different branches may overlap:
    the app gives the order to the nearest open branch that covers the address, and "Try a customer" follows that rule.
-   The street pictures and the place search come from openstreetmap.org (the only outside addresses the page may reach,
-   see the CSP in src/server.js); everything else is drawn here. It works as the delivery map of the app's own console. */
+   It is Google Maps, drawn and used exactly as the delivery map of the app's own console (the owner's wish, 29 Dec 2026).
+   The browser key is GOOGLE_MAPS_KEY on the server; Google must be told to accept it from this site's address. */
 
 // ───────────── the model (no page, no network: tested in test/sma-map.test.js) ─────────────
 // An area is { id, branch, rings }: rings are open lists of [longitude, latitude]; ring 0 is the border, others are holes.
@@ -63,15 +63,6 @@ function smapJoin(areas, branch, lib) {
   const [first, ...rest] = over.map((a) => [a.rings.map((r) => [...r, r[0]])]);
   return [...areas.filter((a) => !over.includes(a)), ...lib.union(first, ...rest).map((rings) => ({ id: smapId(), branch, rings: rings.map((r) => r.slice(0, -1)) }))];
 }
-/** Names compared as people type them: no hamza, no marks, one form of each letter, no "al-". */
-const smapWord = (t) => String(t || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/(^|\s)(ال|al[- ])/g, '$1').trim();
-/** The branches and neighbourhoods whose name holds the words. */
-function smapFind(text, branches, hoods) {
-  const w = smapWord(text);
-  if (w.length < 2) return [];
-  return [...branches.filter((b) => smapPlaced(b) && [b.name_en, b.name_ar].some((n) => smapWord(n).includes(w))).map((b) => ({ branch: b.id, p: smapAt(b) })),
-    ...hoods.filter(([n]) => smapWord(n).includes(w)).map(([name, lng, lat]) => ({ name, p: [lng, lat] }))].slice(0, 5);
-}
 function smapKm(a, b) {
   const rad = Math.PI / 180, s = Math.sin(((b[1] - a[1]) * rad) / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(((b[0] - a[0]) * rad) / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
@@ -111,125 +102,150 @@ function smapCoverage(d, cells, areas) {
     gaps: d.neighbourhoods.map(([name, lng, lat], i) => ({ name, p: [lng, lat], missing: missing[i], share: missing[i] / total[i] })).filter((h) => h.missing >= 15 && h.share > 0.25).sort((a, b) => b.missing - a.missing) };
 }
 
-// ───────────── the map itself: street pictures, moving and zooming ─────────────
-const smapWorld = ([lng, lat]) => { const s = Math.sin((lat * Math.PI) / 180); return [(lng + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
-const smapLngLat = ([x, y]) => [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
-/** A map in `box`. `on.draw(ctx, svg, view)` paints over it; a press that did not move is on.tap(point, target); a dragged pin is on.pin(target, point, done). */
-function smapView(box, on) {
-  const tiles = $('.smap-tiles', box), canvas = $('canvas', box), svg = $('svg', box), shown = new Map(), down = new Map();
-  const v = { c: smapWorld([50.05, 26.42]), z: 11 };
-  let W = 0, H = 0, due = false, pinch = null, act = null, failed = 0;
-  const scale = (z = v.z) => 256 * 2 ** z;
-  v.px = (p) => { const [x, y] = smapWorld(p); return [(x - v.c[0]) * scale() + W / 2, (y - v.c[1]) * scale() + H / 2]; };
-  v.at = (x, y) => smapLngLat([v.c[0] + (x - W / 2) / scale(), v.c[1] + (y - H / 2) / scale()]);
-  v.zoom = (dz, x = W / 2, y = H / 2) => {
-    const z = Math.max(8, Math.min(18.5, v.z + dz)), k = 1 / scale() - 1 / scale(z);
-    v.c = [v.c[0] + (x - W / 2) * k, v.c[1] + (y - H / 2) * k]; v.z = z; v.draw();
-  };
-  v.fit = (points, most = 15) => {
-    if (!points.length) return;
-    const w = points.map(smapWorld), xs = w.map((p) => p[0]), ys = w.map((p) => p[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    v.c = [(x0 + x1) / 2, (y0 + y1) / 2];
-    v.z = Math.max(8, Math.min(most, Math.log2(Math.min(Math.max(W - 90, 60) / Math.max(x1 - x0, 1e-9), Math.max(H - 90, 60) / Math.max(y1 - y0, 1e-9)) / 256)));
-    v.draw();
-  };
-  const drawTiles = () => {
-    const z = Math.min(19, Math.round(v.z)), n = 2 ** z, size = scale() / n, left = v.c[0] * scale() - W / 2, top = v.c[1] * scale() - H / 2, need = new Set();
-    for (let x = Math.floor(left / size); x * size < left + W; x++) {
-      for (let y = Math.max(0, Math.floor(top / size)); y < n && y * size < top + H; y++) {
-        const key = `${z}/${x}/${y}`; need.add(key);
-        if (shown.has(key)) continue;
-        const img = new Image(); // sent with the site's address only: OpenStreetMap asks who is using its pictures
-        img.referrerPolicy = 'strict-origin-when-cross-origin'; img.alt = ''; img.draggable = false;
-        img.onload = () => { img.dataset.ok = '1'; failed = 0; note(); v.draw(); };
-        img.onerror = () => { failed++; note(); };
-        img.src = `https://tile.openstreetmap.org/${key}.png`;
-        shown.set(key, img); tiles.append(img);
-      }
+// ───────────── the map itself: Google Maps ─────────────
+const SMAP_INK = '#171412', SMAP_RED = '#E02D3D';
+const SMAP_PIN = 'M0 0C-7 -9 -10 -13 -10 -19A10 10 0 1 1 10 -19C10 -13 7 -9 0 0Z'; // a place mark whose tip is the place
+const smapLL = ([lng, lat]) => ({ lng, lat });
+const smapPin = (l) => [Number(l.lng().toFixed(6)), Number(l.lat().toFixed(6))]; // 6 decimals, about 10 cm; stored pins are never rounded
+const smapY = (lat) => { const s = Math.sin((lat * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); }; // where the map puts a latitude
+
+let smapReady = null, smapRefused = false;
+/** Google's script, once per visit. */
+function smapGoogle(key) {
+  return smapReady ||= new Promise((resolve, reject) => {
+    window.smapLoaded = resolve;
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?${new URLSearchParams({ key, v: 'weekly', loading: 'async', language: LANG, callback: 'smapLoaded' })}`;
+    s.async = true; s.onerror = () => { smapReady = null; s.remove(); reject(new Error('maps')); };
+    document.head.append(s);
+  }).then(() => google.maps.importLibrary('maps'));
+}
+/** Places by name, asked when the person presses Enter: around the Eastern Province first, Saudi Arabia preferred. */
+async function smapPlaces(text, key) {
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST', referrerPolicy: 'strict-origin-when-cross-origin', credentials: 'omit', signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location' },
+    body: JSON.stringify({ textQuery: text, languageCode: LANG, regionCode: 'SA', pageSize: 5, locationBias: { circle: { center: { latitude: 26.42, longitude: 50.05 }, radius: 50000 } } }),
+  });
+  if (!r.ok) throw new Error('search');
+  return ((await r.json()).places || []).map((x) => ({ name: [x.displayName?.text, x.formattedAddress].filter(Boolean).join(' — '), p: [x.location?.longitude, x.location?.latitude] })).filter((x) => x.name && x.p.every(Number.isFinite));
+}
+/** Streets nobody delivers to, in red lines, under every area. A canvas, because "streets minus every area" is one step there. */
+function smapGaps(map, cells, size) {
+  const canvas = document.createElement('canvas'), o = new google.maps.OverlayView();
+  canvas.style.cssText = 'position:absolute;pointer-events:none';
+  let areas = null, hatch = null;
+  o.onAdd = () => o.getPanes().mapPane.append(canvas);
+  o.onRemove = () => canvas.remove();
+  o.draw = () => {
+    const pr = o.getProjection(), c = map.getCenter()?.toJSON(), mid = c && pr?.fromLatLngToDivPixel(new google.maps.LatLng(c)), far = mid && pr.fromLatLngToDivPixel(new google.maps.LatLng(c.lat + 0.1, c.lng + 0.1));
+    if (!far) return;
+    canvas.hidden = !areas;
+    if (!areas) return;
+    const { offsetWidth: w, offsetHeight: h } = map.getDiv(), left = Math.round(mid.x - w), top = Math.round(mid.y - h), ctx = canvas.getContext('2d'); // twice the visible size, so moving the map does not run off its edge
+    if (canvas.width !== w * 2 || canvas.height !== h * 2) { canvas.width = w * 2; canvas.height = h * 2; hatch = null; }
+    canvas.style.left = `${left}px`; canvas.style.top = `${top}px`;
+    const kx = (far.x - mid.x) / 0.1, ky = (far.y - mid.y) / (smapY(c.lat + 0.1) - smapY(c.lat));
+    const x = (lng) => mid.x - left + (lng - c.lng) * kx, y = (lat) => mid.y - top + (smapY(lat) - smapY(c.lat)) * ky;
+    ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = SMAP_INK;
+    for (const { p } of cells) { const x0 = Math.floor(x(p[0] - size / 2)), y0 = Math.floor(y(p[1] + size / 2)); ctx.fillRect(x0, y0, Math.ceil(x(p[0] + size / 2)) - x0, Math.ceil(y(p[1] - size / 2)) - y0); }
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const a of areas) {
+      ctx.beginPath();
+      for (const r of a.rings) { r.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](x(p[0]), y(p[1]))); ctx.closePath(); }
+      ctx.fill('evenodd');
     }
-    const ready = [...need].every((k) => shown.get(k).dataset.ok);
-    for (const [key, img] of shown) {
-      const [tz, x, y] = key.split('/').map(Number);
-      if (!need.has(key) && (ready || tz === z)) { img.remove(); shown.delete(key); continue; } // the old zoom stays under until the new one is in
-      const s = scale() / 2 ** tz;
-      img.style.cssText = `width:${s + 0.5}px;height:${s + 0.5}px;transform:translate(${x * s - left}px,${y * s - top}px);z-index:${tz === z ? 1 : 0}`;
+    ctx.globalCompositeOperation = 'source-in';
+    if (!hatch) {
+      const tile = document.createElement('canvas'), t = tile.getContext('2d');
+      tile.width = tile.height = 9;
+      t.globalAlpha = 0.14; t.fillStyle = SMAP_RED; t.fillRect(0, 0, 9, 9);
+      t.globalAlpha = 0.6; t.strokeStyle = SMAP_RED; t.lineWidth = 1.6; t.beginPath();
+      for (const k of [-9, 0, 9]) { t.moveTo(k - 1, 10); t.lineTo(k + 10, -1); }
+      t.stroke(); hatch = ctx.createPattern(tile, 'repeat');
     }
+    ctx.fillStyle = hatch; ctx.fillRect(0, 0, canvas.width, canvas.height);
   };
-  const note = () => { $('.smap-fail', box).hidden = failed < 4; };
-  v.draw = () => {
-    if (due) return;
-    due = true;
-    requestAnimationFrame(() => {
-      due = false;
-      if (!box.isConnected || !W) return;
-      drawTiles();
-      const r = window.devicePixelRatio || 1, ctx = canvas.getContext('2d');
-      if (canvas.width !== Math.round(W * r) || canvas.height !== Math.round(H * r)) { canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); }
-      ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, W, H);
-      on.draw(ctx, svg, v, W, H);
+  o.setMap(map); map.addListener('idle', o.draw);
+  return (next) => { areas = next; o.draw(); };
+}
+/** The map in `box`. It paints what draw() is given and reports taps, chosen pins and moved pins; what they mean is the screen's business. */
+function smapView(box, cells, size, on) {
+  const g = google.maps, circle = (scale, fillColor, strokeColor) => ({ path: g.SymbolPath.CIRCLE, scale, fillColor, fillOpacity: 1, strokeColor, strokeWeight: 3 });
+  const mark = (fillColor, more) => ({ path: SMAP_PIN, fillColor, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, ...more });
+  const map = new g.Map(box, { center: { lat: 26.42, lng: 50.05 }, zoom: 11, gestureHandling: 'greedy', clickableIcons: false, streetViewControl: false, mapTypeControl: false, fullscreenControl: false });
+  const gaps = smapGaps(map, cells, size), shapes = new Map(), tap = (e) => on.tap([e.latLng.lng(), e.latLng.lat()]);
+  let things = [], marks = [], marksKey = '', toMouse = null, last = null, now = null;
+  map.addListener('click', tap);
+  map.addListener('mousemove', (e) => { if (last) toMouse?.setPath([smapLL(last), e.latLng]); });
+  map.addListener('zoom_changed', () => { if (now) branchMarks(); });
+  const load = (id, rings) => {
+    const shape = shapes.get(id);
+    shape.rings = rings; shape.poly.setPaths(rings.map((r) => r.map(smapLL)));
+    // only the pin that moved is read: an untouched stretch of border is saved with the very numbers it had
+    shape.poly.getPaths().forEach((path, k) => {
+      const moved = (edit) => {
+        const next = shape.rings.map((r, i) => (i === k ? [...r] : r));
+        edit(next[k]);
+        if (on.shape(id, next)) shape.rings = next;
+        else setTimeout(() => { if (shapes.has(id)) load(id, shape.rings); }, 0); // after Google ends its own drag, or the refused shape stays drawn
+      };
+      path.addListener('set_at', (i) => moved((r) => { r[i] = smapPin(path.getAt(i)); }));
+      path.addListener('insert_at', (i) => moved((r) => { r.splice(i, 0, smapPin(path.getAt(i))); }));
     });
   };
-  const xy = (e) => { const b = box.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  box.addEventListener('pointerdown', (e) => {
-    if (e.button || e.target.closest('button, a')) return;
-    box.setPointerCapture(e.pointerId);
-    down.set(e.pointerId, xy(e));
-    if (down.size === 2) { if (act?.pin && act.moved) on.pin(act.pin, null, true); act = null; const [a, b] = [...down.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
-    act = { x: xy(e), target: e.target, pin: e.target.closest('[data-pin], [data-mid]'), moved: false };
-  });
-  box.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') on.hover(v.at(...xy(e)));
-    if (!down.has(e.pointerId)) return;
-    const was = down.get(e.pointerId), p = xy(e);
-    down.set(e.pointerId, p);
-    if (down.size === 2 && pinch) { const [a, b] = [...down.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); v.zoom(Math.log2(d / pinch), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return; }
-    if (!act) return;
-    if (!act.moved && Math.hypot(p[0] - act.x[0], p[1] - act.x[1]) < 5) return;
-    if (act.pin) { act.moved = true; on.pin(act.pin, v.at(...p), false); return; }
-    const from = act.moved ? was : act.x;
-    act.moved = true;
-    v.c = [v.c[0] - (p[0] - from[0]) / scale(), v.c[1] - (p[1] - from[1]) / scale()]; v.draw();
-  });
-  const end = (e) => {
-    if (!down.delete(e.pointerId)) return;
-    if (down.size < 2) pinch = null;
-    const a = act; act = null;
-    if (!a) return;
-    if (a.moved) { if (a.pin) on.pin(a.pin, e.type === 'pointerup' ? v.at(...xy(e)) : null, true); } else if (e.type === 'pointerup') on.tap(v.at(...xy(e)), a.target);
+  const branchMarks = () => {
+    const named = map.getZoom() >= 12, key = `${named}|${!!now.draft}`; // below that zoom the names would lie on each other
+    if (key === marksKey) return;
+    marksKey = key; marks.forEach((m) => m.setMap(null));
+    marks = now.branches.map((b) => {
+      const m = new g.Marker({ map, position: smapLL(b.p), title: b.name, clickable: !now.draft, zIndex: 10, icon: mark(b.color, { labelOrigin: new g.Point(0, 11) }), label: named ? { text: b.name, color: SMAP_INK, fontSize: '13px', fontWeight: '700', className: 'smap-name' } : undefined });
+      m.addListener('click', tap); return m;
+    });
   };
-  box.addEventListener('pointerup', end);
-  box.addEventListener('pointercancel', end);
-  box.addEventListener('wheel', (e) => { e.preventDefault(); v.zoom(Math.max(-1, Math.min(1, -e.deltaY / (e.deltaMode ? 6 : 240))), ...xy(e)); }, { passive: false });
-  box.addEventListener('dblclick', (e) => { if (!on.busy() && !e.target.closest('button, a, [data-pin], [data-mid]')) v.zoom(1, ...xy(e)); });
-  for (const b of $$('[data-zoom]', box)) b.onclick = () => v.zoom(+b.dataset.zoom);
-  v.pan = (dx, dy) => { v.c = [v.c[0] + dx / scale(), v.c[1] + dy / scale()]; v.draw(); };
-  let started = false;
-  new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (W && !started) { started = true; on.start(v); } v.draw(); }).observe(box);
-  return v;
+  const draw = (m) => {
+    now = m;
+    const drawing = !!m.draft;
+    map.setOptions({ draggableCursor: drawing || m.asking ? 'crosshair' : null, disableDoubleClickZoom: drawing });
+    gaps(m.covered);
+    for (const [id, { poly }] of shapes) if (!m.areas.some((a) => a.id === id)) { poly.setMap(null); shapes.delete(id); }
+    for (const a of m.areas) {
+      const on1 = a.id === m.selected;
+      if (!shapes.has(a.id)) {
+        const poly = new g.Polygon({ map });
+        poly.addListener('click', (e) => { if (e.vertex !== undefined) on.pin(e.path || 0, e.vertex); else if (e.latLng && e.edge === undefined) tap(e); });
+        shapes.set(a.id, { poly, rings: [] });
+      }
+      const shape = shapes.get(a.id);
+      if (JSON.stringify(shape.rings) !== JSON.stringify(a.rings)) load(a.id, a.rings);
+      shape.poly.setOptions({ fillColor: a.color, strokeColor: a.color, fillOpacity: on1 ? 0.34 : a.works ? 0.24 : 0.1, strokeWeight: on1 ? 4 : 2.5, strokeOpacity: a.works || on1 ? 1 : 0.55, zIndex: on1 ? 2 : 1, clickable: !drawing, editable: on1 && m.editable && !drawing });
+    }
+    branchMarks();
+    things.forEach((x) => x.setMap(null)); things = []; toMouse = null; last = m.draft?.at(-1);
+    const put = (x) => { things.push(x); return x; };
+    if (drawing) {
+      put(new g.Polyline({ map, path: m.draft.map(smapLL), strokeColor: SMAP_INK, strokeWeight: 3, clickable: false, zIndex: 20 }));
+      toMouse = put(new g.Polyline({ map, clickable: false, strokeOpacity: 0, zIndex: 20, icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: SMAP_INK, strokeOpacity: 0.8, scale: 3 }, offset: '0', repeat: '14px' }] }));
+      m.draft.forEach((p, i) => {
+        const first = i === 0 && m.draft.length > 2;
+        const x = put(new g.Marker({ map, position: smapLL(p), clickable: first, zIndex: 30, title: first ? tr('Close the area') : undefined, icon: first ? circle(11, SMAP_INK, '#fff') : circle(6, '#fff', SMAP_INK) }));
+        if (first) x.addListener('click', on.close);
+      });
+    }
+    if (m.pin) put(new g.Marker({ map, position: smapLL(m.pin), clickable: false, zIndex: 30, icon: circle(9, SMAP_RED, '#fff') }));
+    if (m.customer) {
+      put(new g.Marker({ map, position: smapLL(m.customer.p), clickable: false, zIndex: 40, icon: mark(SMAP_RED, { scale: 1.25 }) }));
+      if (m.customer.to) put(new g.Polyline({ map, path: [m.customer.p, m.customer.to].map(smapLL), strokeColor: SMAP_INK, strokeWeight: 3, clickable: false, zIndex: 20 }));
+    }
+  };
+  const fit = (points, zoom = 14) => {
+    if (points.length < 2) { if (points.length) { map.setCenter(smapLL(points[0])); map.setZoom(zoom); } return; }
+    const b = new g.LatLngBounds(); points.forEach((p) => b.extend(smapLL(p))); map.fitBounds(b, 40);
+  };
+  return { draw, fit };
 }
 
 // ───────────── the screen ─────────────
-/** Red lines over a light red: streets without delivery. */
-function smapHatch(ctx) {
-  const tile = document.createElement('canvas'), t = tile.getContext('2d');
-  tile.width = tile.height = 18; t.scale(2, 2);
-  t.globalAlpha = 0.14; t.fillStyle = SMAP_RED; t.fillRect(0, 0, 9, 9);
-  t.globalAlpha = 0.6; t.strokeStyle = SMAP_RED; t.lineWidth = 1.6; t.beginPath();
-  for (const o of [-9, 0, 9]) { t.moveTo(o - 1, 10); t.lineTo(o + 10, -1); }
-  t.stroke();
-  const p = ctx.createPattern(tile, 'repeat');
-  p.setTransform(new DOMMatrix().scale(0.5));
-  return p;
-}
-const SMAP_INK = '#171412', SMAP_RED = '#c8102e';
-const SMAP_PIN = 'M0 0C-7 -9 -10 -13 -10 -19A10 10 0 1 1 10 -19C10 -13 7 -9 0 0Z'; // a place mark whose tip is the place
-/** Places by name from OpenStreetMap, asked only when the person presses Enter (its rules allow no search while typing). */
-async function smapPlaces(text) {
-  const r = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: text, format: 'jsonv2', limit: 5, countrycodes: 'sa', viewbox: '49.4,27.2,50.7,25.8', 'accept-language': LANG })}`, { referrerPolicy: 'strict-origin-when-cross-origin', credentials: 'omit', signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error('search');
-  return (await r.json()).map((x) => ({ name: x.display_name, p: [+x.lon, +x.lat] })).filter((x) => x.name && x.p.every(Number.isFinite));
-}
 const SMAP_WHY = { serves: 'Gets the order', farther: 'Farther', closed: 'Closed now', paused: 'Delivery paused', off: 'Delivery is off' };
 const smapKmText = (km) => (km < 1 ? `${Math.round(km * 100) * 10} ${say('m', 'م')}` : `${km.toFixed(1)} ${say('km', 'كم')}`);
 const smapSizeText = (a) => `${smapSize(a.rings).toFixed(1)} ${say('km²', 'كم²')}`;
@@ -245,7 +261,7 @@ async function SmaMap(main, _p, q) {
   branches.filter((b) => b.delivery_enabled).forEach((b, i) => color.set(b.id, SMAP_COLORS[i % SMAP_COLORS.length]));
   const seen = new Map(d.zones.map((z) => [z.branch_id, z.id])); // the zone each branch's areas were read from
   let saved = smapAreas(d.zones), areas = saved, history = [], cover = null, busyNow = false;
-  let draft = null, pending = null, picked = null, pin = null, asking = false, customer = null, hint = '', failures = [], done = false, tab = 'branches', showGaps = true, live = null, mouse = null, hatch = null, found = [];
+  let draft = null, pending = null, picked = null, pin = null, asking = false, customer = null, hint = '', failures = [], done = false, tab = 'branches', showGaps = true, found = [], view = null;
 
   main.innerHTML = head('App Delivery Map', 'Every branch’s delivery areas in the customer app, on one map', `<a class="btn" href="#/sma-branches">All branches</a>${ed ? '<button class="btn" data-undo>Undo</button><button class="btn primary" data-save>Save</button>' : ''}`)
     + `${ed ? '' : smaNoEdit}<div data-msg></div>
@@ -253,10 +269,8 @@ async function SmaMap(main, _p, q) {
       <div class="smap-main"><div class="row smap-tools no-print">${ed ? '<button class="btn" data-draw>Draw an area</button>' : ''}<button class="btn" data-ask>Try a customer</button><label class="chk"><input type="checkbox" data-gaps data-nodirty checked> <span>Show streets without delivery</span></label>
         <form class="smap-find" role="search" data-find><input class="input" type="search" data-nodirty autocomplete="off" dir="auto" maxlength="100" placeholder="Search address or place…" aria-label="Search address or place"><div class="smap-found" data-found hidden></div></form></div>
         <div data-hint></div>
-        <div class="smap-box" data-map data-no-pull tabindex="0" dir="ltr" role="application" aria-label="${esc(tr('Map of the delivery areas'))}"><div class="smap-tiles"></div><canvas></canvas><svg></svg>
-          <div class="smap-zoom"><button class="btn sm" type="button" data-zoom="1" aria-label="${esc(tr('Closer'))}">+</button><button class="btn sm" type="button" data-zoom="-1" aria-label="${esc(tr('Farther away'))}">−</button></div>
-          <div class="note warn smap-fail" dir="${LANG === 'ar' ? 'rtl' : 'ltr'}" hidden>The street pictures did not load. The areas and branches are still shown.</div>
-          <a class="smap-credit" data-noi18n href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div></div></div>`;
+        <div class="note warn" data-nomap hidden></div>
+        <div class="smap-box" data-map data-no-pull data-noi18n aria-label="${esc(tr('Map of the delivery areas'))}"></div></div></div>`;
   const box = $('[data-map]', main), side = $('[data-side]', main);
 
   const all = () => (pending ? [...areas, pending] : areas);
@@ -287,99 +301,43 @@ async function SmaMap(main, _p, q) {
     show();
   };
   const back = () => { if (draft?.length) { draft = draft.slice(0, -1); hint = ''; show(); } };
-  const reshape = (rings) => {
-    const old = areas.find((a) => a.id === picked);
+  /** The new border of an area, or false when it is refused and the map must put the pin back. */
+  const reshape = (id, rings) => {
+    const old = areas.find((a) => a.id === id);
+    if (!old || !ed || busyNow) return false;
+    pin = null;
     // a saved border may already cut itself: only a new cut is refused, or it could never be repaired
-    if (rings.some((r, i) => smapSelfCuts(r) && !smapSelfCuts(old.rings[i]))) hint = 'The pin was put back, because the border cut itself.';
+    const bad = rings.some((r, i) => smapSelfCuts(r) && !smapSelfCuts(old.rings[i]));
+    if (bad) hint = 'The pin was put back, because the border cut itself.';
     else change(areas.map((a) => (a === old ? { ...a, rings } : a)));
-    pin = null; show();
+    show(bad); return !bad;
   };
-
-  const view = smapView(box, {
-    busy: () => !!draft,
-    hover: (p) => { if (draft?.length) { mouse = p; view.draw(); } },
-    start: (v) => v.fit(pointsOf(byId.has(q.branch) ? [q.branch] : branches.map((b) => b.id))),
-    tap: (p, target) => {
-      if (busyNow) return;
-      const mark = !draft && target.closest('[data-mark]'), at = mark ? smapAt(byId.get(mark.dataset.mark)) : [Number(p[0].toFixed(6)), Number(p[1].toFixed(6))];
-      if (draft) {
-        if (target.closest('[data-first]')) { close(); return; }
-        if (draft.length && smapKm(at, draft.at(-1)) < 0.003) return; // a double tap is one pin
-        if (smapNextCuts(draft, at)) hint = 'That line cuts another line. Choose another place.';
-        else { draft = [...draft, at]; hint = ''; }
-      } else if (asking) customer = at;
-      else if (pending) return; // choose its branch first
-      else if (target.closest('[data-pin]')) pin = target.closest('[data-pin]').dataset.pin;
-      else {
-        const hits = areas.filter((a) => smapIn(at, a)); // a second tap on an overlap picks the next one
-        picked = hits.length ? hits[(hits.findIndex((a) => a.id === picked) + 1) % hits.length].id : null; pin = null; hint = '';
-      }
-      show();
-    },
-    pin: (target, p, end) => {
-      const a = areas.find((x) => x.id === picked);
-      if (!a || busyNow) return;
-      const [r, i] = (target.dataset.pin || target.dataset.mid).split(':').map(Number);
-      if (p) {
-        const at = [Number(p[0].toFixed(6)), Number(p[1].toFixed(6))];
-        live = a.rings.map((ring, k) => (k !== r ? ring : target.dataset.pin ? ring.map((x, n) => (n === i ? at : x)) : [...ring.slice(0, i + 1), at, ...ring.slice(i + 1)]));
-      }
-      if (!end) { view.draw(); return; }
-      const rings = live; live = null;
-      if (p && rings) reshape(rings); else view.draw(); // given up half way: nothing changes
-    },
-    draw: (ctx, svg, v, W, H) => {
-      const pts = (r) => r.map((p) => v.px(p).map((n) => n.toFixed(1)).join(',')).join(' ');
-      if (showGaps && cover) { // every street square, the delivering areas cut out of them, and red lines over what is left
-        const o = smapWorld([streets.origin[0], streets.origin[1]]), e = smapWorld([streets.origin[0] + streets.cell, streets.origin[1] + streets.cell]);
-        const w = Math.abs(e[0] - o[0]) * 256 * 2 ** v.z + 0.6, h = Math.abs(e[1] - o[1]) * 256 * 2 ** v.z + 0.6;
-        ctx.fillStyle = SMAP_INK;
-        for (const c of cells) { const [x, y] = v.px(c.p); if (x > -w && y > -h && x < W + w && y < H + h) ctx.fillRect(x - w / 2, y - h / 2, w, h); }
-        ctx.globalCompositeOperation = 'destination-out';
-        for (const a of working()) {
-          ctx.beginPath();
-          for (const r of a.id === picked && live ? live : a.rings) { r.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...v.px(p))); ctx.closePath(); }
-          ctx.fill('evenodd');
-        }
-        ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = hatch ||= smapHatch(ctx);
-        ctx.fillRect(0, 0, W, H);
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      const sel = pending?.id || picked;
-      const shape = (a) => {
-        const rings = a.id === picked && live ? live : a.rings, c = color.get(a.branch) || SMAP_OFF, on = a.id === sel, b = byId.get(a.branch);
-        const works = !b || (b.delivery_enabled && b.is_active && !b.delivery_temporarily_closed); // a branch that takes no order now is paler
-        return `<path d="${rings.map((r) => `M${pts(r)}Z`).join('')}" fill="${c}" fill-opacity="${on ? 0.34 : works ? 0.24 : 0.1}" stroke="${c}" stroke-opacity="${on || works ? 1 : 0.55}" stroke-width="${on ? 4 : 2.5}" fill-rule="evenodd"/>`;
-      };
-      const list = all(), on = list.find((a) => a.id === picked);
-      let s = list.filter((a) => a.id !== sel).map(shape).join('') + list.filter((a) => a.id === sel).map(shape).join('');
-      const placeMark = ([x, y], fill, more = '', size = 1) => `<path d="${SMAP_PIN}" transform="translate(${x} ${y}) scale(${size})" fill="${fill}" stroke="#fff" stroke-width="2" ${more}`;
-      for (const b of placed) {
-        const [x, y] = v.px(smapAt(b));
-        if (x < -80 || y < -40 || x > W + 80 || y > H + 60) continue;
-        s += `${placeMark([x, y], color.get(b.id), `data-mark="${esc(b.id)}"><title>${smaName(b)}</title></path>`)}${v.z >= 12 ? `<text x="${x}" y="${y + 16}">${smaName(b)}</text>` : ''}`;
-      }
-      if (customer) {
-        const to = v.px(customer), win = byId.get(smapWho(customer, branches, areas).find((r) => r.why === 'serves')?.id);
-        if (win) s += `<path d="M${to}L${v.px(smapAt(win))}" stroke="${SMAP_INK}" stroke-width="3" fill="none"/>`;
-        s += placeMark(to, SMAP_RED, '/>', 1.25);
-      }
-      if (on && ed && !pending && !asking) {
-        (live || on.rings).forEach((r, k) => r.forEach((p, i) => {
-          const a = v.px(p), b = v.px(r[(i + 1) % r.length]), c = color.get(on.branch);
-          if (!live && Math.hypot(a[0] - b[0], a[1] - b[1]) > 34) s += `<circle data-mid="${k}:${i}" cx="${(a[0] + b[0]) / 2}" cy="${(a[1] + b[1]) / 2}" r="5" fill="#fff" fill-opacity=".85" stroke="${c}" stroke-width="1.5"/>`;
-          s += `<circle data-pin="${k}:${i}" cx="${a[0]}" cy="${a[1]}" r="${pin === `${k}:${i}` ? 9 : 8}" fill="${pin === `${k}:${i}` ? SMAP_RED : c}" stroke="#fff" stroke-width="2.5"/>`;
-        }));
-      }
-      if (draft) {
-        s += `<polyline points="${pts(draft)}" fill="none" stroke="${SMAP_INK}" stroke-width="3"/>`;
-        if (mouse && draft.length) s += `<path d="M${v.px(draft.at(-1))}L${v.px(mouse)}" stroke="${SMAP_INK}" stroke-opacity=".8" stroke-width="3" stroke-dasharray="7 7" fill="none" pointer-events="none"/>`; // where the next line would go
-        s += draft.map((p, i) => { const [x, y] = v.px(p), first = i === 0 && draft.length > 2; return `<circle ${first ? 'data-first' : ''} cx="${x}" cy="${y}" r="${first ? 11 : 6}" fill="${first ? SMAP_INK : '#fff'}" stroke="${first ? '#fff' : SMAP_INK}" stroke-width="3">${first ? `<title>${esc(tr('Close the area'))}</title>` : ''}</circle>`; }).join('');
-      }
-      svg.innerHTML = s;
-    },
-  });
+  const tap = (p) => {
+    if (busyNow) return;
+    const at = [Number(p[0].toFixed(6)), Number(p[1].toFixed(6))];
+    if (draft) {
+      if (draft.length && smapKm(at, draft.at(-1)) < 0.003) return; // a double tap is one pin
+      if (smapNextCuts(draft, at)) hint = 'That line cuts another line. Choose another place.';
+      else { draft = [...draft, at]; hint = ''; }
+    } else if (asking) customer = at;
+    else if (pending) return; // choose its branch first
+    else {
+      const hits = areas.filter((a) => smapIn(at, a)); // a second tap on an overlap picks the next one
+      picked = hits.length ? hits[(hits.findIndex((a) => a.id === picked) + 1) % hits.length].id : null; pin = null; hint = '';
+    }
+    show();
+  };
+  const paint = () => {
+    if (!view) return;
+    const a = areas.find((x) => x.id === picked), at = a && pin && pin.split(':').map(Number);
+    const win = customer && byId.get(smapWho(customer, branches, areas).find((r) => r.why === 'serves')?.id);
+    view.draw({
+      areas: all().map((x) => { const b = byId.get(x.branch); return { ...x, color: b ? color.get(b.id) : SMAP_INK, works: !b || (b.delivery_enabled && b.is_active && !b.delivery_temporarily_closed) }; }),
+      branches: placed.map((b) => ({ p: smapAt(b), name: LANG === 'ar' ? b.name_ar || b.name_en : b.name_en || b.name_ar, color: color.get(b.id) })),
+      selected: pending?.id || picked, editable: ed && !busyNow && !pending && !asking, pin: at ? a.rings[at[0]]?.[at[1]] : null,
+      draft, asking, customer: customer && { p: customer, to: win ? smapAt(win) : null }, covered: showGaps ? working() : null,
+    });
+  };
 
   const dot = (b) => `<i class="smap-dot" style="background:${color.get(b.id)}"></i>`;
   const badge = (why) => `<span class="badge b-${why === 'serves' || why === 'open' ? 'RECEIVED' : 'DRAFT'}">${why === 'open' ? `<span data-noi18n>${say('Open', 'مفتوح')}</span>` : SMAP_WHY[why]}</span>`;
@@ -419,7 +377,7 @@ async function SmaMap(main, _p, q) {
       <div class="smap-list">${rows.join('') || '<p class="card-b muted">Every neighbourhood around the branches is covered.</p>'}</div>`;
   }
   /** Draws everything again from what is true now. */
-  function show() {
+  function show(keepMap) {
     const changed = smapChanged(saved, areas), work = !!draft || !!pending;
     state.dirty = changed.length > 0 || !!draft?.length || !!pending;
     side.innerHTML = panel();
@@ -433,27 +391,22 @@ async function SmaMap(main, _p, q) {
       $('.smap-tools [data-draw]', main).disabled = work || busyNow;
     }
     $('[data-ask]', main).disabled = work || busyNow; $('[data-ask]', main).classList.toggle('primary', asking);
-    $('.smap', main).classList.toggle('drawing', work); box.classList.toggle('aim', !!draft || asking);
-    view.draw();
+    $('.smap', main).classList.toggle('drawing', work);
+    if (!keepMap) paint();
   }
   const closeFound = () => { found = []; $('[data-found]', main).hidden = true; };
   async function search(form) {
     const text = $('input', form).value.trim(), out = $('[data-found]', main);
     if (text.length < 2) { closeFound(); return; }
-    const near = smapFind(text, branches, streets.neighbourhoods);
     let failed = false;
-    const list = () => {
-      out.hidden = false;
-      out.innerHTML = found.map((f, i) => `<button type="button" class="smap-row" data-place="${i}"><span class="grow">${f.branch ? nameOf(f.branch) : `<span data-noi18n dir="auto">${esc(f.name)}</span>`}</span></button>`).join('')
-        || `<p class="muted" role="status">${failed ? 'The place search did not answer. Try again.' : 'No place found. Try another name.'}</p>`;
-    };
-    found = near; out.hidden = false;
-    if (near.length) list(); else out.innerHTML = '<p class="muted" role="status">Searching…</p>';
-    const more = await smapPlaces(text).catch(() => { failed = true; return []; });
-    if (!form.isConnected || $('input', form).value.trim() !== text || (near.length && out.hidden)) return; // moved on, or already chosen
-    found = [...near, ...more]; list();
+    found = []; out.hidden = false; out.innerHTML = '<p class="muted" role="status">Searching…</p>';
+    const list = await smapPlaces(text, d.google_key).catch(() => { failed = true; return []; });
+    if (!form.isConnected || $('input', form).value.trim() !== text) return; // something else was typed meanwhile
+    found = list;
+    out.innerHTML = found.map((f, i) => `<button type="button" class="smap-row" data-place="${i}"><span class="grow" data-noi18n dir="auto">${esc(f.name)}</span></button>`).join('')
+      || `<p class="muted" role="status">${failed ? 'The place search did not answer. Try again.' : 'No place found. Try another name.'}</p>`;
   }
-  const startDraw = () => { settle(); mouse = null; draft = []; show(); box.focus({ preventScroll: true }); };
+  const startDraw = () => { settle(); draft = []; show(); };
   async function save() {
     const ids = smapChanged(saved, areas), gone = ids.filter((b) => !smapGeometry(areas, b));
     let next = areas;
@@ -476,33 +429,24 @@ async function SmaMap(main, _p, q) {
     const b = e.target.closest('button');
     if (!b || busyNow) return;
     const s = b.dataset;
-    if (s.place) { view.fit([found[+s.place].p], 15); closeFound(); } else if ('save' in s) save();
+    if (s.place) { view?.fit([found[+s.place].p], 15); closeFound(); } else if ('save' in s) save();
     else if ('undo' in s) { areas = history.pop() || areas; pin = null; hint = ''; if (!areas.some((a) => a.id === picked)) picked = null; recount(); show(); } else if ('draw' in s) startDraw();
     else if ('ask' in s) { const on = !asking; settle(); asking = on; show(); } else if ('settle' in s) { settle(); show(); } else if ('close' in s) close();
     else if ('back' in s) back();
     else if ('give' in s) give(pending, pending.branch, areas);
     else if ('delarea' in s) { change(areas.filter((a) => a.id !== picked)); picked = null; pin = null; show(); } else if ('delpin' in s) {
       const [r, i] = pin.split(':').map(Number);
-      reshape(areas.find((a) => a.id === picked).rings.map((ring, k) => (k === r ? ring.filter((_, n) => n !== i) : ring)));
-    } else if (s.tab) { tab = s.tab; show(); } else if (s.go) view.fit(pointsOf([s.go]));
-    else if (s.gap) { showGaps = true; $('[data-gaps]', main).checked = true; view.fit([cover.gaps[+s.gap].p], 14); }
+      reshape(picked, areas.find((a) => a.id === picked).rings.map((ring, k) => (k === r ? ring.filter((_, n) => n !== i) : ring)));
+    } else if (s.tab) { tab = s.tab; show(); } else if (s.go) view?.fit(pointsOf([s.go]));
+    else if (s.gap) { showGaps = true; $('[data-gaps]', main).checked = true; paint(); view?.fit([cover.gaps[+s.gap].p]); }
   });
   main.addEventListener('change', (e) => {
-    if (e.target.matches('[data-gaps]')) { showGaps = e.target.checked; view.draw(); }
-    if (e.target.name === 'smap-b') { pending = { ...pending, branch: e.target.value }; recount(); view.draw(); }
+    if (e.target.matches('[data-gaps]')) { showGaps = e.target.checked; paint(); }
+    if (e.target.name === 'smap-b') { pending = { ...pending, branch: e.target.value }; recount(); paint(); }
     if (e.target.matches('[data-owner]')) { const a = areas.find((x) => x.id === picked); give(a, e.target.value, areas.filter((x) => x !== a)); }
   });
   $('[data-find]', main).addEventListener('submit', (e) => { e.preventDefault(); search(e.currentTarget); });
   $('[data-find] input', main).addEventListener('input', closeFound);
-  box.addEventListener('keydown', (e) => {
-    const step = { ArrowLeft: [-80, 0], ArrowRight: [80, 0], ArrowUp: [0, -80], ArrowDown: [0, 80] }[e.key];
-    if (e.target !== box) return;
-    if (step) view.pan(...step);
-    else if (e.key === '+' || e.key === '=') view.zoom(0.5);
-    else if (e.key === '-') view.zoom(-0.5);
-    else return;
-    e.preventDefault();
-  });
   // the drawing keys work wherever the person last clicked, as long as they are not typing or answering a question
   const onKey = (e) => {
     if (!box.isConnected) { document.removeEventListener('keydown', onKey); return; }
@@ -518,4 +462,18 @@ async function SmaMap(main, _p, q) {
   };
   document.addEventListener('keydown', onKey);
   recount(); show();
+  const noMap = (text) => { box.hidden = true; const n = $('[data-nomap]', main); n.hidden = false; n.textContent = tr(text); view = null; for (const b of $$('.smap-tools button, .smap-tools input', main)) b.disabled = true; };
+  if (!d.google_key) { noMap('This map needs a Google Maps key in the site’s settings.'); return; }
+  const refused = () => { smapRefused = true; if (box.isConnected) noMap('Google did not accept the map’s key for this site.'); };
+  if (smapRefused) { refused(); return; } // Google says it once per visit
+  window.gm_authFailure = refused; // Google calls this name
+  // Google checks which site asks, and this site's own rule is to tell nobody: once the map is opened, this tab tells the site's address, never the page.
+  if (!$('meta[name=referrer]')) { const tell = document.createElement('meta'); tell.name = 'referrer'; tell.content = 'strict-origin-when-cross-origin'; document.head.append(tell); }
+  try {
+    await smapGoogle(d.google_key);
+    if (!box.isConnected) return;
+    view = smapView(box, cells, streets.cell, { tap, close, shape: reshape, pin: (r, i) => { if (ed) { pin = `${r}:${i}`; show(); } } });
+    view.fit(pointsOf(byId.has(q.branch) ? [q.branch] : branches.map((b) => b.id)));
+    show();
+  } catch { if (box.isConnected) noMap('Google Maps did not load. Check the internet connection, then refresh.'); }
 }
