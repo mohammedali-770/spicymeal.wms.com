@@ -9,7 +9,7 @@
      2. the bar at the top of every screen: the logo (back to the launcher), the application you are
         in (a menu to change to another), where you are, search, notifications, language, your account;
      3. the row under the bar: the screens of the application as tabs. What does not fit goes under
-        "More"; a long application (Finance) has sections, changed from a menu at the start of the row.
+        "More"; a long application (Finance, Payments) has sections, shown as pages switched by buttons at the start of the row.
 
    Which screens a person has is decided by their role in app.js (NAV) and enforced by the server.
    APPS below only sorts those screens into applications: a person sees an application when it holds
@@ -19,7 +19,8 @@
 const deck = { last: null, ink: null, portal: null };
 const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Every screen belongs to one application. `sections` only where an application is long. */
+/** Every screen belongs to one application. `sections` only where an application is long: they are shown as pages,
+    switched by buttons at the start of the row of tabs (Ahmed, 29 Dec 2026: no drop-down). */
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email, calendar and signatures.', screens: ['home', 'inbox', 'mail', 'calendar', 'sign'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
@@ -32,7 +33,10 @@ const APPS = [
     ['Bookkeeping', ['journals', 'petty', 'receivables', 'selling-prices', 'fixed-assets', 'vat', 'lazywait', 'locate', 'money-received', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', sections: [
+    ['Payments', ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
+    ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
+  ] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
   { id: 'complaints', name: 'Complaints', icon: 'chat', desc: 'What customers complained about in your branch, and what is being done.', screens: ['complaints'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
@@ -373,17 +377,18 @@ function shellBar(app, cur, top, deep) {
 function shellRail(app, cur, isOn) {
   const rail = $('#nav');
   const sec = app && cur ? app.sections.find(([, l]) => l.some((n) => n[0] === cur[0])) : null;
+  const pages = !!sec && app.sections.length > 1; // the sections as pages: press one, its tabs take the row
   const list = sec && app.screens.length > 1 ? sec[1] : [];
   const set = list.map((n) => n[0]).join(), sameSet = rail.dataset.set === set;
   rail.dataset.set = set;
   rail.hidden = !list.length;
   if (!list.length) { rail.innerHTML = ''; deck.ink = null; return; }
   const tab = ([h, l]) => `<a class="rail-t${isOn(h) ? ' on' : ''}" href="${h}"${isOn(h) ? ' aria-current="page"' : ''}><span>${esc(l)}</span>${navCount(h)}</a>`;
-  rail.innerHTML = `${app.sections.length > 1 ? `<button type="button" class="rail-sec" id="sec-btn" aria-haspopup="menu" aria-expanded="false" title="Sections of this application"><span>${esc(sec[0])}</span>${icon('chevD')}</button>` : ''}
-    <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>
-    <button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
-  const sb = $('#sec-btn');
-  if (sb) sb.onclick = () => popMenu(sb, `<div class="pm-cols">${app.sections.map(([g, l]) => `<div class="pm-col"><div class="pm-h">${esc(g)}</div>${l.map(([h, t]) => `<a role="menuitem" href="${h}"${isOn(h) ? ' class="on" aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</div>`).join('')}</div>`, 'sec-menu');
+  const more = `<button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
+  // the pages: one button per section, the open one lit; the other opens its first screen, and the row shows its tabs
+  const pageBar = pages ? `<nav class="rail-pages" aria-label="Pages of this application">${app.sections.map(([g, l]) => `<a class="rail-pg${g === sec[0] ? ' on' : ''}" href="${g === sec[0] ? cur[0] : l[0][0]}"${g === sec[0] ? ' aria-current="true"' : ''}>${esc(g)}</a>`).join('')}</nav>` : '';
+  rail.innerHTML = `${pageBar}
+    <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>${more}`;
   const mb = $('#more-btn');
   mb.onclick = () => popMenu(mb, (railFit.off || []).map((t) => `<a role="menuitem" href="${t.getAttribute('href')}">${t.innerHTML}</a>`).join(''), 'more-menu');
   railFit();
@@ -398,23 +403,24 @@ function shellRail(app, cur, isOn) {
 /** Tabs that do not fit in the row go under "More". The row is one line high and lets its tabs wrap:
     whatever wrapped is out of sight, and that is the list of the menu. The open screen always stays. */
 function railFit() {
-  const box = $('#rail-tabs'), more = $('#more-btn');
-  if (!box || !more) return;
-  const tabs = $$('a.rail-t', box);
+  const rail = $('#nav'), boxes = rail ? $$('.rail-tabs', rail) : [], more = $('#more-btn');
+  if (!boxes.length || !more) return;
+  const tabs = boxes.flatMap((b) => $$('a.rail-t', b));
   for (const t of tabs) { t.classList.remove('lead', 'off'); t.removeAttribute('tabindex'); t.removeAttribute('aria-hidden'); }
   more.hidden = true;
-  const wrapped = () => tabs.filter((t) => t.offsetTop > 6);
+  // a tab that wrapped sits lower than the top of the row
+  const wrapped = () => tabs.filter((t) => t.getBoundingClientRect().top - t.parentElement.getBoundingClientRect().top > 6);
   let off = wrapped();
   if (off.length) {
     more.hidden = false; // the button takes room of its own: measure again
-    const on = $('a.on', box);
-    if (on && on.offsetTop > 6) on.classList.add('lead');
+    const on = $('a.rail-t.on', rail);
+    if (on && wrapped().includes(on)) on.classList.add('lead');
     off = wrapped();
   }
   for (const t of off) { t.classList.add('off'); t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); }
   railFit.off = off;
   if (cm.last) applyCounts(cm.last);
-  const on = $('a.on', box);
+  const on = $('a.rail-t.on', rail);
   if (on && deck.ink) deck.ink = { x: on.offsetLeft, w: on.offsetWidth };
 }
 addEventListener('load', () => document.fonts?.ready?.then(() => railFit())); // the letters arrive a moment after the page: fit again
@@ -431,7 +437,7 @@ function applyReorder() {
 /** The open tab is underlined, and the line slides from the tab you were on when you move inside
     the same row. */
 function railInk(rail, sameSet) {
-  const on = $('a.on', rail), ink = $('.rail-ink', rail);
+  const on = $('a.rail-t.on', rail), ink = $('.rail-ink', rail);
   if (!on || !ink) { deck.ink = null; return; }
   const to = { x: on.offsetLeft, w: on.offsetWidth };
   const from = deck.ink;

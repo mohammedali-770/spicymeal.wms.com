@@ -36,6 +36,9 @@ Each person has their own login and sees only the applications and screens their
   Orders & Delivery, Inventory, Purchasing, Production, Finance & Accounting, Payments, Maintenance, Reports,
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
+  used on a computer, a tablet and a phone. A long application is split into pages: Finance & Accounting
+  (Statements; Bookkeeping; Closing) and Payments (Payments; Bank & budgets). Buttons at the start of the row
+  switch the page, and the row shows the tabs of the open page. There is no drop-down menu.
   used on a computer, a tablet and a phone.
 - **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
   Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
