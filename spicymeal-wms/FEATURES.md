@@ -37,6 +37,9 @@ Each person has their own login and sees only the applications and screens their
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
   used on a computer, a tablet and a phone.
+- **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
+  Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
+  outline. On a phone the page head drops its subtitle so the list starts higher.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
 - **Pull to refresh on a phone or tablet.** At the top of any screen, drag down past the mark and let go: the
