@@ -9,6 +9,12 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // branch invoices: server messages
+  'Rule not found': 'القاعدة غير موجودة',
+  'This supplier was switched off': 'هذا المورد موقوف',
+  'Choose at most two months': 'اختر شهرين على الأكثر',
+  'Too many lines (3,000 at most)': 'عدد السطور كبير جدًا (3,000 على الأكثر)',
+  'Statement not found': 'الكشف غير موجود',
   // ── Branch supplier invoices by photo (29 Dec 2026): the branch screen, the office screen, the order gate ──
   'Invoice Photos': 'صور الفواتير', 'Branch Invoices': 'فواتير الفروع',
   'Photograph every supplier invoice that arrives at the branch. The daily order waits for them.': 'صوّر كل فاتورة مورد تصل إلى الفرع. الطلب اليومي ينتظرها.',
