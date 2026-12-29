@@ -9,6 +9,13 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // branch invoice photos read by AI
+  'Reading the invoice…': 'جارٍ قراءة الفاتورة…',
+  'Filled from the photo. Check the number and the total against the paper before you save.': 'عُبّئت من الصورة. راجع الرقم والإجمالي مع الورقة قبل الحفظ.',
+  'Could not read the photo.': 'تعذّرت قراءة الصورة.',
+  'Type the total and the number.': 'اكتب الإجمالي والرقم.',
+  'The invoice is dated': 'الفاتورة مؤرخة في',
+  'Read the branches’ supplier invoice photos: number and total prefilled (branches)': 'قراءة صور فواتير الموردين في الفروع: تعبئة الرقم والإجمالي مسبقًا (الفروع)',
   // ── Branch supplier invoices by photo (29 Dec 2026): the branch screen, the office screen, the order gate ──
   'Invoice Photos': 'صور الفواتير', 'Branch Invoices': 'فواتير الفروع',
   'Photograph every supplier invoice that arrives at the branch. The daily order waits for them.': 'صوّر كل فاتورة مورد تصل إلى الفرع. الطلب اليومي ينتظرها.',

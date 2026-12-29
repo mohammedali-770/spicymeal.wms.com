@@ -108,6 +108,7 @@ async function AdminAI(main) {
         <label class="switch"><input type="checkbox" name="brief_enabled" ${st.brief_enabled ? 'checked' : ''}><span></span><b>Write the daily brief</b></label>
         <label class="f">Daily brief after (Riyadh time)<select class="input" name="brief_hour">${Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).map((h) => opt(h, h + ':00', st.brief_hour)).join('')}</select></label>
         <label class="switch"><input type="checkbox" name="receipts_enabled" ${st.receipts_enabled !== false ? 'checked' : ''}><span></span><b>Read receipts and supplier invoices (accounts)</b></label>
+        <label class="switch"><input type="checkbox" name="branch_invoices_enabled" ${st.branch_invoices_enabled !== false ? 'checked' : ''}><span></span><b>Read the branches’ supplier invoice photos: number and total prefilled (branches)</b></label>
         <label class="switch"><input type="checkbox" name="email_enabled" ${st.email_enabled !== false ? 'checked' : ''}><span></span><b>Email helper: summary and draft reply (everyone with email)</b></label>
         <label class="switch"><input type="checkbox" name="assistant_enabled" ${st.assistant_enabled !== false ? 'checked' : ''}><span></span><b>Ask the ERP assistant (administrator and CFO)</b></label>
         <label class="switch"><input type="checkbox" name="social_enabled" ${st.social_enabled !== false ? 'checked' : ''}><span></span><b>Customer Inbox: answers to customers (what it may do is set under Connections)</b></label>
@@ -124,7 +125,7 @@ async function AdminAI(main) {
   const f = $('#aiset', main);
   f.onsubmit = (e) => { e.preventDefault(); busy($('button.primary', f), async () => {
     await api('PUT', '/api/ai', { enabled: f.enabled.checked, model: f.model.value, monthly_cap_usd: f.cap.value, brief_enabled: f.brief_enabled.checked, brief_hour: f.brief_hour.value,
-      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked, social_enabled: f.social_enabled.checked, handbook_enabled: f.handbook_enabled.checked });
+      receipts_enabled: f.receipts_enabled.checked, email_enabled: f.email_enabled.checked, assistant_enabled: f.assistant_enabled.checked, social_enabled: f.social_enabled.checked, handbook_enabled: f.handbook_enabled.checked, branch_invoices_enabled: f.branch_invoices_enabled.checked });
     aiAvailCache = null;
     toast('Saved'); router(); }); };
 }
