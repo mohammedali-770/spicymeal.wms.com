@@ -9141,7 +9141,6 @@ const AR: Record<string, string> = {
   'This receipt is already on record:': 'هذا الإيصال مسجل من قبل:',
   'Say why it is accepted anyway, or return it.': 'اذكر سبب قبوله رغم ذلك، أو أعده.',
   'Why it is accepted anyway (required)': 'سبب قبوله رغم ذلك (مطلوب)',
-  'Accepted': 'مقبولة',
   'accepted purchases': 'مشتريات مقبولة',
   'The bank details come from the HR file.': 'بيانات البنك من ملف الموارد البشرية.',
   'Note for the CFO (optional)': 'ملاحظة للمدير المالي (اختياري)',
