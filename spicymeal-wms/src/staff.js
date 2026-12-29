@@ -115,6 +115,16 @@ function updateStaff(db, user, sid, body) {
     return { id: cur.id, changed: true };
   });
 }
+// Someone leaves: the record stays, marked LEFT with the last day, and an employee login (self-service on their own phone) is
+// switched off and signed out. Head-office logins linked to the person are left to the administrator.
+function endEmployment(db, user, cur, on, reason, how) {
+  db.prepare("UPDATE staff SET status='LEFT', left_on=?, left_reason=?, updated_at=? WHERE id=?").run(on, reason, now(), cur.id);
+  for (const u of db.prepare("SELECT u.id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.role='EMPLOYEE' AND u.active=1").all(cur.id)) {
+    db.prepare('UPDATE users SET active=0 WHERE id=?').run(u.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+  }
+  audit(db, user, 'STAFF_LEFT', 'staff', cur.id, `Staff ${cur.staff_no} marked as left on ${on}${how ? ` (${how})` : ''}`, { left_on: on, reason });
+}
 function markLeft(db, user, sid, body) {
   admOnly(user);
   return db.tx(() => {
@@ -124,10 +134,17 @@ function markLeft(db, user, sid, body) {
     const on = reqDate(body.left_on, 'date');
     if (on > today()) throw bad('The leaving date cannot be in the future');
     const reason = text(body.reason, 'Reason', 300);
-    db.prepare("UPDATE staff SET status='LEFT', left_on=?, left_reason=?, updated_at=? WHERE id=?").run(on, reason, now(), cur.id);
-    audit(db, user, 'STAFF_LEFT', 'staff', cur.id, `Staff ${cur.staff_no} marked as left on ${on}`, { left_on: on, reason });
+    endEmployment(db, user, cur, on, reason, null);
     return { id: cur.id };
   });
+}
+// A final settlement approved or paid (hrpay.js): the person is marked as left on the settlement's last day, once that day has
+// come. Someone already marked as left keeps their own date; the caller shows the difference.
+function leftBySettlement(db, user, sid, lastDay, reason) {
+  const cur = db.prepare('SELECT * FROM staff WHERE id=?').get(sid);
+  if (!cur || cur.status === 'LEFT' || lastDay > today()) return cur ? { marked: cur.status === 'LEFT', left_on: cur.left_on } : null;
+  endEmployment(db, user, cur, lastDay, reason, 'final settlement');
+  return { marked: true, left_on: lastDay };
 }
 function returnStaff(db, user, sid, body) {
   admOnly(user);
@@ -246,4 +263,4 @@ function placeResolver(db, choices) {
   return { resolve, remember, unknown: () => [...unknown.values()], branches: br, byId };
 }
 
-module.exports = { internal: { admOnly, schedOnly, text, lastId, branches, placeResolver, key, NO_RE, SELECT, view }, listStaff, staffOptions, getStaff, createStaff, updateStaff, markLeft, returnStaff, importStaff, listImports };
+module.exports = { internal: { admOnly, schedOnly, text, lastId, branches, placeResolver, key, NO_RE, SELECT, view }, listStaff, staffOptions, getStaff, createStaff, updateStaff, markLeft, leftBySettlement, returnStaff, importStaff, listImports };

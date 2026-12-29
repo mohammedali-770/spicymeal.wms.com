@@ -3,6 +3,7 @@
 
 const kg = (g) => (g == null ? '—' : (g / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }));
 const q3 = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
+const rName = (l) => (LANG === 'ar' && l.item_name_ar ? l.item_name_ar : l.item_name || '');
 const recipeText = (lines) => lines.map((l) => `${q3(l.quantity)} × ${iName(l)}`).join(' + ');
 
 // ───────────────────────── recipes ─────────────────────────
@@ -26,7 +27,7 @@ async function Recipes(main, _p, query = {}) {
     const p = r.products.find((x) => x.id === Number(b.dataset.ver));
     const v = await GET(`/api/factory/recipes/${p.id}/versions`);
     modal({ title: `${p.item_code} · ${p.item_name}`, ok: 'Close', cancel: null,
-      body: `<table class="t compact"><thead><tr><th>Version</th><th>One unit takes</th><th>Saved</th></tr></thead><tbody>${v.map((x) => `<tr><td><b>${x.version}</b></td><td>${x.lines.map((l) => `${q3(l.quantity)} × ${esc(l.item_name || '')}`).join(' + ') || '<span class="muted">No recipe</span>'}</td><td class="muted">${x.created_at ? `${esc(x.created_by_name || '')}<div>${fmtTime(x.created_at)}</div>` : 'Before versions were kept'}</td></tr>`).join('')}</tbody></table>` });
+      body: `<table class="t compact"><thead><tr><th>Version</th><th>One unit takes</th><th>Saved</th></tr></thead><tbody>${v.map((x) => `<tr><td><b>${x.version}</b></td><td>${x.lines.map((l) => `${q3(l.quantity)} × ${esc(rName(l))}`).join(' + ') || '<span class="muted">No recipe</span>'}</td><td class="muted">${x.created_at ? `${esc(x.created_by_name || '')}<div>${fmtTime(x.created_at)}</div>` : 'Before versions were kept'}</td></tr>`).join('')}</tbody></table>` });
   });
 }
 

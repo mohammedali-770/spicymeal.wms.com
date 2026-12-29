@@ -777,6 +777,7 @@ test('maintenance: requests, scoping, assignment, technician work, close', () =>
   assert.throws(() => M.finishJob(db, tech, j1.id, {}), /what was done/);
   j = M.finishJob(db, tech, j1.id, { work_note: 'Replaced starter and tube' });
   assert.equal(j.status, 'DONE');
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Work done on your request%'").get(jish.id), 'the branch that reported it hears that the work is done');
   assert.equal(j.can.close, false, 'technician cannot close');
   j = M.sendBack(db, sup, j1.id, { reason: 'Second light still off' });
   assert.equal(j.status, 'IN_PROGRESS');
@@ -1976,6 +1977,12 @@ test('Recurring payments stage 3 — bank statement import, duplicates, matching
   let rec = BK.reconciliation(db, acc, { account_id: account.id, month: M });
   assert.deepEqual([rec.figures.debit_h, rec.figures.matched_h, rec.figures.aside_h, rec.figures.open_count], [1490050, 1487550, 2500, 0]);
   assert.equal(rec.can_close, false);
+  // the POS settlement that came in is in nobody's books yet: the month waits for it too (audit MO-2)
+  assert.deepEqual([rec.figures.open_in_count, rec.figures.open_in_h], [1, 500000]);
+  assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, false);
+  assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: M }), /money-in line\(s\) of this month are not in the books yet/);
+  const GLX = require('../src/ledger');
+  GLX.bookLine(db, acc, inLine.id, { kind: 'ACCOUNT', account_id: GLX.accountFor(db, 'CASH_TRANSIT') });
   assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, true);
   assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: D.slice(0, 7) }), /only after it has ended/);
   BK.closeMonth(db, cfo, { account_id: account.id, month: M });
@@ -3360,7 +3367,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   M.updateJob(db, sup, j.id, { tech_id: tech.id });
   assert.deepEqual(to(fresh()), ['tech1']);
   M.finishJob(db, tech, j.id, { work_note: 'New starter' });
-  assert.deepEqual(to(fresh()), ['maintenance']);
+  n = fresh();
+  const reporter = db.prepare('SELECT u.email FROM maint_jobs mj JOIN users u ON u.id=mj.requested_by WHERE mj.id=?').get(j.id).email;
+  assert.deepEqual(to(n), [...new Set(['maintenance', reporter])].sort(), 'the supervisor, and the place that reported it');
+  assert.ok(n.some((x) => x.email === reporter && /^Work done on your request/.test(x.title)));
   M.sendBack(db, sup, j.id, { reason: 'Still flickering' });
   n = fresh();
   assert.deepEqual(to(n), ['tech1']);

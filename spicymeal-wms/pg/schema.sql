@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS orders (
   reject_reason TEXT,
   dispatched_by BIGINT REFERENCES users(id),
   delivered_at TEXT,
-  delivered_by BIGINT REFERENCES users(id),
+  delivered_by BIGINT REFERENCES users(id), branch_cancelled_at TEXT,
   UNIQUE (branch_id, order_date, warehouse_id)
 );
 
@@ -4291,6 +4291,7 @@ ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_at TEXT;
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_by BIGINT REFERENCES users(id);
 ALTER TABLE fa_assets ADD COLUMN IF NOT EXISTS paid_elsewhere_note TEXT;
 ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS import_layout TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS branch_cancelled_at TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS issued_at TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS problem TEXT;
 ALTER TABLE pos_invoices ADD COLUMN IF NOT EXISTS reissue_at TEXT;

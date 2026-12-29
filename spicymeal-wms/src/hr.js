@@ -173,6 +173,8 @@ function canSeePerson(db, user, sid) {
   return !!me && (me === sid || managerOf(db, sid) === me);
 }
 function assertSee(db, user, sid) { if (!canSeePerson(db, user, sid)) throw notFound('Not found'); }
+// Leave papers (medical reports) are health data: HR, the CFO and the person, never the direct manager.
+const canOpenLeaveDoc = (db, user, sid) => isHr(user) || user.role === CFO || staffOf(db, user) === sid;
 
 // Pay seen by anyone but the person themself is written down.
 function logPayView(db, user, sid, what) {
@@ -438,7 +440,7 @@ function linkableLogins(db, user) {
 // ───────────────────────── documents ─────────────────────────
 const DOC_KINDS = ['ID', 'IQAMA', 'PASSPORT', 'CONTRACT', 'HEALTH', 'LICENCE', 'QUALIFICATION', 'OTHER'];
 const DOC_LABEL = { ID: 'National ID', IQAMA: 'Iqama', PASSPORT: 'Passport', CONTRACT: 'Contract', HEALTH: 'Health certificate', LICENCE: 'Driving licence', QUALIFICATION: 'Qualification', OTHER: 'Other' };
-const MAX_DOC_BYTES = 5e6;
+const MAX_DOC_BYTES = 3e6; // 3 MB decoded = 4 MB as base64, under Vercel's 4.5 MB request limit
 function listDocs(db, sid) {
   const t = today(), soon = addDays(t, 60);
   return db.prepare(`SELECT d.id, d.kind, d.number, d.issue_date, d.expiry_date, d.original_name, d.mime, d.size, d.status, d.note, d.uploaded_at, u.name AS by_name, d.file_name IS NOT NULL AS has_file
@@ -450,7 +452,7 @@ function fileFrom(body) {
   if (typeof body.data !== 'string') throw bad('Choose a file');
   const buf = Buffer.from(body.data.replace(/^data:[^,]*,/, ''), 'base64');
   if (!buf.length) throw bad('Choose a file');
-  if (buf.length > MAX_DOC_BYTES) throw new AppError(413, 'The file is too large (at most 5 MB)');
+  if (buf.length > MAX_DOC_BYTES) throw new AppError(413, 'The file is too large (at most 3 MB)');
   const type = buf.subarray(0, 5).toString('latin1') === '%PDF-' ? ['pdf', 'application/pdf'] : buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? ['jpg', 'image/jpeg']
     : buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? ['png', 'image/png'] : null;
   if (!type) throw bad('Only PDF, JPEG and PNG files can be attached');
@@ -501,7 +503,7 @@ function decideDocument(db, user, docId, body) {
     } else throw bad('Invalid action');
     audit(db, user, 'HR_DOCUMENT', 'hr_person', d.staff_id, `${DOC_LABEL[d.kind]} ${action === 'accept' ? 'accepted' : action === 'refuse' ? 'refused' : 'removed'}`);
   });
-  if (action !== 'remove') N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST_UPDATE', title: `Your ${DOC_LABEL[d.kind].toLowerCase()} was ${action === 'accept' ? 'accepted' : 'refused'}`, link: '#/me' }, user);
+  if (action !== 'remove') N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST_UPDATE', title: `Your ${DOC_LABEL[d.kind].toLowerCase()} was ${action === 'accept' ? 'accepted' : 'refused'}`, link: '#/me/requests' }, user);
   return { ok: true };
 }
 function getDocument(db, user, docId) {
@@ -541,9 +543,9 @@ function documentAlerts(db) {
     db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(key, now());
     const title = left < 0 ? `${DOC_LABEL[d.kind]} expired: ${d.name}` : left === 0 ? `${DOC_LABEL[d.kind]} expires today: ${d.name}` : `${DOC_LABEL[d.kind]} expires in ${left} days: ${d.name}`;
     N.notify(db, hrUsers(db), { kind: 'REQUEST', title, link: `#/hr/people/${d.staff_id}` });
-    N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST', title: left < 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} has expired` : left === 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} expires today` : `Your ${DOC_LABEL[d.kind].toLowerCase()} expires in ${left} days`, link: '#/me' });
+    N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST', title: left < 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} has expired` : left === 0 ? `Your ${DOC_LABEL[d.kind].toLowerCase()} expires today` : `Your ${DOC_LABEL[d.kind].toLowerCase()} expires in ${left} days`, link: '#/me/requests' });
     // drivers' licences and food handlers' health certificates: their manager is told too
-    if (['LICENCE', 'HEALTH'].includes(d.kind)) { const m = managerOf(db, d.staff_id); if (m) N.notify(db, loginsOf(db, m), { kind: 'REQUEST', title, link: '#/hr/team' }); }
+    if (['LICENCE', 'HEALTH'].includes(d.kind)) { const m = managerOf(db, d.staff_id); if (m) N.notify(db, loginsOf(db, m), { kind: 'REQUEST', title, link: '#/hr/board' }); }
     sent.push(d.id);
   }
   return sent;
@@ -589,7 +591,7 @@ function decideDevice(db, user, devId, body) {
     db.prepare('UPDATE hr_devices SET status=?, decided_by=?, decided_at=? WHERE id=?').run(ok ? 'APPROVED' : 'REFUSED', user.id, now(), d.id);
     audit(db, user, 'HR_DEVICE', 'hr_person', d.staff_id, `New phone ${ok ? 'approved' : 'refused'}${d.label ? ` (${d.label})` : ''}`);
   });
-  N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST_UPDATE', title: ok ? 'Your new phone was approved for clocking in' : 'Your new phone was not approved for clocking in', link: '#/me' }, user);
+  N.notify(db, loginsOf(db, d.staff_id), { kind: 'REQUEST_UPDATE', title: ok ? 'Your new phone was approved for clocking in' : 'Your new phone was not approved for clocking in', link: '#/me/requests' }, user);
   return { ok: true };
 }
 function pendingDevices(db, user) {
@@ -609,7 +611,8 @@ function managerLogins(db, sid) {
 //   • the only HR login made the request, or it is their own → the CFO decides it at the HR step.
 const NO_MANAGER = `NOT EXISTS (SELECT 1 FROM hr_profiles mp JOIN staff ms ON ms.id=mp.manager_staff_id AND ms.status='ACTIVE' JOIN hr_logins ml ON ml.staff_id=ms.id
   JOIN users mu ON mu.id=ml.user_id AND mu.active=1 WHERE mp.staff_id=r.staff_id AND mu.id<>r.created_by)`;
-const NO_HR = `NOT EXISTS (SELECT 1 FROM users hu WHERE hu.role='${HR}' AND hu.active=1 AND hu.id<>r.created_by AND NOT EXISTS (SELECT 1 FROM hr_logins hl WHERE hl.user_id=hu.id AND hl.staff_id=r.staff_id))`;
+// HR decides the requests it entered for others (staff without a phone); only a request for the HR person themself goes to the CFO.
+const NO_HR = `NOT EXISTS (SELECT 1 FROM users hu WHERE hu.role='${HR}' AND hu.active=1 AND NOT EXISTS (SELECT 1 FROM hr_logins hl WHERE hl.user_id=hu.id AND hl.staff_id=r.staff_id))`;
 const AT_HR = `(r.status='HR' OR (r.status='MANAGER' AND ${NO_MANAGER}))`;
 const isAtHr = (db, r) => !!db.prepare(`SELECT 1 FROM hr_requests r WHERE r.id=? AND ${AT_HR}`).get(r.id);
 const hrStuck = (db, r) => !!db.prepare(`SELECT 1 FROM hr_requests r WHERE r.id=? AND ${NO_HR}`).get(r.id);
@@ -674,13 +677,18 @@ function getRequest(db, user, ridRaw) {
   const out = requestView(db, r);
   out.steps = db.prepare('SELECT st.*, u.name AS by_name FROM hr_request_steps st JOIN users u ON u.id=st.by_user WHERE st.request_id=? ORDER BY st.id').all(r.id).map((x) => ({ ...x, data: J(x.data, null) }));
   out.can = { decide: canDecide(db, user, r), cancel: canCancel(db, user, r) };
-  if (r.kind === 'LEAVE') out.leave = require('./hrtime').leaveContext(db, r);
+  if (r.kind === 'LEAVE') {
+    out.leave = require('./hrtime').leaveContext(db, r);
+    // a medical report or other leave paper opens only for HR, the CFO and the person; a manager sees that there is one
+    if (out.data.doc && !canOpenLeaveDoc(db, user, r.staff_id)) out.data = { ...out.data, doc: null, doc_private: true };
+  }
   if (r.kind === 'LETTER' && r.status === 'APPROVED') out.letter = db.prepare('SELECT id, ref_no FROM hr_letters WHERE request_id=?').get(r.id) || null;
   return out;
 }
 function canDecide(db, user, r) {
-  if (r.created_by === user.id && r.status !== 'CFO') return false; // nobody approves their own request
-  if (staffOf(db, user) === r.staff_id) return false;
+  if (staffOf(db, user) === r.staff_id) return false; // nobody approves their own request
+  // ...nor one they asked for, except HR deciding a request it typed in for someone else (staff without a phone)
+  if (r.created_by === user.id && r.status !== 'CFO' && !isHr(user)) return false;
   if (r.status === 'MANAGER' && isManagerOf(db, user, r.staff_id)) return true;
   if (['MANAGER', 'HR'].includes(r.status) && isAtHr(db, r)) return isHr(user) || (user.role === CFO && hrStuck(db, r));
   if (r.status === 'CFO') return user.role === CFO;
@@ -700,7 +708,8 @@ function decideRequest(db, user, ridRaw, body) {
   const r = db.prepare('SELECT * FROM hr_requests WHERE id=?').get(id(ridRaw, 'request'));
   if (!r) throw notFound('Not found');
   if (!canDecide(db, user, r)) throw new AppError(403, 'This request is not waiting for you');
-  const approve = body.approve === true;
+  if (typeof body.approve !== 'boolean') throw bad('Say whether the request is approved (approve: true or false)');
+  const approve = body.approve;
   const note = txt(body.note, 'Note', 500, !approve);
   const T = require('./hrtime');
   const P = require('./hrpay');
@@ -753,5 +762,5 @@ module.exports = {
   listSites, saveSite, decideDevice: locked(decideDevice), pendingDevices, setPhoto, removePhoto, getPhoto,
   newRequest, listRequests, getRequest, decideRequest: locked(decideRequest), cancelRequest: locked(cancelRequest), KIND_LABEL,
   internal: { HR, CFO, ACC, ADM, EMP, isHr, hrOnly, canReadFiles, maySeePhoto, hasPhoto, canReadPay, txt, isDate, optDate, reqDay, isMonth, reqMonth, monthStart, monthEnd, nextMonth, prevMonth, daysBetween, eachDay, weekday,
-    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, assertSameSide, hrUsers, canSeePerson, assertSee, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
+    riyadhDay, riyadhTime, at, J, staffRow, staffOf, myStaff, loginsOf, managerOf, teamOf, isManagerOf, assertSameSide, hrUsers, canSeePerson, assertSee, canOpenLeaveDoc, AT_HR, logPayView, salaryOn, totalOf, sarToH, lastId, optTime },
 };
