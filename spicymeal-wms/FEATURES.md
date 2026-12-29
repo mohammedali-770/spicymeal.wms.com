@@ -1443,6 +1443,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
   the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Where HR money is paid from.** When a payroll is marked paid, an advance is paid out or a final settlement is paid,
+  the person says which bank account paid it, or for cash which petty cash box it came from (rules chosen in the
+  28 December audit). The books post to that account instead of the clearing account; cash paid from a box is a record of
+  that box, so the box's balance and the books agree. Cashier custody given or returned goes through a box the same way.
+  The choice is required once the company has a bank account (or a box); what was recorded before is unchanged.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator

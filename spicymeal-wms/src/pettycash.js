@@ -277,4 +277,34 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto, getSettings, setSettings, secondEye };
+// Cash paid out of (or back into) a box for an HR record: a salary advance or a final settlement paid in cash, cashier
+// custody given or returned (audit PA-5). The HR step already carries its approvals, so the record posts at once, and
+// the books carry it as this one entry (debit the account given, credit the box; a return the other way round).
+function hrMove(db, user, { box_id, kind, date, amount_h, account_id, description, hr_ref }) {
+  const box = db.prepare('SELECT * FROM pc_boxes WHERE id=?').get(box_id);
+  if (!box) throw notFound('Petty cash box not found');
+  if (!box.active) throw conflict('This petty cash box is switched off');
+  if (!['EXPENSE', 'TOPUP'].includes(kind)) throw bad('Invalid petty cash movement');
+  if (!(amount_h > 0)) throw bad('Enter the amount');
+  return db.tx(() => {
+    if (kind === 'EXPENSE') enoughCash(db, { box_id: box.id, kind, move_date: date, amount_h, before_count: 0 });
+    const mid = Number(db.prepare(`INSERT INTO pc_moves (code, box_id, kind, move_date, amount_h, vat_h, account_id, description, status, created_by, created_at, decided_by, decided_at, hr_ref)
+      VALUES (?,?,?,?,?,0,?,?,'POSTED',?,?,?,?,?)`).run(nextCode(db), box.id, kind, date, amount_h, account_id, description, user.id, now(), user.id, now(), hr_ref).lastInsertRowid);
+    audit(db, user, 'PETTY_HR', 'pc_move', mid, `${box.name}: ${description} — SAR ${sar(amount_h)} ${kind === 'EXPENSE' ? 'out of' : 'into'} the box`);
+    return mid;
+  });
+}
+// The HR record was cancelled: its cash movement goes with it (and a later count's shortage follows, as with any cancellation).
+function cancelHrMove(db, user, hrRef, reason) {
+  return db.tx(() => {
+    const m = db.prepare("SELECT * FROM pc_moves WHERE hr_ref=? AND status='POSTED'").get(hrRef);
+    if (!m) return null;
+    S.assertOpen(db, m.move_date);
+    db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), String(reason || '').slice(0, 200), m.id);
+    audit(db, user, 'PETTY_CANCELLED', 'pc_move', m.id, `${m.code} cancelled with its HR record: ${reason}`);
+    recount(db, user, m, -effect(m));
+    return m.id;
+  });
+}
+
+module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto, getSettings, setSettings, secondEye, hrMove, cancelHrMove };

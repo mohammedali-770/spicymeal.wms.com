@@ -3202,7 +3202,12 @@ const LATE_COLUMNS = {
   // running, and when it last reported the version it should have
   ms_devices: ['free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
-  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)', 'hr_ref TEXT'],   // hr_ref: the HR record this cash movement belongs to (HRA:id advance, HRS:id settlement, HC:id custody)
+  // where HR money was paid from (audit rules MO-11 and PA-5): the bank account of a transfer, the petty cash box of cash
+  hr_payruns: ['paid_account_id INTEGER REFERENCES bank_accounts(id)'],
+  hr_advances: ['bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_settlements: ['paid_method TEXT', 'bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_custody: ['box_id INTEGER REFERENCES pc_boxes(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee

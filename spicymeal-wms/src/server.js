@@ -1570,6 +1570,7 @@ route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, 
 route('POST', '/api/hr/payroll/:id/items/paste', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItems(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/late', ['HR_MANAGER'], ({ db, user, params, body }) => HP.setLate(db, user, params.id, body));
 route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
+route('GET', '/api/hr/pay-sources', PAYR, ({ db }) => require('./paysource').paySources(db));
 route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
 route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params, query }) => HP.bankFile(db, user, params.id, query));
 route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));

@@ -136,3 +136,115 @@ test('MO-6: a direct sale over the limit waits for the CFO to invoice it; accoun
   assert.equal(DS.getSale(db, acc, s2.id).can.invoice, true);
   assert.equal(DS.invoiceSale(db, acc, s2.id, { date: T }).status, 'INVOICED');
 });
+
+// ───────────── MO-11 and PA-5: where HR money is paid from ─────────────
+const ST = require('../src/staff');
+const H = require('../src/hr');
+const P = require('../src/hrpay');
+const HC = require('../src/hrcustody');
+const PC = require('../src/pettycash');
+const { hashPassword } = require('../src/crypto');
+const lastMonth = () => { const [y, m] = T.split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); };
+function hrSetup() {
+  const x = setup();
+  x.db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST HR','test.hr',?,'HR_MANAGER')").run(hashPassword('x'));
+  x.hr = x.user('test.hr');
+  const branch = x.db.prepare('SELECT id FROM branches ORDER BY id LIMIT 1').get().id;
+  x.person = (no, basic) => { const sid = ST.createStaff(x.db, x.admin, { staff_no: no, name: `TEST ${no}`, job_title: 'Cashier', department: 'Restaurants', branch_id: branch }).id;
+    H.saveProfile(x.db, x.hr, sid, { start_date: '2022-01-01', id_number: '2123456789', iban: 'SA0380000000608010167519', gosi_no: 'G' });
+    if (basic) H.addSalary(x.db, x.hr, sid, { effective_from: '2022-01-01', basic, reason: 'TEST' });
+    return sid; };
+  // the lines of one entry as plain { sys_key, amount_h }, debits first
+  x.entry = (source) => { GL.sync(x.db, { force: true }); const e = x.db.prepare('SELECT id FROM gl_entries WHERE source=?').get(source);
+    return e ? x.db.prepare('SELECT a.sys_key, l.amount_h FROM gl_lines l JOIN gl_accounts a ON a.id=l.account_id WHERE l.entry_id=? ORDER BY l.amount_h DESC, l.id').all(e.id).map((l) => ({ sys_key: l.sys_key, amount_h: l.amount_h })) : null; };
+  return x;
+}
+const withBank = (x) => { x.bankId = BK.saveAccount(x.db, x.cfo, null, { name: 'TEST Main', bank_name: 'TEST Bank', last4: '1234' }).id; return x.bankId; };
+const withBox = (x, topup = '5000') => { x.box = PC.saveBox(x.db, x.acc, null, { name: 'TEST box', float: '1000' }).id; PC.addMove(x.db, x.acc, { box_id: x.box, kind: 'TOPUP', date: S.addDays(T, -40), amount: topup, account_id: GL.accountFor(x.db, 'CASH_HQ') }); return x.box; };
+const advanceFor = (x, sid) => { x.db.prepare("INSERT INTO hr_advances (staff_id, amount_h, months, first_month, created_at) VALUES (?,?,?,?,?)").run(sid, 120000, 4, lastMonth(), S.now()); return x.db.prepare('SELECT id FROM hr_advances ORDER BY id DESC LIMIT 1').get().id; };
+
+test('MO-11: a database with no bank account posts HR payments as before (clearing, head office cash)', () => {
+  const x = hrSetup(), sid = x.person('T1', '3000');
+  const a = advanceFor(x, sid);
+  P.payAdvance(x.db, x.acc, a, { paid_date: T, method: 'CASH', first_month: lastMonth() });
+  assert.deepEqual(x.entry(`HRA:${a}`), [{ sys_key: 'EMP_ADVANCES', amount_h: 120000 }, { sys_key: 'CASH_HQ', amount_h: -120000 }]);
+  const b = advanceFor(x, sid);
+  P.payAdvance(x.db, x.acc, b, { paid_date: T, first_month: lastMonth() });
+  assert.deepEqual(x.entry(`HRA:${b}`), [{ sys_key: 'EMP_ADVANCES', amount_h: 120000 }, { sys_key: 'CLEARING', amount_h: -120000 }]);
+});
+
+test('MO-11: once the company has a bank account, HR payments by bank name it and the books post to it', () => {
+  const x = hrSetup(), sid = x.person('T1', '3000'), bank = withBank(x);
+  const a = advanceFor(x, sid);
+  assert.throws(() => P.payAdvance(x.db, x.acc, a, { paid_date: T, first_month: lastMonth() }), /Choose the bank account/);
+  assert.throws(() => P.payAdvance(x.db, x.acc, a, { paid_date: T, first_month: lastMonth(), bank_account_id: 999 }), /Choose the bank account/);
+  P.payAdvance(x.db, x.acc, a, { paid_date: T, first_month: lastMonth(), bank_account_id: bank });
+  assert.deepEqual(x.entry(`HRA:${a}`), [{ sys_key: 'EMP_ADVANCES', amount_h: 120000 }, { sys_key: `BANK:${bank}`, amount_h: -120000 }]);
+  // the payroll: marked paid from the bank account
+  const m = lastMonth(), run = P.createRun(x.db, x.hr, { month: m, close: true }).run.id;
+  P.stepRun(x.db, x.hr, run, { action: 'check' }); P.stepRun(x.db, x.cfo, run, { action: 'approve' });
+  assert.throws(() => P.stepRun(x.db, x.hr, run, { action: 'paid', paid_date: T }), /Choose the bank account/);
+  P.stepRun(x.db, x.hr, run, { action: 'paid', paid_date: T, bank_account_id: bank });
+  const paid = x.entry(`HRPP:${run}`);
+  assert.equal(paid[0].sys_key, 'SALARIES_PAYABLE');
+  assert.equal(paid[1].sys_key, `BANK:${bank}`);
+  assert.equal(paid[0].amount_h + paid[1].amount_h, 0);
+  // the final settlement by bank
+  const xs = P.createSettlement(x.db, x.hr, sid, { last_day: T, reason: 'ENDED' });
+  P.stepSettlement(x.db, x.cfo, xs.id, { action: 'approve' });
+  assert.throws(() => P.stepSettlement(x.db, x.hr, xs.id, { action: 'paid', paid_date: T }), /Choose the bank account/);
+  P.stepSettlement(x.db, x.hr, xs.id, { action: 'paid', paid_date: T, bank_account_id: bank });
+  assert.equal(x.entry(`HRS:${xs.id}`).find((l) => l.sys_key === `BANK:${bank}`).amount_h, -xs.total_h);
+  assert.deepEqual(Object.keys(require('../src/paysource').paySources(x.db)), ['banks', 'boxes']);
+});
+
+test('PA-5: cash advances and settlements come out of a petty cash box, which records them; the box and the books agree', () => {
+  const x = hrSetup(), sid = x.person('T1', '3000'), box = withBox(x, '20000');
+  const bal = (key) => { GL.sync(x.db); return x.db.prepare('SELECT COALESCE(SUM(amount_h),0) s FROM gl_lines WHERE account_id=?').get(GL.accountFor(x.db, key)).s; };
+  const a = advanceFor(x, sid);
+  assert.throws(() => P.payAdvance(x.db, x.acc, a, { paid_date: T, method: 'CASH', first_month: lastMonth() }), /Choose the petty cash box/);
+  P.payAdvance(x.db, x.acc, a, { paid_date: T, method: 'CASH', first_month: lastMonth(), box_id: box });
+  assert.equal(x.entry(`HRA:${a}`), null, 'the box record carries the entry instead');
+  const mv = x.db.prepare("SELECT * FROM pc_moves WHERE hr_ref=?").get(`HRA:${a}`);
+  assert.equal(mv.status, 'POSTED');
+  assert.deepEqual(x.entry(`PC:${mv.id}`), [{ sys_key: 'EMP_ADVANCES', amount_h: 120000 }, { sys_key: `PETTY:${box}`, amount_h: -120000 }]);
+  assert.equal(PC.balances(x.db).get(box), 1880000, 'the box shows the cash gone');
+  assert.equal(bal(`PETTY:${box}`), 1880000, 'and so do the books');
+  assert.equal(bal('CASH_HQ'), -2000000, 'head office cash only gave the top-up');
+  // not more than the box holds
+  const big = advanceFor(x, sid);
+  x.db.prepare('UPDATE hr_advances SET amount_h=9000000 WHERE id=?').run(big);
+  assert.throws(() => P.payAdvance(x.db, x.acc, big, { paid_date: T, method: 'CASH', first_month: lastMonth(), box_id: box }), /box held only/);
+  // a settlement paid in cash
+  const xs = P.createSettlement(x.db, x.hr, sid, { last_day: T, reason: 'ENDED' });
+  P.stepSettlement(x.db, x.cfo, xs.id, { action: 'approve' });
+  P.stepSettlement(x.db, x.hr, xs.id, { action: 'paid', paid_date: T, method: 'CASH', box_id: box });
+  assert.equal(x.entry(`HRS:${xs.id}`).find((l) => l.sys_key === 'SALARIES_PAYABLE').amount_h, -xs.total_h, 'owed until the box pays it');
+  const sm = x.db.prepare("SELECT * FROM pc_moves WHERE hr_ref=?").get(`HRS:${xs.id}`);
+  assert.deepEqual(x.entry(`PC:${sm.id}`), [{ sys_key: 'SALARIES_PAYABLE', amount_h: xs.total_h }, { sys_key: `PETTY:${box}`, amount_h: -xs.total_h }]);
+  assert.equal(PC.balances(x.db).get(box), 1880000 - xs.total_h);
+  assert.equal(bal('SALARIES_PAYABLE') , 0, 'nothing left owed on the settlement');
+});
+
+test('PA-5: cashier custody is given from a box and returned into it; cancelling the record cancels the cash movement', () => {
+  const x = hrSetup(), sid = x.person('T2'), box = withBox(x);
+  const bal = (key) => { GL.sync(x.db); return x.db.prepare('SELECT COALESCE(SUM(amount_h),0) s FROM gl_lines WHERE account_id=?').get(GL.accountFor(x.db, key)).s; };
+  assert.throws(() => HC.addCustody(x.db, x.hr, sid, { kind: 'GIVEN', amount: '500', day: S.addDays(T, -10) }), /Choose the petty cash box/);
+  const g = HC.addCustody(x.db, x.hr, sid, { kind: 'GIVEN', amount: '500', day: S.addDays(T, -10), box_id: box });
+  assert.equal(x.entry(`HC:${g.id}`), null);
+  assert.equal(bal('CASH_STAFF'), 50000);
+  assert.equal(bal(`PETTY:${box}`), 450000);
+  assert.equal(PC.balances(x.db).get(box), 450000);
+  const r = HC.addCustody(x.db, x.hr, sid, { kind: 'RETURNED', amount: '200', day: T, box_id: box });
+  assert.equal(bal('CASH_STAFF'), 30000);
+  assert.equal(PC.balances(x.db).get(box), 470000);
+  assert.equal(bal(`PETTY:${box}`), 470000);
+  HC.cancelCustody(x.db, x.hr, r.id, { reason: 'TEST wrong person' });
+  assert.equal(x.db.prepare("SELECT status FROM pc_moves WHERE hr_ref=?").get(`HC:${r.id}`).status, 'CANCELLED');
+  assert.equal(PC.balances(x.db).get(box), 450000);
+  assert.equal(bal('CASH_STAFF'), 50000);
+  // a database without a box: head office cash, as before
+  const y = hrSetup(), sid2 = y.person('T3');
+  const g2 = HC.addCustody(y.db, y.hr, sid2, { kind: 'GIVEN', amount: '100', day: T });
+  assert.deepEqual(y.entry(`HC:${g2.id}`), [{ sys_key: 'CASH_STAFF', amount_h: 10000 }, { sys_key: 'CASH_HQ', amount_h: -10000 }]);
+});
