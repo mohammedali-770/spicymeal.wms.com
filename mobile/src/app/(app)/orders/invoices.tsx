@@ -44,9 +44,10 @@ export default function BranchInvoicePhotos() {
       if (ai.data?.branch_invoices) {
         setBusy('ai');
         try {
-          read = await api('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id });
-          const notes = [...read.doubts];
-          if (read.date && read.date !== day) notes.unshift(`${t('The invoice is dated')} ${fmtDate(read.date)}`);
+          const got: NonNullable<typeof read> = await api('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id });
+          read = got;
+          const notes = [...got.doubts];
+          if (got.date && got.date !== day) notes.unshift(`${t('The invoice is dated')} ${fmtDate(got.date)}`);
           intro += `\n${t('Filled from the photo. Check the number and the total against the paper before you save.')}${notes.length ? `\n${notes.join('\n')}` : ''}`;
         } catch (e) { intro += `\n${t('Could not read the photo.')} ${t((e as Error).message)} ${t('Type the total and the number.')}`; } finally { setBusy(''); }
       }
