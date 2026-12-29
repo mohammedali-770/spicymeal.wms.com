@@ -7679,7 +7679,7 @@ const AR: Record<string, string> = {
   'Every customer delivery still open, late ones first': 'كل طلبات توصيل العملاء المفتوحة، المتأخرة أولًا',
   'Our trucks from the warehouse and the factory to the branches, today': 'شاحناتنا من المستودع والمصنع إلى الفروع، اليوم',
   'How long deliveries took': 'المدة التي استغرقها التوصيل',
-  'Now': 'الآن', 'Trucks': 'الشاحنات', 'Results': 'النتائج', 'Time limits': 'حدود الوقت',
+  'Trucks': 'الشاحنات', 'Time limits': 'حدود الوقت',
   'Not timed': 'بلا توقيت', 'min': 'دقيقة', 'timed': 'محسوب الوقت', 'on time': 'في الوقت',
   'Our driver': 'سائقنا', 'Locate driver': 'سائق لوكيت', 'Our app': 'تطبيقنا', 'Our drivers': 'سائقونا',
   'Called the branch': 'تم الاتصال بالفرع', 'Called the driver': 'تم الاتصال بالسائق', 'Called the customer': 'تم الاتصال بالعميل', 'Contacted Locate': 'تم التواصل مع لوكيت',
