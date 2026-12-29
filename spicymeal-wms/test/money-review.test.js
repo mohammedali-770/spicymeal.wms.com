@@ -132,7 +132,8 @@ test('supplier accounts: paid includes recurring bills paid to the supplier, les
   const cat = RC.listCategories(db, acc).categories.find((c) => c.name_en === 'Utilities').id;
   const r = RC.createRecurring(db, cfo, { name: 'TEST rent', category_id: cat, payment_type: 'FIXED', frequency: 'MONTHLY', start_date: T, backfill: true, supplier_id: sup, expected_amount: '1000', payment_method: 'BANK_TRANSFER' });
   const occ = RC.getRecurring(db, acc, r.id).occurrences.find((o) => o.due_date === T);
-  RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: T, reference: 'TEST-A' });
+  const p = RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: T, reference: 'TEST-A' });
+  RC.confirmPayment(db, cfo, p.id);   // typed in by the accountant: owed in the books until the CFO confirms it (audit MO-3)
   const row = SA.listSupplierAccounts(db, acc, {}).rows.find((x) => x.id === sup);
   assert.deepEqual([row.paid_year_h, row.last_paid, row.owed_h], [40000, T, 60000]);
   assert.equal(SA.getSupplierAccount(db, acc, sup, {}).summary.paid_in_range_h, 40000);

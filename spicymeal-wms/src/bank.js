@@ -661,6 +661,7 @@ function matchLine(db, user, lineId, body) {
       if (db.prepare('SELECT 1 FROM bank_matches WHERE payment_id=? AND undone_at IS NULL').get(p.id)) throw conflict('This payment is already matched to a bank line');
       if (p.amount_h > l.available_h) throw conflict(`The payment (SAR ${sar(p.amount_h)}) is more than what is left on this bank line (SAR ${sar(l.available_h)})`);
       payId = p.id; amount = p.amount_h; o = getOcc(db, p.occurrence_id);
+      RC.internal.doConfirm(db, user, p, `by bank line ${l.code}`);   // the statement proves the payment
     } else {
       o = getOcc(db, body.occurrence_id);
       amount = body.amount === undefined || body.amount === '' || body.amount === null ? Math.min(o.outstanding_h, l.available_h) : money(body.amount, 'amount');

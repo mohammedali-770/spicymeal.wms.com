@@ -1351,6 +1351,7 @@ route('PUT', '/api/due-payments/:id', FIN, ({ db, user, params, body }) => RC.up
 route('POST', '/api/due-payments/:id/cancel', FIN, ({ db, user, params, body }) => RC.cancelOccurrence(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/payments', FIN, ({ db, user, params, body }) => RC.recordPayment(db, user, params.id, body));
 route('POST', '/api/due-payment-entries/:id/reverse', [CFO], ({ db, user, params, body }) => RC.reversePayment(db, user, params.id, body));
+route('POST', '/api/due-payment-entries/:id/confirm', [CFO], ({ db, user, params }) => RC.confirmPayment(db, user, params.id));
 route('PUT', '/api/due-payments/:id/invoice', FIN, ({ db, user, params, body }) => RC.saveInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/invoice/void', FIN, ({ db, user, params, body }) => RC.voidInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/adjustments', [CFO], ({ db, user, params, body }) => RC.addAdjustment(db, user, params.id, body));

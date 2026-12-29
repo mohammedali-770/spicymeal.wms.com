@@ -768,7 +768,9 @@ Marketing → Menu Screens.
 - **Budgets.** The CFO sets a monthly budget for warehouse purchases, factory purchases and maintenance. The
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
-  repeats: who is paid, how often, fixed or variable, amount and cost center.
+  repeats: who is paid, how often, fixed or variable, amount and cost center. A payment typed in by an accountant waits for
+  the CFO: the books post it only when the CFO confirms it on the due payment, or when a bank line is matched to it (a rule
+  chosen in the 28 December audit). A payment recorded from the bank statement, or by the CFO, is in the books at once.
 - **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
   or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
   name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
