@@ -123,7 +123,7 @@ async function BranchCount(main) {
     </div></div>
     <div class="actionbar"><div class="grow" id="sum"></div><button class="btn primary lg" id="csave">${today ? 'Update today’s count' : 'Save today’s count'}</button></div>
     <div class="card"><div class="card-h"><h2>Earlier counts</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th class="num">Items counted</th><th>By</th></tr></thead><tbody>
-    ${counts.map((c) => `<tr><td><b>${fmtDate(c.count_date)}</b></td><td class="num">${c.items}</td><td class="muted">${esc(c.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No counts yet.</td></tr>'}</tbody></table></div></div></div>`;
+    ${counts.map((c) => `<tr><td><b>${fmtDate(c.count_date)}</b></td><td class="num">${c.items}</td><td class="muted">${esc(c.created_by_name)}</td></tr>`).join('') || emptyRow(3, 'No counts yet. Count the stock above and save it; the first count becomes the opening stock.')}</tbody></table></div></div></div>`;
   const read = () => {
     const lines = []; let bad = 0;
     for (const r of $$('.irow', main)) {
