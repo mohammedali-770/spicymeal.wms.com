@@ -310,6 +310,8 @@ route('POST', '/api/me/password', [], ({ db, user, body, token }) => {
 
 // Shared reference data
 route('GET', '/api/sources', [BR, MGR, ACC, CFO, ADM], ({ db }) => S.listSources(db));
+// the two names of every item, so the Arabic site can put the Arabic name first on each line (any signed-in role)
+route('GET', '/api/items/names', [BR, MGR, ACC, CFO, ADM, DRV, SUP, TEC, 'CASH_COLLECTOR', 'MARKETING', 'GR_OFFICER', 'HR_MANAGER', 'EMPLOYEE', 'CALL_CENTER'], ({ db }) => S.itemNames(db));
 route('GET', '/api/items', [BR, MGR, ACC, CFO], ({ db, user, query }) => (
   user.role === BR ? S.listItems(db, { warehouse_id: Number(query.source) || 1, orderableOnly: true })
     : user.role === MGR ? S.listItems(db, { warehouse_id: user.warehouse_id || 1 })

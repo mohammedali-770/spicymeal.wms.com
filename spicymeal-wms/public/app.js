@@ -869,6 +869,7 @@ function renderLogin() {
       // No saved choice yet: keep the language picked on the sign-in page.
       if (!state.me.lang) await api('PUT', '/api/me/lang', { lang: LANG }).catch(() => {});
       else if (state.me.lang !== LANG && await setLang(state.me.lang, false)) return;
+      await loadItemNames();
       router();
     } catch (err) {
       if (err.data?.need_code) { $('#lcode').hidden = false; const c = $('[name=code]', e.target); c.required = true; c.value = ''; c.focus(); }
@@ -1014,6 +1015,7 @@ async function reloadKeeping(except) {
   }
   state.me = me;
   if (state.me.lang && state.me.lang !== LANG && await setLang(state.me.lang, false)) return;
+  await loadItemNames();
   router();
 })();
 // The server could not be reached at start: say so plainly (not a sign-in page), with a button to try again.
@@ -1028,7 +1030,29 @@ function renderOffline(retry) {
 }
 
 const head = (title, sub = '', actions = '') => `<div class="page-head"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="row no-print">${actions}</div></div>`;
-const itemCell = (l) => withPic(l, `<div class="iname">${esc(l.item_name)}</div><div class="ar">${esc(l.item_name_ar || '')}</div>`, '');
+// Item names in the reader's language. In Arabic the Arabic name comes first and the English name
+// follows in small type (it still matches the cartons and codes); in English it is the other way round.
+// Lines that come without item_name_ar (order lines, batches, counts) look it up in the list of names
+// loaded once after signing in, by item_id and then by item_code.
+const NAMES = { id: new Map(), code: new Map() };
+async function loadItemNames() {
+  if (LANG !== 'ar' || NAMES.id.size) return;
+  try { for (const r of await GET('/api/items/names')) if (r.item_name_ar) { NAMES.id.set(r.id, r.item_name_ar); NAMES.code.set(r.item_code, r.item_name_ar); } } catch { /* the English names still show */ }
+}
+const arNameOf = (x) => x?.item_name_ar || (x?.item_id != null && NAMES.id.get(x.item_id)) || (x?.item_code && NAMES.code.get(x.item_code)) || '';
+// one line: "name" with the other language small after it
+const iName = (x) => {
+  const ar = arNameOf(x), en = esc(x?.item_name);
+  if (LANG === 'ar' && ar) return `<span class="in-ar" dir="auto" data-noi18n>${esc(ar)}</span> <span class="in-en" dir="ltr" data-noi18n>${en}</span>`;
+  return x?.item_name_ar ? `${en} <span class="ar" data-noi18n>${esc(ar)}</span>` : en;
+};
+// two lines, for item pickers and stock lists: the main name on the first, the other language under it
+const iBlock = (x, extra = '') => {
+  const ar = arNameOf(x);
+  return LANG === 'ar' && ar ? `<div class="iname" dir="auto" data-noi18n>${esc(ar)}${extra}</div><div class="ar" dir="ltr" data-noi18n>${esc(x.item_name)}</div>`
+    : `<div class="iname" data-noi18n>${esc(x.item_name)}${extra}</div><div class="ar" data-noi18n>${esc(ar)}</div>`;
+};
+const itemCell = (l) => withPic(l, iBlock(l), '');
 
 // ───────────────────────── shared: order detail ─────────────────────────
 function lifecycle(o) {
@@ -1157,7 +1181,7 @@ function ManagerReview(main, o) {
         state.dirty = false;
         toast(first ? 'Order accepted — stock updated' : 'Changes saved — stock corrected');
         if (r?.expired_stock?.length) await modal({ title: 'Expired stock on the shelf', ok: 'Close', cancel: null,
-          body: `<p class="note warn">Do not send expired stock. Pick from the lots that are still good, and write the expired ones off.</p><ul>${r.expired_stock.map((x) => `<li><b data-noi18n>${esc(x.item_code)} ${esc(x.item_name)}</b>: ${n0(x.expired)} expired</li>`).join('')}</ul><p><a href="#/expiry">Expiry Dates</a></p>` });
+          body: `<p class="note warn">Do not send expired stock. Pick from the lots that are still good, and write the expired ones off.</p><ul>${r.expired_stock.map((x) => `<li><b data-noi18n>${esc(x.item_code)} ${iName(x)}</b>: ${n0(x.expired)} expired</li>`).join('')}</ul><p><a href="#/expiry">Expiry Dates</a></p>` });
         router();
       });
     }
@@ -1197,7 +1221,7 @@ async function BranchHome(main) {
     <div class="card"><div class="card-h"><h2>Last accepted order</h2>${la ? badge(la.status, la.discrepancies) : ''}</div>
       ${la ? `<div class="card-b"><div class="row">${srcTag(la.source_code, la.source_name)}<b>${fmtDate(la.order_date)}</b><span class="muted">${la.lines.filter((l) => l.accepted_quantity).length} items · ${n0(la.totals.accepted)} units accepted</span><span class="grow"></span><a class="btn sm" href="#/orders/${la.id}">View</a></div></div>
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Accepted</th><th class="num">Received</th></tr></thead><tbody>
-      ${la.lines.slice(0, 8).map((l) => `<tr><td>${esc(l.item_name)}</td><td class="num">${n0(l.requested_quantity)}</td><td class="num"><b>${n0(l.accepted_quantity)}</b></td><td class="num">${n0(l.received_quantity)}</td></tr>`).join('')}
+      ${la.lines.slice(0, 8).map((l) => `<tr><td>${iName(l)}</td><td class="num">${n0(l.requested_quantity)}</td><td class="num"><b>${n0(l.accepted_quantity)}</b></td><td class="num">${n0(l.received_quantity)}</td></tr>`).join('')}
       ${la.lines.length > 8 ? `<tr><td colspan="4" class="muted">+ ${la.lines.length - 8} more</td></tr>` : ''}</tbody></table></div>` : '<div class="empty">No accepted orders yet.</div>'}
     </div></div>`;
 }
@@ -1271,7 +1295,7 @@ async function DayOrderEditor(main, params, query) {
   const partHead = (p) => `<div class="cat src-head"><span>${srcTag(p.source.code, p.source.name)} ${esc(srcLabel(p.source.code, p.source.name))} items</span>
     ${p.order ? badge(p.order.status) : ''}<span class="muted">${p.editable ? (p.order?.status === 'SUBMITTED' ? 'Sent — you can still change it' : `Goes to the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager`) : esc(p.reason || '')}</span>${p.open_elsewhere && p.open_elsewhere.order_date < state.me.today ? ` <a class="btn sm" href="#/orders/${p.open_elsewhere.id}">Open that order</a>` : ''}</div>`;
   const row = (i, p) => `<div class="irow" data-id="${i.id}" data-src="${p.source.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-    ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
+    ${withPic(i, iBlock(i, ` <span class="code">${esc(i.item_code)}</span>`))}
     ${p.editable ? `<div class="stepper"><button type="button" data-d="-1" aria-label="Less">−</button>
     <input class="qty" inputmode="numeric" pattern="[0-9]*" value="${q.get(i.id) || ''}" placeholder="0" aria-label="${esc(i.item_name)} quantity">
     <button type="button" data-d="1" aria-label="More">+</button></div>` : `<b class="num">${n0(q.get(i.id) || 0)}</b>`}</div>`;
@@ -1358,7 +1382,7 @@ async function DayOrderEditor(main, params, query) {
       const ok = await modal({ title: sentAll ? 'Save changes to this order?' : 'Send this order?', ok: sentAll ? 'Save changes' : 'Send order',
         body: `<p>${fmtDate(chosen)} · Each part can still be changed until its manager accepts it.</p>
         ${bySrc.map(([p, ls]) => `<h4 class="row" style="gap:8px;margin:12px 0 4px">${srcTag(p.source.code, p.source.name)} To the ${esc(srcLabel(p.source.code, p.source.name).toLowerCase())} manager · ${ls.length} item${ls.length === 1 ? '' : 's'}</h4>
-        <table class="t"><tbody>${ls.map((l) => { const it = itemOf.get(l.item_id); return `<tr><td>${esc(it.item_name)} <span class="ar">${esc(it.item_name_ar || '')}</span></td><td class="num"><b>${l.quantity}</b></td></tr>`; }).join('')}</tbody></table>`).join('')}` });
+        <table class="t"><tbody>${ls.map((l) => { const it = itemOf.get(l.item_id); return `<tr><td>${iName(it)}</td><td class="num"><b>${l.quantity}</b></td></tr>`; }).join('')}</tbody></table>`).join('')}` });
       if (!ok) return;
     }
     await busy(e.target, async () => {
@@ -1481,12 +1505,12 @@ async function ManagerHome(main) {
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Stock alerts</h2><a class="btn sm" href="#/inventory">Set reorder levels</a></div>
         ${h.alerts.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th>Alert</th><th class="num">Stock</th><th class="num">Reorder at</th><th class="num">Waiting requests</th><th></th></tr></thead><tbody>
-        ${h.alerts.map((a) => `<tr class="click" data-href="#/inventory/${a.item_id}"><td><span class="code">${esc(a.item_code)}</span> ${esc(a.item_name)}</td><td>${alertBadge(a.kind)}</td>
+        ${h.alerts.map((a) => `<tr class="click" data-href="#/inventory/${a.item_id}"><td><span class="code">${esc(a.item_code)}</span> ${iName(a)}</td><td>${alertBadge(a.kind)}</td>
           <td class="num ${a.stock <= 0 ? 'neg' : ''}"><b>${n0(a.stock)}</b></td><td class="num">${a.reorder_level ?? '—'}</td><td class="num">${a.pending_requested ? n0(a.pending_requested) : '—'}</td><td class="num"><a class="btn sm" href="#/quotes/new?item=${a.item_id}">Ask for a price</a></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">No alerts. Set a reorder level on items in Inventory to be warned before they run out.</div>'}</div>
       <div class="card"><div class="card-h"><h2>Receiving differences</h2><span class="muted">Last 14 days</span></div>
         ${h.discrepancies.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Branch</th><th>Item</th><th class="num">Sent</th><th class="num">Received</th></tr></thead><tbody>
-        ${h.discrepancies.map((d) => `<tr class="click" data-href="#/orders/${d.id}"><td>${fmtDate(d.order_date)}</td><td>${esc(d.branch_name)}</td><td>${esc(d.item_name)}</td><td class="num">${d.accepted_quantity}</td><td class="num neg">${d.received_quantity}</td></tr>`).join('')}
+        ${h.discrepancies.map((d) => `<tr class="click" data-href="#/orders/${d.id}"><td>${fmtDate(d.order_date)}</td><td>${esc(d.branch_name)}</td><td>${iName(d)}</td><td class="num">${d.accepted_quantity}</td><td class="num neg">${d.received_quantity}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">No differences reported.</div>'}</div>
     </div></div>`;
   clickRows(main);
@@ -1537,14 +1561,14 @@ async function Picking(main, _p, query) {
   const part = (x) => `<div class="part-h">${chip(x)}<span class="badge ${STG[x.stage][1]}">${STG[x.stage][0]}</span><span class="grow"></span>
       ${can && !x.loaded_at ? `<select class="mini-sel no-print" data-move="${x.order_id}" data-section="${esc(x.section)}" aria-label="Car for ${esc(x.section)}">${opts(x.driver_id)}</select>` : ''}
       <a class="btn sm ghost no-print" href="#/orders/${x.order_id}">View</a></div>
-    <ul>${x.lines.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</span><b>${l.quantity}</b></li>`).join('')}</ul>`;
+    <ul>${x.lines.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${iName(l)}</span><b>${l.quantity}</b></li>`).join('')}</ul>`;
   const stop = (st, driverId) => `<div class="stop"><div class="stop-h">
       ${driverId ? `<span class="seq">${st.sequence}</span>` : ''}<b>${esc(st.branch_name)}</b><span class="code">${esc(st.branch_code)}</span><span class="grow"></span>
       ${can && driverId && st.stage === 'TO_LOAD' ? `<input class="mini-num no-print" type="number" min="1" value="${st.sequence}" data-stop="${st.branch_id}" data-driver="${driverId}" title="Stop number" aria-label="Stop number">` : ''}</div>
     ${st.parts.map(part).join('')}</div>`;
   const loadList = (pk) => `<details class="card-b" open><summary><b>${srcTag(pk.source_code, pk.source_name)} Load at the ${esc(srcLabel(pk.source_code, pk.source_name).toLowerCase())}</b>
       <span class="muted">${pk.sections.map(esc).join(' · ')}</span>${pk.loaded ? ' <span class="badge b-DISPATCHED">Loaded</span>' : ''}</summary><table class="t" style="margin-top:6px"><tbody>
-      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${withPic(i, esc(i.item_name), '')}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
+      ${pk.totals.map((i) => `<tr><td class="code">${esc(i.item_code)}</td><td>${withPic(i, iName(i), '')}${i.lots?.length ? `<div class="muted">Pick from: ${i.lots.map((l) => `<span class="${l.expired ? 'neg' : ''}">${esc(l.lot_code)}${l.supplier_lot ? ` (${esc(l.supplier_lot)})` : ''} · exp ${fmtDate(l.expiry_date)} × ${l.quantity}${l.expired ? ' — EXPIRED, do not send' : ''}</span>`).join(' · ')}</div>` : ''}</td><td class="num"><b>${i.quantity}</b></td></tr>`).join('')}</tbody></table></details>`;
   const used = p.drivers.filter((d) => d.stops.length);
   const sectionRow = (x) => {
     const one = x.driver_ids.length === 1 && !x.unassigned ? x.driver_ids[0] : null;
@@ -1667,7 +1691,7 @@ async function SupplierReceiving(main) {
     <div class="card"><div class="card-h"><h2>Recent receipts</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th class="num">Amount SAR</th><th>By</th></tr></thead><tbody>
       ${recent.map((r) => { const priced = r.lines.every((l) => l.unit_cost_h != null); return `<tr class="${r.cancelled_at ? 'dim' : ''}"><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.supplier_name)}</b>${r.cancelled_at ? ` <span class="badge b-REJECTED">Cancelled</span><div data-noi18n>${esc(r.cancel_reason || '')}</div>` : ''}${r.invoice_no ? `<div>Invoice ${esc(r.invoice_no)}</div>` : ''}${r.notes ? `<div class="muted">${esc(r.notes)}</div>` : ''}${r.no_po_reason ? `<div class="muted"><span>No purchase order:</span> <span data-noi18n>${esc(r.no_po_reason)}</span></div>` : ''}</td>
-        <td>${r.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${l.unit_cost_h != null ? ` <span class="muted">× ${(l.unit_cost_h / 100).toFixed(2)}</span>` : ''}</div>`).join('')}</td>
+        <td>${r.lines.map((l) => `<div><span class="code">${esc(l.item_code)}</span> ${iName(l)} — <b>${l.quantity}</b>${l.unit_cost_h != null ? ` <span class="muted">× ${(l.unit_cost_h / 100).toFixed(2)}</span>` : ''}</div>`).join('')}</td>
         <td class="num">${priced ? (r.lines.reduce((a, l) => a + l.quantity * l.unit_cost_h, 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '<span class="muted">—</span>'}</td><td class="muted">${esc(r.received_by_name)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No receipts yet.</td></tr>'}
       </tbody></table></div></div></div>`;
   const addLine = () => {
@@ -1706,7 +1730,7 @@ async function SupplierReceiving(main) {
     const lines = read();
     const sup = $('#sup', main).value.trim();
     const ok = await modal({ title: `Confirm ${isFactoryMgr() ? 'purchase' : 'receipt'} from ${sup}?`, ok: 'Confirm & add to stock',
-      body: `<table class="t"><tbody>${lines.map((l) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${esc(l.item.item_name)}</td><td class="num pos">+${l.quantity}</td><td class="num muted">${l.unit_price ? '× ' + esc(l.unit_price) : ''}</td></tr>`).join('')}</tbody></table>` });
+      body: `<table class="t"><tbody>${lines.map((l) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${iName(l.item)}</td><td class="num pos">+${l.quantity}</td><td class="num muted">${l.unit_price ? '× ' + esc(l.unit_price) : ''}</td></tr>`).join('')}</tbody></table>` });
     if (!ok) return;
     await busy(e.target, async () => {
       const r = await sendReceipt('/api/supplier-receipts', { supplier_name: sup, date: $('#rdate', main).value, notes: $('#rnote', main).value, invoice_no: $('#rinv', main).value, no_po_reason: $('#rwhy', main).value, lines: lines.map(({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg }) => ({ item_id, quantity, unit_price, expiry_date, supplier_lot, weight_kg })) });
@@ -1746,8 +1770,8 @@ async function Production(main) {
     <div class="card"><div class="card-h"><h2>Recent production</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>#</th><th>Used</th><th>Produced</th><th>Note</th><th>By</th><th></th></tr></thead><tbody>
       ${recent.map((b) => `<tr class="${b.cancelled_at ? 'dim' : ''}"><td>${fmtDate(b.production_date)}</td><td>${b.id}</td>
-        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_name)} <b class="neg">−${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('') || '—'}</td>
-        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_name)} <b class="pos">+${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
+        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${iName(l)} <b class="neg">−${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('') || '—'}</td>
+        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${iName(l)} <b class="pos">+${l.quantity}</b>${l.weight_g ? ` <span class="muted">${kg(l.weight_g)} kg</span>` : ''}</div>`).join('')}</td>
         <td class="muted">${esc(b.notes || '')}${b.cancelled_at ? `<div><span class="badge b-REJECTED">Cancelled</span> <span data-noi18n>${esc(b.cancel_reason || '')}</span></div>` : ''}</td><td class="muted">${esc(b.created_by_name)}</td>
         <td>${b.cancelled_at ? '' : `<a class="btn sm" href="#/labels/${b.id}">Labels</a> <button class="btn sm" data-pcancel="${b.id}">Cancel</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No production recorded yet.</td></tr>'}
       </tbody></table></div></div></div>`;
@@ -1804,7 +1828,7 @@ async function Production(main) {
   main.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('#out .qty')) { e.preventDefault(); $('.it', addLine('out')).focus(); } });
   $('#psave', main).onclick = async (e) => {
     const { i, o } = read();
-    const row = (l, sign) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${esc(l.item.item_name)}</td><td class="num ${sign < 0 ? 'neg' : 'pos'}">${sign < 0 ? '−' : '+'}${l.quantity}</td></tr>`;
+    const row = (l, sign) => `<tr><td class="code">${esc(l.item.item_code)}</td><td>${iName(l.item)}</td><td class="num ${sign < 0 ? 'neg' : 'pos'}">${sign < 0 ? '−' : '+'}${l.quantity}</td></tr>`;
     const ok = await modal({ title: 'Confirm production?', ok: 'Confirm & update stock',
       body: `<table class="t"><tbody>${i.lines.map((l) => row(l, -1)).join('')}${o.lines.map((l) => row(l, 1)).join('')}</tbody></table>${i.lines.length ? '' : '<p class="note warn" style="margin-top:10px">No raw material entered as used — only the produced items will be added.</p>'}` });
     if (!ok) return;
@@ -1909,7 +1933,7 @@ async function StockCount(main) {
     <div class="actionbar"><div class="grow" id="csum"></div><button class="btn primary lg" id="csave">Review & confirm</button></div>
     <div class="card"><div class="card-h"><h2>Recent counts</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Item</th><th class="num">System</th><th class="num">Physical</th><th class="num">Variance</th><th>Reason</th><th>By</th></tr></thead><tbody>
-      ${history.slice(0, 50).map((h) => `<tr><td>${fmtDate(h.count_date)}</td><td><span class="code">${esc(h.item_code)}</span> ${esc(h.item_name)}</td><td class="num">${n0(h.system_quantity)}</td><td class="num">${n0(h.physical_quantity)}</td>
+      ${history.slice(0, 50).map((h) => `<tr><td>${fmtDate(h.count_date)}</td><td><span class="code">${esc(h.item_code)}</span> ${iName(h)}</td><td class="num">${n0(h.system_quantity)}</td><td class="num">${n0(h.physical_quantity)}</td>
         <td class="num ${h.variance < 0 ? 'neg' : h.variance > 0 ? 'pos' : ''}">${h.variance > 0 ? '+' : ''}${h.variance}</td><td>${esc(h.reason)}</td><td class="muted">${esc(h.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No counts yet.</td></tr>'}
       </tbody></table></div></div></div>`;
   const read = () => {
@@ -2015,7 +2039,7 @@ const STAGE = { TO_LOAD: ['To load', 'b-ACCEPTED'], ON_THE_WAY: ['On the way', '
 // sections his car carries there (e.g. frozen from the warehouse and chicken from the factory together).
 async function DriverToday(main) {
   const r = await GET('/api/driver/route');
-  const lines = (ls) => `<ul class="plain">${ls.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} <span class="ar">${esc(l.item_name_ar || '')}</span></span><b>${l.quantity}</b></li>`).join('')}</ul>`;
+  const lines = (ls) => `<ul class="plain">${ls.map((l) => `<li><span><span class="code">${esc(l.item_code)}</span> ${iName(l)}</span><b>${l.quantity}</b></li>`).join('')}</ul>`;
   const chip = (x) => `<span class="sec-chip">${srcTag(x.source_code, x.source_name)} ${esc(x.section)}</span>`;
   const todo = r.stops.filter((x) => x.stage !== 'DELIVERED');
   const done = r.stops.filter((x) => x.stage === 'DELIVERED');
