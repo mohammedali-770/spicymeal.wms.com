@@ -166,7 +166,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read']);
-const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
   '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
