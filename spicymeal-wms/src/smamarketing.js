@@ -161,15 +161,22 @@ function couponFields(body) {
   const limitText = String(body.usage_limit ?? '').trim();
   const usage_limit = limitText ? Number(limitText) : null;
   if (usage_limit !== null && (!Number.isInteger(usage_limit) || usage_limit < 1 || usage_limit > 1e6)) throw new SmaError(400, 'Times it can be used must be a whole number (1 or more), or empty for no limit');
-  return {
-    code, type, value,
-    min_order_amount: money(body.min_order_amount, '') ?? 0,
+  const min_order_amount = money(body.min_order_amount, '') ?? 0;
+  const out = {
+    code, type, value, min_order_amount,
     max_discount_amount: type === 'percentage' ? money(body.max_discount_amount, '') : null,
     usage_limit, ...dates(body),
   };
+  if (body.first_order_only !== undefined) out.first_order_only = yes(body.first_order_only); // left out: not changed
+  // the app's own rule: the gift never makes an order free
+  if (out.first_order_only && (type === 'percentage' ? value >= 100 : min_order_amount <= value)) throw new SmaError(400, FIRST_ORDER_FREE);
+  return out;
 }
-/** The app's refusals, in words: a code already taken, or a used code being renamed. */
+const FIRST_ORDER_FREE = 'A first-order gift cannot make an order free: set a minimum order above the discount, or a percentage below 100';
+/** The app's refusals, in words: a code already taken, a used code being renamed, and the two rules of the first-order gift. */
 function couponRefused(e) {
+  if (e instanceof SmaError && /coupons_one_active_first_order_idx/.test(e.message)) throw new SmaError(409, 'Another first-order gift is switched on. Switch it off first: the app gives one at a time.');
+  if (e instanceof SmaError && /coupons_first_order_bounded/.test(e.message)) throw new SmaError(400, FIRST_ORDER_FREE);
   if (e instanceof SmaError && e.dbCode === '23505') throw new SmaError(409, 'This code already exists in the app');
   if (e instanceof SmaError && e.dbCode === '23503') throw new SmaError(409, 'This code was already used in orders, so it cannot be renamed. Switch it off and add a new one.');
   throw e;
@@ -185,7 +192,7 @@ async function editCoupon(db, user, couponId, body, s = A.fromEnv()) {
   const cid = id(couponId, 'promo code');
   const patch = couponFields(body);
   if (body.is_active !== undefined) patch.is_active = yes(body.is_active);
-  const before = one(await s.rest('GET', 'coupons', { query: { select: 'code,type,value,min_order_amount,max_discount_amount,usage_limit,starts_at,ends_at,is_active', id: `eq.${cid}` } }), 'Promo code');
+  const before = one(await s.rest('GET', 'coupons', { query: { select: 'code,type,value,min_order_amount,max_discount_amount,usage_limit,starts_at,ends_at,is_active,first_order_only', id: `eq.${cid}` } }), 'Promo code');
   const row = one(await s.rest('PATCH', 'coupons', { query: { id: `eq.${cid}` }, body: patch }).catch(couponRefused), 'Promo code');
   log(db, user, 'sma.coupon_edit', `App promo code changed: ${describe(patch)}`, { coupon_id: cid, before, after: patch });
   return row;
@@ -193,7 +200,7 @@ async function editCoupon(db, user, couponId, body, s = A.fromEnv()) {
 async function setCouponOn(db, user, couponId, body, s = A.fromEnv()) {
   const cid = id(couponId, 'promo code');
   const on = yes(body.active);
-  const row = one(await s.rest('PATCH', 'coupons', { query: { id: `eq.${cid}` }, body: { is_active: on } }), 'Promo code');
+  const row = one(await s.rest('PATCH', 'coupons', { query: { id: `eq.${cid}` }, body: { is_active: on } }).catch(couponRefused), 'Promo code');
   log(db, user, on ? 'sma.coupon_on' : 'sma.coupon_off', `App promo code ${on ? 'switched on' : 'switched off'}: ${row.code}`, { coupon_id: cid, code: row.code });
   return row;
 }

@@ -900,16 +900,13 @@ route('POST', '/api/sma/coupons/:id/active', SMA_SEE, ({ db, user, params, body 
 route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
 route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
 route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('POST', '/api/sma/orders/:id/payment-check', SMA_SEE, ({ db, user, params }) => SME.checkPayment(db, user, params.id));
+route('GET', '/api/sma/delivery-map', SMA_SEE, () => SMA.deliveryMap());
 route('GET', '/api/sma/branches/:id', SMA_SEE, ({ params }) => SMB.detail(params.id));
 route('PUT', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editBranch(db, user, params.id, body));
 route('DELETE', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteBranch(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/hours', SMA_SEE, ({ db, user, params, body }) => SMB.saveHours(db, user, params.id, body));
-route('POST', '/api/sma/branches/:id/areas', SMA_SEE, ({ db, user, params, body }) => SMB.addArea(db, user, params.id, body));
-route('PUT', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editArea(db, user, params.id, body));
-route('POST', '/api/sma/areas/:id/move', SMA_SEE, ({ db, user, params, body }) => SMB.moveArea(db, user, params.id, body));
-route('DELETE', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteArea(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params, body }) => SMB.setZone(db, user, params.id, body), { maxBody: 4e5 });
-route('DELETE', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params }) => SMB.clearZone(db, user, params.id));
 route('GET', '/api/sma/delivery-requests', SMA_SEE, () => SMD.requests());
 route('POST', '/api/sma/delivery-requests/:id/answer', SMA_SEE, ({ db, user, params, body }) => SMD.answerRequest(db, user, params.id, body));
 route('GET', '/api/sma/branches/:id/references', SMA_SEE, ({ params }) => SMD.references(params.id));
@@ -1921,7 +1918,7 @@ function createServer({ dbFile, timers = true }) {
     res.setHeader('Permissions-Policy', PERMISSIONS);
     if (process.env.COOKIE_SECURE === '1') res.setHeader('Strict-Transport-Security', 'max-age=63072000');
     // Only the app's own files may run; inline style attributes are used by the screens.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
