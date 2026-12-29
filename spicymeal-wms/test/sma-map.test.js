@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const PUB = path.join(__dirname, '..', 'public');
 const src = fs.readFileSync(path.join(PUB, 'smamap.js'), 'utf8');
-const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapJoin, smapFind, smapIn, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
+const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapJoin, smapIn, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const sq = (x, y, s = 1) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const area = (branch, ring, ...holes) => ({ id: branch + ring[0], branch, rings: [ring, ...holes] });
@@ -56,13 +56,6 @@ test('delivery map: overlapping areas of one branch become one area, and nothing
   assert.throws(() => M.smapJoin(list, 'a', undefined), 'never saved unjoined');
 });
 
-test('delivery map: a branch or a neighbourhood is found however its name is typed', () => {
-  const b = [{ id: 'q', name_en: 'Al Qatif', name_ar: 'القطيف', latitude: 26.5, longitude: 50 }], hoods = [['حي الأثير', 50.1, 26.4]];
-  for (const w of ['qatif', 'القطيف', 'قطيف']) assert.equal(M.smapFind(w, b, hoods)[0]?.branch, 'q', w);
-  assert.deepEqual(plain(M.smapFind('الاثير', b, hoods)), [{ name: 'حي الأثير', p: [50.1, 26.4] }]);
-  assert.equal(M.smapFind('x', b, hoods).length, 0);
-});
-
 test('delivery map: the nearest open branch that covers the customer gets the order', () => {
   const b = (id, lng, over) => ({ id, longitude: lng, latitude: 26, is_active: true, delivery_enabled: true, delivery_temporarily_closed: false, ...over });
   const areas = ['near', 'mid', 'far'].map((k) => area(k, sq(49, 25, 3)));
@@ -95,10 +88,21 @@ test('new-order alert: the first list only is remembered, then each order rings 
   assert.match(app, /if \(state\.me\) smaNotice\(j\.newest\)/);
 });
 
-test('delivery map: OpenStreetMap’s pictures and search are the only outside addresses allowed, on both hosts', () => {
-  for (const f of ['../vercel.json', '../src/server.js']) {
-    const s = fs.readFileSync(path.join(__dirname, f), 'utf8');
-    assert.match(s, /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org;/, f);
-    assert.match(s, /connect-src 'self' https:\/\/nominatim\.openstreetmap\.org;/, f);
-  }
+test('delivery map: Google Maps is the only outside address allowed, the same on both hosts', () => {
+  const read = (f, re) => fs.readFileSync(path.join(__dirname, f), 'utf8').match(re)[1];
+  const v = read('../vercel.json', /"(default-src [^"]+)"/), local = read('../src/server.js', /"(default-src [^"]+)"/);
+  assert.equal(v, local);
+  const outside = [...new Set(v.match(/https:\/\/[^\s;]+/g))];
+  assert.ok(outside.length && outside.every((a) => /^https:\/\/(\*|[a-z]+)\.(googleapis|gstatic)\.com$/.test(a)), outside.join(' '));
+  assert.match(v, /script-src 'self' https:\/\/maps\.googleapis\.com;/, 'no other script, no eval, no inline script');
+  assert.match(v, /connect-src 'self' https:\/\/maps\.googleapis\.com https:\/\/places\.googleapis\.com /);
+});
+
+test('delivery map: the Google key comes from the server’s settings, or the page is told there is none', async (t) => {
+  const { deliveryMap } = require('../src/sma'), c = { select: async () => [] }, had = process.env.GOOGLE_MAPS_KEY;
+  t.after(() => { if (had === undefined) delete process.env.GOOGLE_MAPS_KEY; else process.env.GOOGLE_MAPS_KEY = had; });
+  delete process.env.GOOGLE_MAPS_KEY;
+  assert.equal((await deliveryMap(c)).google_key, null);
+  process.env.GOOGLE_MAPS_KEY = 'browser-key';
+  assert.equal((await deliveryMap(c)).google_key, 'browser-key');
 });
