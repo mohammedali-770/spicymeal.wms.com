@@ -500,20 +500,30 @@
    "name": "Payments",
    "icon": "money",
    "desc": "Payment requests, approvals, the bank and budgets.",
-   "screens": [
-    "requests",
-    "supplier-accounts",
-    "opening-balances",
-    "payables",
-    "recurring",
-    "due-payments",
-    "change-requests",
-    "bank",
-    "pay-dashboard",
-    "pay-reports",
-    "cost-centers",
-    "budgets",
-    "expense-categories"
+   "sections": [
+    [
+     "Payments",
+     [
+      "requests",
+      "supplier-accounts",
+      "opening-balances",
+      "payables",
+      "recurring",
+      "due-payments",
+      "change-requests"
+     ]
+    ],
+    [
+     "Bank & budgets",
+     [
+      "bank",
+      "pay-dashboard",
+      "pay-reports",
+      "cost-centers",
+      "budgets",
+      "expense-categories"
+     ]
+    ]
    ]
   },
   {
@@ -728,6 +738,7 @@
   "Asset Register": "سجل الأصول",
   "Attendance Months": "أشهر الحضور",
   "Balance Sheet": "قائمة المركز المالي",
+  "Bank & budgets": "البنك والميزانيات",
   "Bank Lines to Book": "حركات بنكية للقيد",
   "Bank Statement": "كشف الحساب البنكي",
   "Bookkeeping": "مسك الدفاتر",

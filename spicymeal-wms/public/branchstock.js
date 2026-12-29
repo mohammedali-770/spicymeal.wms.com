@@ -118,12 +118,12 @@ async function BranchCount(main) {
       <label class="row" style="gap:6px;font-weight:600"><input type="checkbox" id="only"> Only items I entered</label></div>
     <div class="order-list">${groups.map(([c, arr]) => `<div class="grp"><div class="cat"><span>${esc(c)}</span></div>
       ${arr.map((i) => `<div class="irow ${have.has(i.id) ? 'has' : ''}" data-id="${i.id}" data-s="${esc((i.item_code + ' ' + i.item_name + ' ' + (i.item_name_ar || '')).toLowerCase())}">
-        ${withPic(i, `<div class="iname">${esc(i.item_name)} <span class="code">${esc(i.item_code)}</span></div><div class="ar">${esc(i.item_name_ar || '')}</div>`)}
+        ${withPic(i, iBlock(i, ` <span class="code">${esc(i.item_code)}</span>`))}
         <div class="stepper"><input class="qty" inputmode="numeric" pattern="[0-9]*" value="${have.has(i.id) ? have.get(i.id) : ''}" placeholder="—" aria-label="${esc(i.item_name)} quantity"></div></div>`).join('')}</div>`).join('')}
     </div></div>
     <div class="actionbar"><div class="grow" id="sum"></div><button class="btn primary lg" id="csave">${today ? 'Update today’s count' : 'Save today’s count'}</button></div>
     <div class="card"><div class="card-h"><h2>Earlier counts</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th class="num">Items counted</th><th>By</th></tr></thead><tbody>
-    ${counts.map((c) => `<tr><td><b>${fmtDate(c.count_date)}</b></td><td class="num">${c.items}</td><td class="muted">${esc(c.created_by_name)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No counts yet.</td></tr>'}</tbody></table></div></div></div>`;
+    ${counts.map((c) => `<tr><td><b>${fmtDate(c.count_date)}</b></td><td class="num">${c.items}</td><td class="muted">${esc(c.created_by_name)}</td></tr>`).join('') || emptyRow(3, 'No counts yet. Count the stock above and save it; the first count becomes the opening stock.')}</tbody></table></div></div></div>`;
   const read = () => {
     const lines = []; let bad = 0;
     for (const r of $$('.irow', main)) {
@@ -168,7 +168,7 @@ async function BranchWaste(main) {
       <div class="card-b filters"><label class="f grow">Note<input class="input" id="wnote" placeholder="What happened"></label>${pick.html}</div>
       <div class="card-b"><button class="btn primary">Save waste</button></div></form>
     <div class="card"><div class="card-h"><h2>Last 30 days</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Item</th><th class="num">Quantity</th><th>Reason</th><th>Photos</th><th>By</th><th></th></tr></thead><tbody>
-    ${rows.map((w) => `<tr><td>${fmtDate(w.waste_date)}</td><td><span class="code">${esc(w.item_code)}</span> ${esc(w.item_name)}</td><td class="num"><b>${n0(w.quantity)}</b></td>
+    ${rows.map((w) => `<tr><td>${fmtDate(w.waste_date)}</td><td><span class="code">${esc(w.item_code)}</span> ${iName(w)}</td><td class="num"><b>${n0(w.quantity)}</b></td>
       <td>${WASTE_REASON[w.reason] || esc(w.reason)}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}</td><td>${photoStrip(w.photo_ids)}</td><td class="muted">${esc(w.created_by_name)}</td>
       <td>${w.waste_date >= addDays(state.me.today, -7) ? `<button class="btn sm" data-wcancel="${w.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No waste recorded.</td></tr>'}
     </tbody></table></div></div></div>`;
@@ -192,14 +192,14 @@ const rqBadge = (s) => `<span class="badge b-${REQUEST_STATE[s][1]}">${REQUEST_S
 function trLine(l) {
   const short = l.received_quantity != null && l.received_quantity < l.quantity;
   const back = l.lost_quantity == null ? null : l.quantity - l.received_quantity - l.lost_quantity;
-  return `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.quantity}</b>${short ? `<span class="muted"> · <span>arrived</span> ${l.received_quantity}${l.lost_quantity == null ? '' : `, <span>came back</span> ${back}, <span>lost</span> ${l.lost_quantity}`}</span>` : ''}</div>`;
+  return `<div><span class="code">${esc(l.item_code)}</span> ${iName(l)} — <b>${l.quantity}</b>${short ? `<span class="muted"> · <span>arrived</span> ${l.received_quantity}${l.lost_quantity == null ? '' : `, <span>came back</span> ${back}, <span>lost</span> ${l.lost_quantity}`}</span>` : ''}</div>`;
 }
-const rqLine = (l) => `<div><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)} — <b>${l.approved_quantity ?? l.quantity}</b>${l.approved_quantity != null && l.approved_quantity !== l.quantity ? `<span class="muted"> · <span>asked</span> ${l.quantity}</span>` : ''}</div>`;
+const rqLine = (l) => `<div><span class="code">${esc(l.item_code)}</span> ${iName(l)} — <b>${l.approved_quantity ?? l.quantity}</b>${l.approved_quantity != null && l.approved_quantity !== l.quantity ? `<span class="muted"> · <span>asked</span> ${l.quantity}</span>` : ''}</div>`;
 const rqWho = (r) => (r.from_name ? `${esc(r.from_name)} → ${esc(r.to_name)}` : `<span>For</span> ${esc(r.to_name)} · <span class="muted">from any branch</span>`);
 // A table of quantities to type, one per line: { html, read(form) → [{ item_id, [key]: n }] }
 function qtyRows(lines, key, label, most) {
   return { html: `<div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">${label}</th></tr></thead><tbody>
-      ${lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}<div class="muted">${most.label} ${most.of(l)}</div></td>
+      ${lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}<div class="muted">${most.label} ${most.of(l)}</div></td>
         <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" required min="0" max="${most.of(l)}" type="number" value="${most.start(l)}" aria-label="${esc(l.item_name)}"></td></tr>`).join('')}</tbody></table></div>`,
     read: (form) => lines.map((l) => ({ item_id: l.item_id, [key]: Number(form.elements[`q${l.item_id}`].value) })) };
 }
@@ -329,7 +329,7 @@ function usageTable(u, money) {
   return `<div class="card"><div class="card-h"><h2>${esc(u.branch.branch_name)} · ${fmtDate(u.from)} → ${fmtDate(u.to)}</h2>
       ${money ? `<span class="muted">Used SAR ${sar(u.used_value_h)} · Waste SAR ${sar(u.waste_value_h)}${u.over_value_h ? ` · <span class="${u.lines.some(red) ? 'neg' : ''}">Used above expected SAR ${sar(u.over_value_h)}</span>` : ''}${u.under_value_h ? ` · Used below expected SAR ${sar(u.under_value_h)}` : ''}</span>` : ''}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Used</th><th class="num">Expected from sales</th><th class="num">Difference</th>${money ? '<th class="num">Difference SAR</th><th class="num">Used SAR</th>' : ''}<th class="num">Opening count</th><th class="num">Received</th><th class="num">Transfers in</th><th class="num">Transfers out</th><th class="num">Waste</th><th class="num">Returned</th><th class="num">Closing count</th></tr></thead><tbody>
-    ${u.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num ${l.used < 0 ? 'neg' : ''}"><b>${n0(l.used)}</b></td><td class="num">${n0(l.expected)}</td>
+    ${u.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num ${l.used < 0 ? 'neg' : ''}"><b>${n0(l.used)}</b></td><td class="num">${n0(l.expected)}</td>
       <td class="num ${red(l) ? 'neg' : ''}">${usageGap(l.gap, n0)}</td>${money ? `<td class="num ${red(l) ? 'neg' : ''}">${usageGap(l.gap_value_h, sar)}</td><td class="num">${l.used_value_h == null ? '—' : sar(l.used_value_h)}</td>` : ''}
       <td class="num">${n0(l.opening)}</td><td class="num">${n0(l.received)}</td><td class="num">${l.transfers_in || '—'}</td><td class="num">${l.transfers_out || '—'}</td><td class="num ${l.waste ? 'neg' : ''}">${l.waste || '—'}</td><td class="num">${l.returned || '—'}</td><td class="num">${n0(l.closing)}</td></tr>`).join('') || `<tr><td colspan="${money ? 13 : 11}" class="empty">No item was counted in both counts.</td></tr>`}
     </tbody></table></div>
@@ -357,7 +357,7 @@ async function BranchStockReport(main, params, query) {
         <span class="grow"></span><b>Total SAR ${sar(r.total_h)}</b></form>
       ${tbl('By branch', r.by_branch, 'Branch', (x) => esc(x.label))}${tbl('By reason', r.by_reason, 'Reason', (x) => WASTE_REASON[x.key] || esc(x.key))}${tbl('By item', r.by_item, 'Item', (x) => esc(x.label))}
       <div class="card"><div class="card-h"><h2>Every entry</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Branch</th><th>Item</th><th class="num">Quantity</th><th class="num">Value SAR</th><th>Reason</th><th>Photos</th></tr></thead><tbody>
-      ${r.rows.map((w) => `<tr><td>${fmtDate(w.waste_date)}</td><td>${esc(w.branch_name)}</td><td><span class="code">${esc(w.item_code)}</span> ${esc(w.item_name)}</td><td class="num">${n0(w.quantity)}</td><td class="num">${w.unit_cost_h == null ? '—' : sar(w.unit_cost_h * w.quantity)}</td>
+      ${r.rows.map((w) => `<tr><td>${fmtDate(w.waste_date)}</td><td>${esc(w.branch_name)}</td><td><span class="code">${esc(w.item_code)}</span> ${iName(w)}</td><td class="num">${n0(w.quantity)}</td><td class="num">${w.unit_cost_h == null ? '—' : sar(w.unit_cost_h * w.quantity)}</td>
         <td>${WASTE_REASON[w.reason] || esc(w.reason)}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}</td><td>${photoStrip(w.photo_ids)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No waste recorded in this period.</td></tr>'}</tbody></table></div></div></div>`;
     $('#wf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/branch-stock?' + qs({ tab: 'waste', ...Object.fromEntries(new FormData(e.target)) }); };
     return;
@@ -402,7 +402,7 @@ async function BranchStockReport(main, params, query) {
     const body = `${asks ? `<p class="muted">Choose the branch that sends it. Beside each branch: the most it can have of the first item asked for.</p>
       <label class="f">Sending branch<select class="input" name="from" required>${opt('', 'Select branch ▾')}${options.map((b) => opt(b.id, `${b.branch_name} — ${mostOf(b, r.lines[0])}`)).join('')}</select></label>` : `<p class="muted"><span>${esc(r.from_name)}</span> <span>asks to send this.</span> <span>Lower a quantity to approve less.</span></p>`}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Asked</th><th class="num">Sender can have</th><th class="num">Approve</th></tr></thead><tbody>
-      ${r.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${l.quantity}</td><td class="num" data-most="${l.item_id}">${mostOf(asks ? null : options[0], l)}</td>
+      ${r.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num">${l.quantity}</td><td class="num" data-most="${l.item_id}">${mostOf(asks ? null : options[0], l)}</td>
         <td class="num"><input class="qty" type="number" name="q${l.item_id}" min="0" max="${l.quantity}" value="${l.quantity}" required aria-label="${esc(l.item_name)}"></td></tr>`).join('')}</tbody></table></div>
       <label class="f" style="margin-top:10px">Note for the branches<input class="input" name="why"></label>`;
     const v = await dialog({ title: 'Approve this request', ok: 'Approve', body, wide: true,

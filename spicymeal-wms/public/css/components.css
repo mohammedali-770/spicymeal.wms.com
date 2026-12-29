@@ -44,8 +44,9 @@ a.card { color: inherit; text-decoration: none; }
 
 /* ───────── the number tiles ─────────
    Each number of a screen is a satin card that floats over the page; a small bar of gold marks its name and
-   a pool of warm light follows the pointer across it (fx.js). The first tile of a screen is the lead: onyx,
-   with its figure in gold. A tile that needs attention carries a crimson mark that glows. A tile that is a
+   a pool of warm light follows the pointer across it (fx.js). One tile of a screen is the lead: onyx, with its
+   figure in gold. It is the first tile that needs attention, or else the first tile (app.js tileLead marks it
+   .lead; until it runs, the first tile is the lead). A tile that needs attention carries a crimson mark that glows. A tile that is a
    link lifts and leans toward the pointer. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); gap: 14px; perspective: 1200px; }
 .tile { --mx: 50%; --my: 0%; --rx: 0deg; --ry: 0deg; position: relative; display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 17px 18px 16px; overflow: hidden; border-radius: var(--r-xl); background: var(--gold-edge) top center / 58% 1px no-repeat, var(--satin) #fff; box-shadow: var(--hi), 0 0 0 1px var(--edge), 0 3px 0 -1px #e6dccd, var(--shadow); color: inherit; text-decoration: none; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform var(--dur-4) var(--ease-out), box-shadow var(--dur-3) var(--ease-out); }
@@ -65,13 +66,13 @@ a.card { color: inherit; text-decoration: none; }
 .tile.hot .v { color: var(--accent-2); }
 .tile.hot .l::before { background: radial-gradient(circle at 34% 28%, #ff8a9b, #e31837 56%, #a50f25); box-shadow: 0 0 0 3px rgba(227, 24, 55, .16), 0 0 10px rgba(227, 24, 55, .75); }
 /* the lead tile: onyx, a crimson glow in its far corner, the figure in gold */
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child { background: var(--gold-edge) top center / 58% 1px no-repeat, radial-gradient(90% 130% at 100% 0%, rgba(227, 24, 55, .34), rgba(227, 24, 55, 0) 62%), var(--onyx); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(212, 175, 55, .42), 0 3px 0 -1px #000, 0 20px 34px -18px rgba(20, 12, 6, .9); color: var(--on-onyx); }
-[dir="rtl"] .tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child { background: var(--gold-edge) top center / 58% 1px no-repeat, radial-gradient(90% 130% at 0% 0%, rgba(227, 24, 55, .34), rgba(227, 24, 55, 0) 62%), var(--onyx); }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child::before { background: radial-gradient(240px circle at var(--mx) var(--my), rgba(243, 229, 171, .22), rgba(243, 229, 171, 0) 68%); }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child .l, .tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child :is(.delta, .muted, small) { color: var(--on-onyx-2); }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child .v { background: var(--gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child .pos { color: #86e0a0; }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > .tile:first-child .neg { color: #ff9aa9; }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) { background: var(--gold-edge) top center / 58% 1px no-repeat, radial-gradient(90% 130% at 100% 0%, rgba(227, 24, 55, .34), rgba(227, 24, 55, 0) 62%), var(--onyx); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(212, 175, 55, .42), 0 3px 0 -1px #000, 0 20px 34px -18px rgba(20, 12, 6, .9); color: var(--on-onyx); }
+[dir="rtl"] .tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) { background: var(--gold-edge) top center / 58% 1px no-repeat, radial-gradient(90% 130% at 0% 0%, rgba(227, 24, 55, .34), rgba(227, 24, 55, 0) 62%), var(--onyx); }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead)))::before { background: radial-gradient(240px circle at var(--mx) var(--my), rgba(243, 229, 171, .22), rgba(243, 229, 171, 0) 68%); }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) .l, .tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) :is(.delta, .muted, small) { color: var(--on-onyx-2); }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) .v { background: var(--gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) .pos { color: #86e0a0; }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(.tile.lead, .tile:first-child:not(:has(~ .lead))) .neg { color: #ff9aa9; }
 a.tile:hover { box-shadow: var(--hi), 0 0 0 1px rgba(212, 175, 55, .55), var(--shadow-up); }
 a.tile:active { scale: .985; transition-duration: var(--dur-0); }
 .tile.fx-live { transition: transform 90ms linear, box-shadow var(--dur-3) var(--ease-out); }
@@ -79,7 +80,7 @@ a.tile::after { content: ""; position: absolute; top: 18px; inset-inline-end: 16
 [dir="rtl"] a.tile::after { transform: rotate(-45deg); }
 a.tile:hover::after { opacity: 1; transform: translateX(3px) rotate(45deg); }
 [dir="rtl"] a.tile:hover::after { transform: translateX(-3px) rotate(-45deg); }
-.tiles:not(.tiles ~ .tiles, .card .tiles) > a.tile:first-child::after { border-color: var(--p-gold-300); }
+.tiles:not(.tiles ~ .tiles, .card .tiles) > :is(a.tile.lead, a.tile:first-child:not(:has(~ .lead)))::after { border-color: var(--p-gold-300); }
 .summary { display: flex; gap: var(--sp-3) var(--sp-6); flex-wrap: wrap; }
 .summary div { min-width: 90px; }
 .summary .k { color: var(--ink-3); font-size: var(--t-xs); font-weight: 500; }
@@ -297,6 +298,10 @@ fieldset.kinds legend, .sc-fs legend { padding: 0 6px; color: var(--ink-2); font
 @media (max-width: 640px) { .paysteps { grid-template-columns: repeat(2, 1fr); } }
 .dlg-err { margin-top: 12px; }
 .empty { padding: 32px 16px; text-align: center; color: var(--ink-3); }
+/* an empty list carries a small tray mark, and where the reader can take the next step, a button (app.js emptyNote) */
+.empty:not(.big, :has(svg))::before { content: ""; display: block; width: 26px; height: 26px; margin: 0 auto 8px; background: var(--p-gold-400); opacity: .85; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 13l2.3-6.5h12.4L20.5 13v6h-17z'/%3E%3Cpath d='M3.5 13h4.8l1.4 3h4.6l1.4-3h4.8'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 13l2.3-6.5h12.4L20.5 13v6h-17z'/%3E%3Cpath d='M3.5 13h4.8l1.4 3h4.6l1.4-3h4.8'/%3E%3C/svg%3E") center / contain no-repeat; }
+.empty .next { display: block; margin-top: 12px; }
+td.empty { max-width: 0; }  /* the sentence wraps inside the table instead of widening it */
 .empty svg { width: 28px; height: 28px; color: var(--p-gold-400); }
 .empty.big { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 20px; }
 .empty.big svg { width: 44px; height: 44px; margin-bottom: 6px; color: var(--p-gold-400); filter: drop-shadow(0 4px 8px rgba(170, 130, 54, .3)); }

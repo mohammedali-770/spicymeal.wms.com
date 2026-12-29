@@ -48,7 +48,7 @@ async function Quotes(main, _p, query) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Supplier</th><th>Items</th><th>Asked</th><th>Message</th><th class="num">Answers</th><th>Status</th></tr></thead><tbody>
     ${list.map((q) => `<tr class="click" data-href="#/quotes/${q.id}"><td><b>${esc(q.number)}</b>${isPoMgr() ? '' : ` ${srcTag(q.source_code, q.source_name)}`}</td><td>${noTr(q.supplier_name)}</td>
       <td>${noTr(q.items.slice(0, 3).join(', '))}${q.items.length > 3 ? ` <span class="muted">+${q.items.length - 3}</span>` : ''}</td><td>${fmtTime(q.created_at)}</td>
-      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No quotation requests here.</td></tr>'}
+      <td class="${['FAILED', 'BY_HAND'].includes(q.send_status) ? 'neg' : 'muted'}">${qtSendText(q.send_status, q.delivery)}</td><td class="num">${q.replies || '—'}</td><td>${qtBadge(q.status)}</td></tr>`).join('') || emptyRow(7, 'No quotation requests here. Ask suppliers for prices before you order.', canOpen('quotes/new') ? '#/quotes/new' : '', 'Ask for a quotation')}
     </tbody></table></div></div>`;
   clickRows(main);
 }
@@ -184,7 +184,7 @@ async function QuoteDetail(main, { id }) {
     }
     if (b.dataset.a === 'price') {
       const v = await dialog({ title: 'The supplier’s price', wide: true, ok: 'Save price',
-        body: `<table class="t"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Unit price SAR</th></tr></thead><tbody>${q.lines.map((l) => `<tr><td data-noi18n>${esc(l.item_name)}</td><td class="num">${l.quantity ? n0(l.quantity) : '—'}</td><td class="num"><input class="money" inputmode="decimal" name="p${l.item_id}" placeholder="0.00" value="${money2(l.unit_price_h)}" aria-label="Unit price SAR"></td></tr>`).join('')}</tbody></table>
+        body: `<table class="t"><thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Unit price SAR</th></tr></thead><tbody>${q.lines.map((l) => `<tr><td data-noi18n>${iName(l)}</td><td class="num">${l.quantity ? n0(l.quantity) : '—'}</td><td class="num"><input class="money" inputmode="decimal" name="p${l.item_id}" placeholder="0.00" value="${money2(l.unit_price_h)}" aria-label="Unit price SAR"></td></tr>`).join('')}</tbody></table>
           <div class="form-grid" style="margin-top:12px"><label class="f">Delivery days<input class="input" name="lead" inputmode="numeric" value="${q.lead_days ?? ''}"></label><label class="f">Price valid until<input class="input" type="date" name="until" value="${esc(q.valid_until || '')}"></label>
           <label class="f full">Note<input class="input" name="qn" maxlength="300" value="${esc(q.quote_note || '')}"></label></div><p class="muted">Enter prices before VAT.</p>`,
         onOk: async (form) => { await api('PUT', `/api/quotes/${q.id}/prices`, { lines: q.lines.map((l) => ({ item_id: l.item_id, unit_price: form.elements['p' + l.item_id].value })), lead_days: form.elements.lead.value.trim(), valid_until: form.elements.until.value || null, quote_note: form.elements.qn.value }); return true; } });

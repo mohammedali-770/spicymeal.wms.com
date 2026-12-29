@@ -30,20 +30,47 @@ Each person has their own login and sees only the applications and screens their
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
+- **Sample data in Arabic.** The demo starter asks whether to write the made-up names, messages and notes in
+  English or Arabic (`DEMO_LANG=ar` for `npm run demo`). Item codes, branch names and bank statement lines stay
+  as they are in both.
+
 ## Home and getting around
 
 - **Home page of applications.** After signing in you see one card for each application you may open: My Day,
   Orders & Delivery, Inventory, Purchasing, Production, Finance & Accounting, Payments, Maintenance, Reports,
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
+  used on a computer, a tablet and a phone. A long application is split into pages: Finance & Accounting
+  (Statements; Bookkeeping; Closing) and Payments (Payments; Bank & budgets). Buttons at the start of the row
+  switch the page, and the row shows the tabs of the open page. There is no drop-down menu.
   used on a computer, a tablet and a phone.
+- **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
+  Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
+  outline. On a phone the page head drops its subtitle so the list starts higher.
+- **The packaging words in the background (Dec 2026).** The words printed on the boxes (Spicy, Fresh, Crispy,
+  Delicious, Chicken, Meal) lie faintly under every page in deep red, in white under the dark top bar, on the red
+  sign-in screen and on the greeting card of the Home page, as they do on the packaging. They are a texture only:
+  one to three per cent of opacity, so tables and numbers read as before. Not printed.
 - **Search for any screen.** Type a few letters on Home or press Ctrl K to jump to a screen, start a request,
   change the language or open Help.
+- **Empty lists say what to do next.** A list with nothing in it shows a small tray mark and one sentence: why it
+  is empty and what comes next (for example, the branch's receiving page says orders appear once the warehouse
+  sends the car). Where the reader can take that step, a button opens the screen: new purchase order, ask for a
+  quotation, new payment request, report a problem, branch orders.
+- **The lead number.** On a screen with a row of big numbers, the dark tile with the gold figure is the number
+  that matters most right now: the first one that needs attention (late, short, waiting) and is not at zero.
+  When nothing needs attention it is the first number, as before.
+- **Pull to refresh on a phone or tablet.** At the top of any screen, drag down past the mark and let go: the
+  screen is read again, like its Refresh button. A small pill under the top bar shows how far to pull. It does
+  nothing while a form is half filled in, so nothing typed is lost.
 - **Favourites and recent screens.** Star a screen to keep it on Home. The screens you opened last are listed too.
 - **English and Arabic.** Every screen works in both, with Arabic shown right to left. Each person's choice is
   saved and follows them to any device.
   The word after a number follows Arabic grammar (3 أصناف, 30 صنفًا), an English word with two meanings gets the right
   Arabic on each screen, and the website, the phone app and the help guides use one name for each thing.
+  On the Arabic website every stock line (orders, inventory, counts, transfers, receipts, batches, recipes, parts)
+  shows the item's Arabic name first and its English name small after it, so it still matches the cartons and
+  codes; an item with no Arabic name shows its English name. In English the Arabic name follows small, as before.
 - **Works as a phone app.** On the secure address it can be installed on a phone's home screen. It still needs
   the internet: only the screens are kept on the phone, never the data.
 - **Privacy and support pages.** `/privacy` and `/support` open without signing in, in Arabic and English. The App Store
