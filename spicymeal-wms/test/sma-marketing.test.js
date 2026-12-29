@@ -84,3 +84,20 @@ test('promo codes: checked like the app, added, changed, switched off; a taken o
   assert.equal(app.t.coupons[0].is_active, false);
   assert.deepEqual(audit(db), ['sma.coupon_add', 'sma.coupon_add', 'sma.coupon_edit', 'sma.coupon_off']);
 });
+
+test('promo codes: a first-order gift never makes an order free, and only one is on at a time', async () => {
+  const { db, admin } = setup();
+  const app = fakeApp({});
+  const gift = (over) => ({ code: 'FIRST', type: 'fixed', value: 10, min_order_amount: 40, first_order_only: true, ...over });
+  for (const bad of [{ min_order_amount: 10 }, { min_order_amount: '' }, { type: 'percentage', value: 100 }]) {
+    await assert.rejects(K.addCoupon(db, admin, gift(bad), app.s), (e) => e.status === 400 && /cannot make an order free/.test(e.message), JSON.stringify(bad));
+  }
+  const a = await K.addCoupon(db, admin, gift(), app.s);
+  assert.equal(a.first_order_only, true);
+  await assert.rejects(K.addCoupon(db, admin, gift({ code: 'FIRST2' }), app.s), (e) => e.status === 409 && /Another first-order gift/.test(e.message));
+  await K.setCouponOn(db, admin, a.id, { active: false }, app.s);
+  await K.addCoupon(db, admin, gift({ code: 'FIRST2' }), app.s);
+  await assert.rejects(K.setCouponOn(db, admin, a.id, { active: true }, app.s), (e) => e.status === 409 && /Another first-order gift/.test(e.message));
+  await K.editCoupon(db, admin, a.id, { code: 'FIRST', type: 'fixed', value: 12, min_order_amount: 40 }, app.s);
+  assert.equal(app.t.coupons[0].first_order_only, true, 'a form that does not send it leaves it alone');
+});
