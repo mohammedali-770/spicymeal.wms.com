@@ -595,13 +595,13 @@ async function RequestDetail(main, { id }) {
   </div>`;
   const act = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = (e) => fn(e.target); };
   const go = (b, path, body, msg) => busy(b, async () => { await api('POST', `/api/finance/requests/${p.id}/${path}`, body); toast(msg); router(); });
-  act('#ap', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Pay <b>SAR ${sar(p.total_h)}</b> to ${esc(s.supplier_name)}.`, ok: 'Approve' })) go(b, 'approve', {}, 'Approved'); });
-  act('#oa', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Pay <b>SAR ${sar(p.total_h)}</b> to ${esc(s.supplier_name)}.`, ok: 'Approve payment' })) go(b, 'owner-approve', {}, 'Approved'); });
+  act('#ap', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>`, ok: 'Approve' })) go(b, 'approve', {}, 'Approved'); });
+  act('#oa', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>`, ok: 'Approve payment' })) go(b, 'owner-approve', {}, 'Approved'); });
   act('#rj', async (b) => { const why = await modal({ title: `Return ${p.number} to accounts?`, input: 'Reason (required)', ok: 'Return', okClass: 'danger' }); if (why) go(b, 'reject', { reason: why }, 'Returned to accounts'); });
   act('#cx', async (b) => { if (await modal({ title: `Cancel ${p.number}?`, body: 'The invoices become free to request again.', ok: 'Cancel request', okClass: 'danger', cancel: 'Keep' })) go(b, 'cancel', {}, 'Request cancelled'); });
   act('#pd', async (b) => {
     const accts = c.bank_accounts || [];
-    const v = await formModal({ title: `Record payment for ${p.number}`, ok: 'Mark as paid', note: `<p>SAR <b>${sar(p.total_h)}</b> to ${esc(s.supplier_name)}${s.iban ? ` · ${esc(s.iban)}` : ''}</p>${accts.length ? '' : '<p class="muted">Tip: accounts can save the company bank accounts in Company &amp; Suppliers so you can pick one here.</p>'}`,
+    const v = await formModal({ title: `Record payment for ${p.number}`, ok: 'Mark as paid', note: `<p>Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>${s.iban ? ` · <span data-noi18n>${esc(s.iban)}</span>` : ''}</p>${accts.length ? '' : '<p class="muted">Tip: accounts can save the company bank accounts in Company &amp; Suppliers so you can pick one here.</p>'}`,
       fields: [
         accts.length
           ? { name: 'paid_from', label: 'Paid from (our bank account)', full: true, required: true, value: accts.length === 1 ? acctLabel(accts[0]) : '', options: [['', 'Select bank account ▾'], ...accts.map((a) => [acctLabel(a), acctLabel(a)])] }
