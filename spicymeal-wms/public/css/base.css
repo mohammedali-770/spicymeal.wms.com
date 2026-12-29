@@ -59,6 +59,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--sp-4) 0; }
 .small { font-size: var(--t-sm); }
 .num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ar { font-size: 13px; color: var(--ink-2); unicode-bidi: plaintext; text-align: left; }
+/* an item named in the reader's language first (app.js iName/iBlock): the other language follows, small */
+.in-ar { font-weight: 500; unicode-bidi: plaintext; }
+.in-en { font-size: 12px; color: var(--ink-3); unicode-bidi: isolate; white-space: nowrap; }
+[dir="rtl"] .iname[dir="auto"], [dir="rtl"] .ar[dir="ltr"] { text-align: right; }   /* both lines sit on the same side in Arabic */
 .code, code { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-2); }
 code { background: var(--sunk); padding: 1px 6px; border-radius: 6px; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
