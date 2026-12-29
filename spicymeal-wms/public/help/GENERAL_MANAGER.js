@@ -2303,7 +2303,9 @@ H("sma-orders", "ADMIN", {
   what: ["Every order placed in the customer app, newest first, 50 to a page.","كل طلب في تطبيق العملاء، الأحدث أولًا، 50 في كل صفحة."],
   steps: [
     ["Search by order number, customer name or phone, or filter by status, branch, type and day.","ابحث برقم الطلب أو اسم العميل أو الجوال، أو صفِّ حسب الحالة والفرع والنوع واليوم."],
-    ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["Press an order to see its items with their add-ons, the delivery address, the payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه وإضافاتها وعنوان التوصيل والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["On an unpaid card order, **Check with Moyasar** asks whether the payment went through; if it did, the app marks the order paid.","في طلب بطاقة غير مدفوع، **تحقق من ميسّر** يسأل هل تمت الدفعة؛ وإذا تمت يسجّل التطبيق الطلب مدفوعًا."],
+    ["A new order rings and shows a strip at the top while any Spicy Meal App screen is open. The button at the top of this page turns the sound on or off on this device.","الطلب الجديد يصدر صوتًا ويظهر شريطًا في الأعلى ما دامت أي شاشة من تطبيق سبايسي ميل مفتوحة. الزر أعلى هذه الصفحة يشغّل الصوت أو يوقفه على هذا الجهاز."],
     ["The list refreshes by itself when an order is placed or changes. **Card payments that need attention** appears on top only when a card payment needs someone.","تتحدث القائمة تلقائيًا عند وصول طلب أو تغيّره. تظهر **مدفوعات بطاقات تحتاج إلى متابعة** في الأعلى فقط عندما تحتاج دفعة بطاقة إلى متابعة."]
   ],
   tips: [
@@ -2344,14 +2346,28 @@ H("sma-branches", "ADMIN", {
   what: ["Each branch in the app: shown or hidden, pickup and delivery, a delivery pause, the fee, minimum order and delivery time.","كل فرع في التطبيق: ظاهر أو مخفي، الاستلام والتوصيل، إيقاف التوصيل المؤقت، الرسوم والحد الأدنى للطلب ومدة التوصيل."],
   steps: [
     ["Press a branch's name to open it: change its details and press **Save**, or set its **Opening hours**.","اضغط اسم الفرع لفتحه: غيّر تفاصيله واضغط **حفظ**، أو اضبط **ساعات العمل**."],
-    ["**Delivery areas** are the neighbourhoods customers choose: add, rename, reorder or delete them.","**مناطق التوصيل** هي الأحياء التي يختارها العملاء: أضفها أو أعد تسميتها أو رتّبها أو احذفها."],
-    ["**Delivery zone**: draw the area at geojson.io, save the GeoJSON file, then **Upload a zone file**. **Download the zone** gives the current one to edit.","**نطاق التوصيل**: ارسم المنطقة في geojson.io واحفظ ملف GeoJSON، ثم **ارفع ملف نطاق**. **نزّل النطاق** يعطيك النطاق الحالي لتعديله."],
+    ["The branch opens and closes by itself at its **Opening hours**. A branch you closed yourself stays closed until you open it.","يفتح الفرع ويغلق تلقائيًا في **ساعات العمل**. الفرع الذي أغلقته بنفسك يبقى مغلقًا حتى تفتحه."],
+    ["**Delivery zone** shows whether the branch has one; **Open on the delivery map** is where you draw or change it.","**نطاق التوصيل** يبيّن هل للفرع نطاق؛ و**فتح في خريطة التوصيل** هو مكان رسمه أو تغييره."],
     ["**Requests to close delivery** at the top come from the branches: press **Close delivery** (you can change how long) or **Decline** with a reason.","**طلبات إيقاف التوصيل** في الأعلى تأتي من الفروع: اضغط **أوقف التوصيل** (ويمكنك تغيير المدة) أو **ارفض** مع ذكر السبب."],
     ["A branch's **Reference sheet** holds what its cashiers look up: notes, links, phone numbers and passwords. **Show** reveals a password for 30 seconds and is recorded.","**ورقة المعلومات** في صفحة الفرع فيها ما يرجع إليه الكاشيرون: ملاحظات وروابط وأرقام هواتف وكلمات مرور. **عرض** يُظهر كلمة المرور 30 ثانية ويُسجَّل."]
   ],
   tips: [
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
     ["Without a zone the app refuses delivery orders from that branch. A branch with orders cannot be deleted: hide it instead.","بدون نطاق يرفض التطبيق طلبات التوصيل من ذلك الفرع. والفرع الذي له طلبات لا يُحذف: أخفِه بدلًا من ذلك."]
+  ],
+});
+H("sma-map", "ADMIN", {
+  title: ["App Delivery Map","خريطة توصيل التطبيق"],
+  what: ["Every branch's delivery areas on one map, and the streets no branch delivers to.","مناطق التوصيل لكل الفروع في خريطة واحدة، والشوارع التي لا يوصّل إليها أي فرع."],
+  steps: [
+    ["**Draw an area**: tap the map to add pins, tap the first pin to close the shape, then choose its branch.","**ارسم منطقة**: اضغط على الخريطة لإضافة النقاط، ثم اضغط على أول نقطة لإغلاق الشكل، ثم اختر الفرع."],
+    ["Tap an area to change it: drag a pin, delete one, give the area to another branch or delete it.","اضغط على منطقة لتعديلها: اسحب نقطة أو احذفها، أو اربط المنطقة بفرع آخر، أو احذفها."],
+    ["**Try a customer** and tap a place to see which branch gets the order.","**جرّب موقع عميل** واضغط على مكان لترى أي فرع يستلم الطلب."],
+    ["Press **Save**. Until then customers see no change, and **Undo** takes back the last one.","اضغط **حفظ**. قبل ذلك لا يتغير شيء عند العملاء، و**تراجع** يلغي آخر تعديل."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["When areas of several branches cover a place, the nearest open branch gets the order. Without an area the app refuses delivery orders from that branch.","إذا غطّى المكان أكثر من فرع، يستلم الطلب أقرب فرع مفتوح. وبدون منطقة يرفض التطبيق طلبات التوصيل من ذلك الفرع."]
   ],
 });
 H("sma-reports", "ADMIN", {
@@ -2369,6 +2385,7 @@ H("sma-coupons", "ADMIN", {
   what: ["The codes customers can enter at checkout, their limits, dates and how often each was used.","الرموز التي يدخلها العملاء عند الدفع، وحدودها وتواريخها وعدد مرات استخدام كل رمز."],
   steps: [
     ["**Add a promo code**: a percentage or a fixed amount, a minimum order, the most it takes off, how many times it can be used, and its dates.","**إضافة رمز خصم**: نسبة أو مبلغ ثابت، وحد أدنى للطلب، وأقصى خصم، وعدد مرات الاستخدام، وتواريخه."],
+    ["Tick **First-order gift** for a code the app applies by itself for a customer who has never ordered, once per phone number.","فعّل **هدية أول طلب** لرمز يطبّقه التطبيق تلقائيًا لمن لم يطلب من قبل، مرة واحدة لكل رقم جوال."],
     ["**Switch off** stops a code at once. **Now** shows whether it works today: live, not started, ended or used up.","**إيقاف** يوقف الرمز فورًا. **الآن** يبيّن هل يعمل اليوم: يعمل، لم يبدأ، انتهى أو استُنفد."]
   ],
   tips: [
