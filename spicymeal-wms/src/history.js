@@ -38,15 +38,19 @@ const RECORDS = {
   gr_task: { roles: ['GR_OFFICER'], get: (db, u, r) => lazy('gov').getTask(db, u, r), table: 'gr_tasks', created: ['created_at', 'created_by'] },
   loc_invoice: { roles: [ACC, CFO], get: exists('loc_invoices'), table: 'loc_invoices', created: ['created_at', 'created_by'] },
 };
-// Only head office may read these from the record's own page; staff files stay with the administrator (see finance.listAudit).
-const HIDDEN = ['staff', 'hr_reviews', 'hr_warnings', 'hr_person', 'hr_payrun', 'hr', 'user', 'settings'];
+// The same rule as the Change Log (finance.js NOT_SHOWN): performance reviews and written warnings are for HR and the
+// direct manager only, and staff records (staff, staff_item, staff_schedule, ...) are the administrator's. Head office
+// may read any other kind that has no page of its own; the General Manager, who only looks, not HR, users or settings.
+const NOBODY = (e) => e === 'hr_reviews' || e === 'hr_warnings';
+const ADMIN_ONLY = (e) => e.startsWith('staff') || ['hr_person', 'hr_payrun', 'hr', 'user', 'settings'].includes(e);
 
 function recordHistory(db, user, entity, entityId) {
   const e = String(entity || '');
   const rid = id(entityId, 'record');
   const rec = RECORDS[e];
   if (!rec && !/^[a-z_]{1,40}$/.test(e)) throw new AppError(400, 'Unknown record');
-  if (HEAD.includes(user.role)) { if (HIDDEN.includes(e) && user.role !== ADM) throw new AppError(403, 'You do not have access to this'); }
+  if (NOBODY(e)) throw new AppError(403, 'You do not have access to this');
+  if (HEAD.includes(user.role)) { if (ADMIN_ONLY(e) && user.role !== ADM) throw new AppError(403, 'You do not have access to this'); }
   else {
     if (!rec || !rec.roles.includes(user.role)) throw new AppError(403, 'You do not have access to this');
     rec.get(db, user, rid); // the record's own rules decide: a 404 or 403 from here is the answer

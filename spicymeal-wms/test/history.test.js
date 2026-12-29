@@ -61,6 +61,13 @@ test('who may open the record may read its history, nobody else', () => {
   assert.equal(H.recordHistory(db, admin, 'order', o.id).lines.length, 2, 'the administrator reads everything');
   assert.throws(() => H.recordHistory(db, mgr, 'bank_line', 1), (e) => e.status === 403, 'a manager has no bank lines');
   assert.throws(() => H.recordHistory(db, acc, 'staff', 1), (e) => e.status === 403, 'staff files stay with the administrator');
+  // the same rule as the Change Log: reviews and warnings for nobody here, staff records (all staff_* kinds) for the administrator only
+  const gm = { ...admin, role: 'GENERAL_MANAGER' };
+  for (const e of ['hr_reviews', 'hr_warnings']) for (const u of [admin, gm, acc]) assert.throws(() => H.recordHistory(db, u, e, 1), (x) => x.status === 403, `${e} for ${u.role}`);
+  for (const e of ['staff', 'staff_item', 'staff_schedule', 'staff_import', 'staff_place', 'staff_rules', 'hr_person', 'user', 'settings']) {
+    assert.throws(() => H.recordHistory(db, gm, e, 1), (x) => x.status === 403, `${e} for the General Manager`);
+    assert.deepEqual(H.recordHistory(db, admin, e, 1).lines, [], `${e} for the administrator`);
+  }
   assert.throws(() => H.recordHistory(db, acc, 'order', 'x'), (e) => e.status === 400);
   assert.throws(() => H.recordHistory(db, acc, 'order', 999999), (e) => e.status === 404);
   assert.throws(() => H.recordHistory(db, admin, 'no such thing!', 1), (e) => e.status === 400);

@@ -1516,7 +1516,7 @@ const AR = {
   'Too many wrong passwords for this username. Try again in {n} minutes, or ask the administrator to reset your password.': 'كلمات مرور خاطئة كثيرة لاسم المستخدم هذا. حاول مرة أخرى بعد {n} دقيقة، أو اطلب من مدير النظام إعادة تعيين كلمة المرور.',
   'Do not use your username as your password': 'لا تستخدم اسم المستخدم ككلمة مرور',
   'This request did not come from the SpicyMeal ERP screens. Open the system from its own address and try again.': 'هذا الطلب لم يأتِ من شاشات نظام سبايسي ميل. افتح النظام من عنوانه الخاص وحاول مرة أخرى.',
-  'You do not have access to this': 'ليس لديك صلاحية لهذا', 'Not found': 'غير موجود', 'Invalid data': 'بيانات غير صحيحة',
+  'You do not have access to this': 'ليس لديك صلاحية لهذا', 'Not found': 'غير موجود', 'Unknown record': 'سجل غير معروف', 'Invalid data': 'بيانات غير صحيحة',
   'Unexpected server error': 'خطأ غير متوقع في الخادم', 'Invalid JSON': 'بيانات غير صالحة', 'Request too large': 'الطلب كبير جدًا',
   'Content-Type must be application/json': 'نوع المحتوى يجب أن يكون JSON',
   'Language': 'اللغة', 'English': 'English', 'العربية': 'العربية',
