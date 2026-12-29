@@ -18,6 +18,9 @@ import { useSession } from '@/lib/session';
 import { sar } from '@/lib/stock-core';
 import { color, radius, space } from '@/lib/theme';
 
+// POST /api/ai/read/branch-invoice (aireceipt.js readBranchInvoice)
+interface AiRead { fields: { total: string; invoice_no: string }; date: string; doubts: string[] }
+
 export default function BranchInvoicePhotos() {
   const p = useLocalSearchParams<{ date?: string }>();
   const { t, lang, user } = useSession();
@@ -40,11 +43,11 @@ export default function BranchInvoicePhotos() {
       let photo: string | null = null;
       try { photo = await pickSmallPhoto(camera); } catch (e) { Alert.alert(t((e as Error).message)); return; }
       if (!photo) return;
-      let read: { fields: { total: string; invoice_no: string }; date: string; doubts: string[] } | null = null, intro = `${supplier_name} · ${dayLabel(day)}`;
+      let read: AiRead | null = null, intro = `${supplier_name} · ${dayLabel(day)}`;
       if (ai.data?.branch_invoices) {
         setBusy('ai');
         try {
-          const got: NonNullable<typeof read> = await api('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id });
+          const got = await api<AiRead>('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id });
           read = got;
           const notes = [...got.doubts];
           if (got.date && got.date !== day) notes.unshift(`${t('The invoice is dated')} ${fmtDate(got.date)}`);
@@ -54,8 +57,8 @@ export default function BranchInvoicePhotos() {
       setSheet({
         title: t('Add invoice photo'), ok: t('Save'), done: 'Invoice photo saved', intro,
         fields: [
-          { name: 'total', label: t('Total on the invoice, with VAT (SAR)'), kind: 'decimal', required: true, value: read?.fields.total || '' },
-          { name: 'invoice_no', label: t('Invoice number (if you can read it)'), placeholder: t('e.g. 1023456'), value: read?.fields.invoice_no || '' },
+          { name: 'total', label: t('Total on the invoice, with VAT (SAR)'), kind: 'decimal', required: true, value: (read as AiRead | null)?.fields.total || '' },
+          { name: 'invoice_no', label: t('Invoice number (if you can read it)'), placeholder: t('e.g. 1023456'), value: (read as AiRead | null)?.fields.invoice_no || '' },
           { name: 'note', label: t('Note'), kind: 'long', max: 300 },
         ],
         save: async (v) => { await api('POST', '/api/branch-invoices', { supplier_id, date: day, total: v.total, invoice_no: v.invoice_no, note: v.note, photo }); },
