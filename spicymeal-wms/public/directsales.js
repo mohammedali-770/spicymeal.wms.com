@@ -139,7 +139,7 @@ function dsReturnForm(inv) {
   const left = inv.sale.lines.filter((l) => l.quantity > l.returned);
   return dialog({ title: 'Return goods', wide: true, ok: 'Save credit note',
     body: `<div class="note">The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.</div>
-      <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${esc(l.item_name)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
+      <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${iName(l)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
         <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Came back"></td></tr>`).join('')}</tbody></table>
       <div class="form-grid" style="margin-top:12px"><label class="f">Date<input class="input" type="date" name="date" value="${esc(state.me.today)}" max="${esc(state.me.today)}"></label>${inv.zatca.mode === 'real' && !inv.zatca.elsewhere ? '' : `<label class="f">E-invoice number<input class="input" name="einvoice_no" maxlength="60" ${inv.zatca.mode === 'real' ? 'required' : ''}></label>`}<label class="f full">Why<input class="input" name="reason" maxlength="300"></label></div>`,
     onOk: async (form) => {
