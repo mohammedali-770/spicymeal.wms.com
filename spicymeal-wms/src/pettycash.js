@@ -205,6 +205,8 @@ function cancelMove(db, user, moveId, { reason }) {
     const why = str(reason, 200);
     if (!why) throw bad('Say why it is cancelled');
     if (m.status === 'CANCELLED') throw conflict('Already cancelled');
+    // the cash of an HR record (advance, settlement, custody): cancelling it here would leave that record paid with nothing in the books
+    if (m.hr_ref) throw conflict('This movement belongs to an HR record and cannot be cancelled here. Cashier custody is cancelled by HR in Cashier Custody.');
     if (m.status === 'POSTED') { if (user.role !== CFO) throw new AppError(403, 'Only the CFO can cancel a posted record'); S.assertOpen(db, m.move_date); }
     else if (user.role !== ACC) throw new AppError(403, 'You cannot cancel this');
     db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), why, m.id);

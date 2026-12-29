@@ -32,6 +32,9 @@ function rentSetup() {
   return x;
 }
 
+// a line that came with the bank's own file (typed-in lines prove nothing)
+const importedLine = (x, amount, description) => { const l = x.line(amount, description); x.db.prepare("UPDATE bank_lines SET source='IMPORT' WHERE id=?").run(l); return l; };
+
 test('MO-3: a payment typed in by an accountant waits for the CFO; the books post it when the CFO confirms it', () => {
   const { db, acc, cfo, bal, news, occ, paidOff } = rentSetup();
   const p = RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: day(6), reference: 'TEST-A' });
@@ -56,19 +59,19 @@ test('MO-3: a payment typed in by an accountant waits for the CFO; the books pos
 });
 
 test('MO-3: a payment the CFO records, or one from the bank statement, is in the books at once; matching confirms a waiting one', () => {
-  const { db, acc, cfo, bal, bank, line, occ, paidOff } = rentSetup();
+  const x = rentSetup(), { db, acc, cfo, bal, bank, occ, paidOff } = x;
   const byCfo = RC.recordPayment(db, cfo, occ.id, { amount: '100', paid_date: day(6) });
   assert.equal(byCfo.waiting, false);
   assert.equal(paidOff(), 10000);
-  const l1 = line('300', 'TEST LANDLORD RENT');
+  const l1 = importedLine(x, '300', 'TEST LANDLORD RENT');
   BK.matchLine(db, acc, l1, { occurrence_id: occ.id, amount: '300' });
   assert.equal(paidOff(), 40000, 'a payment recorded from a bank line is proven by the statement');
   assert.equal(bal(`BANK:${bank}`), -30000);
-  // typed in by the accountant, then matched to a bank line: the match confirms it
+  // typed in by the accountant, then matched to a line of the imported statement: the match confirms it
   const typed = RC.recordPayment(db, acc, occ.id, { amount: '600', paid_date: day(6), reference: 'TEST-B' });
   assert.equal(typed.waiting, true);
   assert.equal(paidOff(), 40000);
-  const l2 = line('600', 'TEST LANDLORD RENT 2');
+  const l2 = importedLine(x, '600', 'TEST LANDLORD RENT 2');
   BK.matchLine(db, acc, l2, { payment_id: typed.id });
   assert.equal(db.prepare('SELECT confirm_state FROM occurrence_payments WHERE id=?').get(typed.id).confirm_state, null);
   assert.equal(paidOff(), 100000);
@@ -247,4 +250,68 @@ test('PA-5: cashier custody is given from a box and returned into it; cancelling
   const y = hrSetup(), sid2 = y.person('T3');
   const g2 = HC.addCustody(y.db, y.hr, sid2, { kind: 'GIVEN', amount: '100', day: T });
   assert.deepEqual(y.entry(`HC:${g2.id}`), [{ sys_key: 'CASH_STAFF', amount_h: 10000 }, { sys_key: 'CASH_HQ', amount_h: -10000 }]);
+});
+
+// ───────────── corrections after the review of these rules (29 Dec 2026) ─────────────
+const stateOf = (db, payId) => db.prepare('SELECT confirm_state FROM occurrence_payments WHERE id=?').get(payId).confirm_state;
+
+test('MO-6: the credit limit cannot be switched off from the request', () => {
+  const { db, acc } = setup();
+  const c = AR.saveCustomer(db, acc, null, { name: 'TEST Limited', credit_days: 15, credit_limit: '100' }).id;
+  assert.throws(() => AR.createInvoice(db, acc, { customer_id: c, date: T, limit_checked: true, limitChecked: true, lines: lines(9) }), /over their credit limit/);
+});
+
+test('MO-3: a bank line an accountant typed in by hand proves nothing; the CFO still confirms', () => {
+  const x = rentSetup(), { db, acc, cfo, occ, paidOff } = x;
+  const p = RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: day(6), reference: 'TEST-A' });
+  const m = BK.matchLine(db, acc, x.line('400', 'TEST typed'), { payment_id: p.id });
+  assert.equal(m.waiting, true);
+  assert.equal(stateOf(db, p.id), 'WAITING');
+  // a payment recorded from a typed line waits too
+  const m2 = BK.matchLine(db, acc, x.line('100', 'TEST typed 2'), { occurrence_id: occ.id, amount: '100' });
+  assert.equal(stateOf(db, m2.payment_id), 'WAITING');
+  assert.equal(paidOff(), 0, 'nothing in the books');
+  RC.confirmPayment(db, cfo, p.id);
+  assert.equal(paidOff(), 40000);
+  // the CFO matching a typed line decides it
+  const p3 = RC.recordPayment(db, acc, occ.id, { amount: '50', paid_date: day(7), reference: 'TEST-C' });
+  assert.equal(BK.matchLine(db, cfo, x.line('50', 'TEST typed 3'), { payment_id: p3.id }).waiting, false);
+  assert.equal(stateOf(db, p3.id), null);
+});
+
+test('MO-3: undoing the match that proved a payment takes it back to the CFO', () => {
+  const x = rentSetup(), { db, acc, cfo, news, occ, paidOff } = x;
+  const p = RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: day(6), reference: 'TEST-A' });
+  const m = BK.matchLine(db, acc, importedLine(x, '400', 'TEST statement'), { payment_id: p.id });
+  assert.equal(m.waiting, false);
+  assert.equal(paidOff(), 40000);
+  assert.equal(BK.undoMatch(db, acc, m.id, { reason: 'TEST wrong line' }).waiting, true);
+  assert.equal(stateOf(db, p.id), 'WAITING');
+  assert.equal(paidOff(), 0, 'out of the books again');
+  assert.match(news(cfo)[0].title, /lost its bank line/);
+  // a payment recorded from the statement line follows the same rule
+  const m2 = BK.matchLine(db, acc, importedLine(x, '100', 'TEST statement 2'), { occurrence_id: occ.id, amount: '100' });
+  BK.undoMatch(db, acc, m2.id, { reason: 'TEST wrong line' });
+  assert.equal(stateOf(db, m2.payment_id), 'WAITING');
+  // one the CFO confirmed stays confirmed, whoever undoes a later match
+  RC.confirmPayment(db, cfo, p.id);
+  const m3 = BK.matchLine(db, acc, importedLine(x, '400', 'TEST statement 3'), { payment_id: p.id });
+  assert.equal(BK.undoMatch(db, acc, m3.id, { reason: 'TEST wrong line' }).waiting, false);
+  assert.equal(stateOf(db, p.id), null);
+  assert.equal(paidOff(), 40000);
+});
+
+test('PA-5: the cash of an HR record cannot be cancelled in Petty Cash; a settlement of nothing is marked paid', () => {
+  const x = hrSetup(), sid = x.person('T1', '3000'), box = withBox(x, '20000'), a = advanceFor(x, sid);
+  P.payAdvance(x.db, x.acc, a, { paid_date: T, method: 'CASH', first_month: lastMonth(), box_id: box });
+  const mv = x.db.prepare('SELECT id FROM pc_moves WHERE hr_ref=?').get(`HRA:${a}`).id;
+  assert.throws(() => PC.cancelMove(x.db, x.cfo, mv, { reason: 'TEST' }), /belongs to an HR record/);
+  assert.equal(PC.balances(x.db).get(box), 1880000);
+  const y = hrSetup(), sid2 = y.person('T2', '3000'), box2 = withBox(y);
+  const s = P.createSettlement(y.db, y.hr, sid2, { last_day: T, reason: 'ENDED' });
+  y.db.prepare('UPDATE hr_settlements SET total_h=0 WHERE id=?').run(s.id);
+  P.stepSettlement(y.db, y.cfo, s.id, { action: 'approve' });
+  P.stepSettlement(y.db, y.hr, s.id, { action: 'paid', paid_date: T, method: 'CASH', box_id: box2 });
+  assert.equal(y.db.prepare('SELECT status FROM hr_settlements WHERE id=?').get(s.id).status, 'PAID');
+  assert.equal(PC.balances(y.db).get(box2), 500000, 'nothing left the box');
 });

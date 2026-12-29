@@ -3237,6 +3237,7 @@ const LATE_COLUMNS = {
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'invoice_vat_h INTEGER', 'invoice_vat_no TEXT',   // the VAT inside the bill, claimed once its tax invoice is recorded, and the seller's VAT number on it
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
+  bank_matches: ['proved INTEGER NOT NULL DEFAULT 0'],   // 1 = this match (not the CFO) put the payment in the books; undoing it takes the payment back to waiting
   occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)', 'confirm_state TEXT', 'confirmed_by INTEGER REFERENCES users(id)', 'confirmed_at TEXT'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
   maint_schedules: ['anchor_day INTEGER'],

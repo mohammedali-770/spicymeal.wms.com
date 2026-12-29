@@ -718,7 +718,7 @@ function stepSettlement(db, user, xId, body) {
     db.tx(() => {
       db.prepare("UPDATE hr_settlements SET status='PAID', paid_date=?, paid_method=?, bank_account_id=?, box_id=? WHERE id=?").run(d, method, from.bank_account_id, from.box_id, x.id);
       left = ST.leftBySettlement(db, user, x.staff_id, x.last_day, x.reason);
-      if (from.box_id) {
+      if (from.box_id && x.total_h > 0) {   // nothing to pay: nothing leaves the box
         const s = db.prepare('SELECT staff_no FROM staff WHERE id=?').get(x.staff_id);
         require('./pettycash').hrMove(db, user, { box_id: from.box_id, kind: 'EXPENSE', date: d, amount_h: x.total_h, account_id: require('./ledger').accountFor(db, 'SALARIES_PAYABLE'), description: `Final settlement #${x.id} of ${s.staff_no}`, hr_ref: `HRS:${x.id}` });
       }

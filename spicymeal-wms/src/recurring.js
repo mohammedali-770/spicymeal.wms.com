@@ -737,8 +737,9 @@ function recordPayment(db, user, occId, body) {
   finOnly(user);
   return db.tx(() => payInto(db, user, getOcc(db, occId), body));
 }
-// amountH is given only by the bank matching, which has already worked the amount out in halalas.
-function payInto(db, user, o, body, amountH = null) {
+// amountH is given only by the bank matching, which has already worked the amount out in halalas; proved says whether that
+// bank line stands as proof (a line of an imported statement, not one typed in by hand).
+function payInto(db, user, o, body, amountH = null, proved = false) {
   {
     if (o.cancelled) throw conflict('This due payment is cancelled');
     if (o.estimated) throw conflict('Record the invoice first — the expected amount of a variable payment is only an estimate');
@@ -757,8 +758,8 @@ function payInto(db, user, o, body, amountH = null) {
       .map((p) => ({ what: `${p.code} · ${p.name}`, detail: `SAR ${sar(p.amount_h)} · ${p.paid_date}${p.reference ? ` · ${p.reference}` : ''}` }));
     const override = resolveDuplicate(user, 'This looks like a payment that is already recorded', dups, body.override_reason);
     // Typed in by hand by anyone but the CFO: the payment waits for the CFO (or a matched bank line) before the books
-    // post it. A payment the bank statement proves (amountH given) is confirmed at once. (audit MO-3)
-    const waiting = amountH === null && user.role !== CFO;
+    // post it. A payment the imported bank statement proves is confirmed at once. (audit MO-3)
+    const waiting = !proved && user.role !== CFO;
     const pid = lastId(db.prepare('INSERT INTO occurrence_payments (occurrence_id, paid_date, amount_h, method, reference, reference_norm, note, dup_reason, dup_by, recorded_by, recorded_at, confirm_state, confirmed_by, confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(o.id, paid, amount, method, reference, refNorm, text(body.note, 'Note', 300), override, override ? user.id : null, user.id, now(), waiting ? 'WAITING' : null, waiting ? null : user.id, waiting ? null : now()));
     if (override) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'payment_occurrence', o.id, `${o.code}: duplicate payment warning overridden: ${override}`);
@@ -766,11 +767,14 @@ function payInto(db, user, o, body, amountH = null) {
     const left = o.outstanding_h - amount;
     audit(db, user, 'DUE_PAYMENT_PAID', 'payment_occurrence', o.id, `${o.code} (${o.name}): SAR ${sar(amount)} paid on ${paid}${left ? `, SAR ${sar(left)} still to pay` : ' — paid in full'}${waiting ? '; waits for the CFO to confirm it' : ''}`);
     if (waiting) {
-      const to = db.prepare('SELECT id FROM users WHERE role=? AND active=1').all(CFO).map((u) => u.id);
-      require('./notify').notify(db, to, { kind: 'REQUEST', title: `${user.name} recorded a payment to confirm: ${o.code}`, body: 'Open it to confirm the payment, or match it to a bank line.', link: `#/due-payments/${o.id}` }, user);
+      askConfirm(db, user, o, `${user.name} recorded a payment to confirm: ${o.code}`);
     }
     return { id: pid, outstanding_h: left, status: left ? 'PARTIALLY_PAID' : 'PAID', waiting };
   }
+}
+function askConfirm(db, user, o, title) {
+  const to = db.prepare('SELECT id FROM users WHERE role=? AND active=1').all(CFO).map((u) => u.id);
+  require('./notify').notify(db, to, { kind: 'REQUEST', title, body: 'Open it to confirm the payment, or match it to a line of an imported bank statement.', link: `#/due-payments/${o.id}` }, user);
 }
 const getPayment = (db, payId) => { const p = db.prepare('SELECT * FROM occurrence_payments WHERE id=?').get(id(payId, 'payment')); if (!p) throw notFound('Payment not found'); if (p.reversed_at) throw conflict('This payment is already reversed'); return p; };
 function doReverse(db, user, p, reason) {
@@ -795,14 +799,24 @@ function reversePayment(db, user, payId, body) {
     return { id: p.id };
   });
 }
-// A payment typed in by an accountant enters the books only once the CFO confirms it, or a bank line is matched to it
-// (the statement proves it). The person who recorded it hears the answer.
+// A payment typed in by an accountant enters the books only once the CFO confirms it, or a line of an imported bank
+// statement is matched to it (the statement proves it). The person who recorded it hears the answer.
 function doConfirm(db, user, p, how) {
   if (p.confirm_state !== 'WAITING') return false;
   db.prepare("UPDATE occurrence_payments SET confirm_state=NULL, confirmed_by=?, confirmed_at=? WHERE id=?").run(user.id, now(), p.id);
   const o = getOcc(db, p.occurrence_id);
   audit(db, user, 'DUE_PAYMENT_CONFIRMED', 'payment_occurrence', o.id, `${o.code} (${o.name}): payment of SAR ${sar(p.amount_h)} on ${p.paid_date} confirmed ${how}`);
   if (p.recorded_by !== user.id) require('./notify').notify(db, [p.recorded_by], { kind: 'REQUEST_UPDATE', title: `${user.name} confirmed your payment: ${o.code}`, link: `#/due-payments/${o.id}` }, user);
+  return true;
+}
+// The bank line that proved a payment is taken off it by accounts: the payment waits for the CFO again.
+function waitAgain(db, user, payId, how) {
+  const p = db.prepare('SELECT * FROM occurrence_payments WHERE id=?').get(payId);
+  if (p.reversed_at || p.confirm_state === 'WAITING') return false;
+  db.prepare("UPDATE occurrence_payments SET confirm_state='WAITING', confirmed_by=NULL, confirmed_at=NULL WHERE id=?").run(p.id);
+  const o = getOcc(db, p.occurrence_id);
+  audit(db, user, 'DUE_PAYMENT_UNCONFIRMED', 'payment_occurrence', o.id, `${o.code} (${o.name}): payment of SAR ${sar(p.amount_h)} on ${p.paid_date} waits for the CFO again: ${how}`);
+  askConfirm(db, user, o, `A payment lost its bank line and waits for you: ${o.code}`);
   return true;
 }
 function confirmPayment(db, user, payId) {
@@ -1133,5 +1147,5 @@ module.exports = {
   listOccurrences, getOccurrence, addOccurrence, updateOccurrence, cancelOccurrence, recordPayment, reversePayment, confirmPayment,
   saveInvoice, voidInvoice, addAdjustment, listChanges, requestChange, decideChange, withdrawChange, pendingChanges, addFile, getFile, removeFile,
   generateAll, openForPayables, horizonDays, setHorizon, scheduleBetween, periodKey, addMonths, METHODS,
-  internal: { getOcc, payInto, doConfirm, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp, readDefinition, monthsCovered, periodCovered, longPeriod, FREQ },
+  internal: { getOcc, payInto, doConfirm, waitAgain, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT, monthlyCommitment, weekStart, reminderSettings, REMINDER_KEYS, RP_SELECT, keepPaidSplits, askCfo, getRp, readDefinition, monthsCovered, periodCovered, longPeriod, FREQ },
 };

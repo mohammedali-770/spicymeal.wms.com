@@ -7571,7 +7571,11 @@ const AR = {
   // audit rules of 28 Dec 2026: a payment typed in by accounts waits for the CFO
   'Waiting for the CFO': 'بانتظار المدير المالي', 'Confirm this payment?': 'تأكيد هذه الدفعة؟', 'It enters the books with the date it was paid.': 'تدخل الدفاتر بتاريخ دفعها.',
   'Payment confirmed': 'تم تأكيد الدفعة', 'Payment recorded. It waits for the CFO to confirm it.': 'سُجّلت الدفعة. تنتظر تأكيد المدير المالي.',
-  'A payment typed in by accounts is in the books only once the CFO confirms it or a bank line is matched to it.': 'الدفعة المسجلة يدويًا من الحسابات لا تدخل الدفاتر إلا بعد تأكيد المدير المالي أو مطابقتها بسطر بنكي.',
+  'A payment typed in by accounts is in the books only once the CFO confirms it or a line of an imported bank statement is matched to it.': 'الدفعة المسجلة يدويًا من الحسابات لا تدخل الدفاتر إلا بعد تأكيد المدير المالي أو مطابقتها بسطر من كشف بنكي مستورد.',
+  'A payment that was in the books only because of this bank line waits for the CFO again.': 'الدفعة التي دخلت الدفاتر بسبب هذه الحركة البنكية وحدها تعود لانتظار المدير المالي.',
+  'Saved. The payment waits for the CFO to confirm it.': 'حُفظ. الدفعة تنتظر تأكيد المدير المالي.',
+  'This movement belongs to an HR record and cannot be cancelled here. Cashier custody is cancelled by HR in Cashier Custody.': 'هذه الحركة تابعة لقيد موارد بشرية ولا تُلغى من هنا. عهدة الكاشير تلغيها الموارد البشرية من صفحة «عهدة الكاشير».', 'HR record': 'قيد موارد بشرية',
+  'Due payment confirmed': 'تأكيد دفعة مستحقة', 'Due payment waits for the CFO again': 'عودة دفعة مستحقة لانتظار المدير المالي',
   'Only the CFO can confirm a payment': 'المدير المالي وحده يؤكد الدفعة',
   // audit rules of 28 Dec 2026: over the credit limit, only the CFO issues the invoice
   'Only the CFO can issue the invoice.': 'المدير المالي وحده يستطيع إصدار الفاتورة.', 'Only accounts or the CFO can do this': 'الحسابات أو المدير المالي وحدهم يفعلون هذا', 'This payment is already confirmed': 'هذه الدفعة مؤكدة من قبل', 'The person who recorded it cannot post it: another accountant or the CFO does': 'من سجّل الحركة لا يستطيع ترحيلها؛ يرحّلها محاسب آخر أو المدير المالي',

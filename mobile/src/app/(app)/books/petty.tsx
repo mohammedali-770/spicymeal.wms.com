@@ -40,12 +40,12 @@ export default function PettyScreen() {
   const cats = (o.data?.categories ?? []).map((c) => ({ value: String(c.id), label: `${c.parent_id ? '— ' : ''}${lang === 'ar' && c.name_ar ? c.name_ar : c.name_en}` }));
   const cash = (o.data?.accounts ?? []).filter((a) => a.active && a.grp === 'CASH' && !String(a.sys_key ?? '').startsWith('PETTY:') && a.sys_key !== 'CLEARING').map((a) => ({ value: String(a.id), label: accLabel(a, lang) }));
   const send = (kind: string, extra: SheetField[] = []) => setSheet({
-    title: t(PC_TITLE[kind]), ok: t('Save'), done: 'Posted', intro: kind === 'COUNT' ? t('Count the cash in the box and enter what is there. Any difference with the books is booked by itself.') : undefined,
+    title: t(PC_TITLE[kind]), ok: t('Save'), done: 'Saved', intro: kind === 'COUNT' ? t('Count the cash in the box and enter what is there. Any difference with the books is booked by itself.') : undefined,
     fields: [{ name: 'box_id', label: t('Box'), kind: 'choose', required: true, value: box || String(live[0]?.id ?? ''), options: live.map((x) => ({ value: String(x.id), label: x.name })) },
       { name: 'date', label: t('Date'), kind: 'date', required: true, value: today },
       { name: 'amount', label: t(kind === 'COUNT' ? 'Cash in the box (SAR)' : kind === 'EXPENSE' ? 'Amount paid, with VAT (SAR)' : 'Amount (SAR)'), kind: 'decimal', required: true }, ...extra,
       ...(kind !== 'COUNT' && live.some((x) => x.last_count) ? [{ name: 'before_count', label: t('If the box was counted on that day'), kind: 'choose' as const, value: '0', options: [{ value: '0', label: t('This was after the count') }, { value: '1', label: t('This was before the count') }] }] : [])],
-    save: async (v) => { await api('POST', '/api/petty/moves', { ...v, kind }); },
+    save: async (v) => { const x = await api<PcMove>('POST', '/api/petty/moves', { ...v, kind }); return t(x.status === 'PENDING' ? 'Saved. It waits for another accountant or the CFO to post it.' : 'Posted'); },
   });
   const boxForm = (x: PcBox | null) => setSheet({
     title: t(x ? 'Change box' : 'New petty cash box'), ok: t('Save'), done: 'Box saved',
@@ -92,7 +92,7 @@ export default function PettyScreen() {
             <Card title={x.name} right={<T weight="700" color={x.low ? color.bad : color.ink}>{amt(x.balance_h)}</T>} bodyStyle={{ gap: 4, opacity: x.active ? 1 : 0.6 }}>
               <View style={[os.row, { flexWrap: 'wrap' }]}>
                 {box === String(x.id) ? <Badge label={t('Showing this box')} tone="info" /> : null}
-                {x.pending ? <Badge label={`${x.pending} ${t('waiting for accounts')}`} tone="warn" /> : null}
+                {x.pending ? <Badge label={`${x.pending} ${t('waiting for a second person')}`} tone="warn" /> : null}
                 {x.low ? <Badge label={t('Below the reminder level')} tone="bad" /> : null}
                 {x.active ? null : <Badge label={t('Switched off')} tone="plain" />}
               </View>
@@ -101,9 +101,9 @@ export default function PettyScreen() {
             </Card>
           </Pressable>
         )) : <Empty icon="wallet-outline" text={t(acc ? 'No petty cash boxes yet. Add one for each office that keeps cash.' : 'No petty cash boxes yet.')} />}
-        <Chips<St> items={[['', t('All')], ['PENDING', t('Waiting for accounts')], ['POSTED', t('Posted')], ['RETURNED', t('Returned')]]} value={st} onChange={setSt} />
+        <Chips<St> items={[['', t('All')], ['PENDING', t('Waiting for a second person')], ['POSTED', t('Posted')], ['RETURNED', t('Returned')]]} value={st} onChange={setSt} />
         {m.isPending ? <Loading /> : m.isError ? <Failed error={m.error} retry={() => { void m.refetch(); }} /> : m.data.length ? m.data.map((x) => {
-          const can = pcCan(x, user?.role);
+          const can = pcCan(x, user?.role, user?.id);
           const gap = countGap(x);
           return (
             <Card key={x.id} title={`${t(PC_KIND[x.kind] ?? x.kind)}${x.description ? ` · ${x.description}` : ''}`} right={<T weight="700">{amt(pcSigned(x))}</T>} bodyStyle={{ gap: 4 }}>
@@ -129,7 +129,7 @@ export default function PettyScreen() {
         }) : <Empty icon="receipt-outline" text={t('Nothing recorded yet.')} />}
         <T size="xs" muted>{t('Counting the box books any shortage or extra cash by itself. Nothing is deleted: a mistake is cancelled with a reason.')}</T>
       </ScrollView>
-      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); reload(); Alert.alert(t(msg)); }} />
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg, note) => { setSheet(null); reload(); Alert.alert(note ?? t(msg)); }} />
       <Modal visible={!!photos} transparent animationType="fade" onRequestClose={() => setPhotos(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: space.lg, gap: space.md }}>
           <ScrollView contentContainerStyle={{ gap: space.md, alignItems: 'center' }}>

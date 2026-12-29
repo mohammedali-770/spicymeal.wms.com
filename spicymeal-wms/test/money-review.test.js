@@ -37,6 +37,7 @@ test('bank: a line already booked to an account cannot also be matched to a due 
   const rent = RC.createRecurring(db, cfo, { name: 'TEST rent', category_id: cat, payment_type: 'FIXED', frequency: 'MONTHLY', start_date: day(5), backfill: true, beneficiary: 'TEST Landlord', expected_amount: '1000', payment_method: 'BANK_TRANSFER' });
   const occ = RC.getRecurring(db, acc, rent.id).occurrences.find((o) => o.due_date.startsWith(M));
   const l = line('1000', 'TEST LANDLORD RENT');
+  db.prepare("UPDATE bank_lines SET source='IMPORT' WHERE id=?").run(l);   // from the statement: it proves the payment
   GL.bookLine(db, acc, l, { kind: 'ACCOUNT', account_id: GL.accountFor(db, 'MAINTENANCE') });
   assert.throws(() => BK.matchLine(db, acc, l, { occurrence_id: occ.id }), /already booked in the books/);
   assert.equal(bal(`BANK:${bank}`), -100000);

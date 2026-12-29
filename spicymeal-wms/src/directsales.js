@@ -241,9 +241,9 @@ function invoiceSale(db, user, saleId, body) {
     const short = d.lines.filter((l) => l.short);
     if (short.length) throw conflict(`Not enough stock: ${short.map((l) => `${l.item_code} has ${l.stock}, the sale needs ${l.quantity}`).join('; ')}`);
     if (d.over_limit && user.role !== CFO) throw conflict(`This sale takes ${d.customer_name} over their credit limit of SAR ${sar(d.credit_limit_h)} (they owe SAR ${sar(d.customer_owed_h)} now). Only the CFO can issue the invoice.`);
-    const inv = AR().createInvoice(db, user, { customer_id: d.customer_id, date, due_date: body.due_date, einvoice_no: body.einvoice_no, notes: body.notes ?? d.note, limit_checked: true,
+    const inv = AR().createInvoice(db, user, { customer_id: d.customer_id, date, due_date: body.due_date, einvoice_no: body.einvoice_no, notes: body.notes ?? d.note,
       account_id: require('./ledger').accountFor(db, 'SALES_DIRECT'),
-      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, name_ar: l.item_name_ar, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) });
+      lines: d.lines.map((l) => ({ description: `${l.item_name} (${l.item_code})`, name_ar: l.item_name_ar, quantity: l.quantity, unit_price: sar(l.unit_price_h) })) }, { limitChecked: true });
     const cost = db.prepare('SELECT unit_cost_h FROM item_costs WHERE item_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1');
     const setCost = db.prepare('UPDATE direct_sale_lines SET unit_cost_h=? WHERE sale_id=? AND item_id=?');
     for (const l of d.lines) {
