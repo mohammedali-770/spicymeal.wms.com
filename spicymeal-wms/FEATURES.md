@@ -30,6 +30,10 @@ Each person has their own login and sees only the applications and screens their
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
 
+- **Sample data in Arabic.** The demo starter asks whether to write the made-up names, messages and notes in
+  English or Arabic (`DEMO_LANG=ar` for `npm run demo`). Item codes, branch names and bank statement lines stay
+  as they are in both.
+
 ## Home and getting around
 
 - **Home page of applications.** After signing in you see one card for each application you may open: My Day,
