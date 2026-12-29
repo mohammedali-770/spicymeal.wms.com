@@ -249,9 +249,10 @@ for (const [b, off] of [['Jish', -3], ['Jish', 0], ['Awjam', -1], ['Dhahiyah', 0
 }
 BS.addWaste(db, branchUser('Jish'), { date: today, item_id: byCode.W0001, quantity: 2, reason: 'SPILLED' });
 BS.addWaste(db, branchUser('Awjam'), { date: dayOffset(-1), item_id: byCode.W0003, quantity: 1, reason: 'EXPIRED' });
-const tr = BS.createTransfer(db, branchUser('Jish'), { to_branch_id: bid('Awjam'), lines: [{ item_id: byCode.W0001, quantity: 3 }] });
-BS.decideTransfer(db, branchUser('Awjam'), tr.id, { action: 'receive' });
-BS.createTransfer(db, branchUser('Safwa'), { to_branch_id: bid('Qurtuba'), lines: [{ item_id: byCode.W0014, quantity: 2 }] });
+// a transfer between branches is sent by the office (branchstock.internal.sendTransfer); the receiving branch confirms it
+const trId = BS.internal.sendTransfer(db, mgr, { from: bid('Jish'), to: bid('Awjam'), note: 'Demo transfer', lines: BS.internal.pickLines(db, [{ item_id: byCode.W0001, quantity: 3 }]) });
+BS.decideTransfer(db, branchUser('Awjam'), trId, { action: 'receive' });
+BS.internal.sendTransfer(db, mgr, { from: bid('Safwa'), to: bid('Qurtuba'), lines: BS.internal.pickLines(db, [{ item_id: byCode.W0014, quantity: 2 }]) });
 // ───── Factory recipes ─────
 const FA = require('../src/factory');
 for (const [c, raw, flour] of [['F0002', '1', '0.10'], ['F0003', '0.8', '0.08'], ['F0006', '0.5', '0.20'], ['F0008', '0.6', '0.15'], ['F0011', '0.7', '0.05'], ['F0012', '0.9', '0.05']]) {

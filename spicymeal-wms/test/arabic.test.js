@@ -62,3 +62,15 @@ test('arabic: one name for each thing', () => {
   const old = Object.entries(ctx.__AR).filter(([k, v]) => !/General Manager/.test(k) && /زاتكا|المدير العام|مسؤول النظام|الميزانية العمومية|إتلاف|كاشيرات|ر\.س/.test(v)).map(([k]) => k);
   assert.deepEqual(old, []);
 });
+
+test('arabic: the boxes on a supplier payment request', () => {
+  for (const [en, ar] of [
+    ['Approve PR-2026-0002?', 'الموافقة على PR-2026-0002؟'],
+    ['Return PR-2026-0002 to accounts?', 'إعادة PR-2026-0002 إلى الحسابات؟'],
+    ['Cancel PR-2026-0002?', 'إلغاء PR-2026-0002؟'],
+    ['Record payment for PR-2026-0002', 'تسجيل دفع PR-2026-0002'],
+    ['Payment to ', 'دفعة إلى '],
+    ['Pay', 'الراتب'],   // the HR word stays a salary, so a payment must not be worded as "Pay" alone
+  ]) assert.equal(tr(en), ar);
+  assert.doesNotMatch(read('finance.js'), /`Pay <b>/);
+});

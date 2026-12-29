@@ -37,6 +37,9 @@ Each person has their own login and sees only the applications and screens their
   Staff Scheduling and Administration.
 - **No side menu.** Inside an application its screens are a row of tabs under the top bar. The same layout is
   used on a computer, a tablet and a phone.
+- **A tighter fit (Dec 2026).** The same look, with less air: lower page heads, denser tables and tiles, a shorter
+  Home page, and one red button per screen (the main action); the other buttons on a screen are white with a red
+  outline. On a phone the page head drops its subtitle so the list starts higher.
 - **The packaging words in the background (Dec 2026).** The words printed on the boxes (Spicy, Fresh, Crispy,
   Delicious, Chicken, Meal) lie faintly under every page in deep red, in white under the dark top bar, on the red
   sign-in screen and on the greeting card of the Home page, as they do on the packaging. They are a texture only:
