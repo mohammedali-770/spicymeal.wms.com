@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const PUB = path.join(__dirname, '..', 'public');
 const src = fs.readFileSync(path.join(PUB, 'smamap.js'), 'utf8');
-const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapJoin, smapIn, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
+const M = vm.runInNewContext(`${src.slice(0, src.indexOf('// ───────────── the map itself'))}\n;({ smapAreas, smapGeometry, smapChanged, smapNextCuts, smapSelfCuts, smapOverlap, smapJoin, smapIn, smapBack, smapSize, smapWho, smapCells, smapCoverage, smapKm })`);
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const sq = (x, y, s = 1) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const area = (branch, ring, ...holes) => ({ id: branch + ring[0], branch, rings: [ring, ...holes] });
@@ -54,6 +54,12 @@ test('delivery map: overlapping areas of one branch become one area, and nothing
   const apart = [far, other];
   assert.equal(M.smapJoin(apart, 'a', undefined), apart, 'nothing to join needs no library');
   assert.throws(() => M.smapJoin(list, 'a', undefined), 'never saved unjoined');
+});
+
+test('delivery map: a hole is drawn the other way round from its border, and only when it is not already', () => {
+  const border = sq(0, 0, 9), hole = sq(2, 2, 2), turned = [...hole].reverse();
+  assert.deepEqual(plain(M.smapBack([border, hole, turned])), [false, true, false]);
+  assert.deepEqual(plain(M.smapBack([[...border].reverse(), hole, turned])), [false, false, true]);
 });
 
 test('delivery map: the nearest open branch that covers the customer gets the order', () => {
