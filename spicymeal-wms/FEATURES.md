@@ -25,7 +25,7 @@ Each person has their own login and sees only the applications and screens their
 | Marketing | Builds WhatsApp campaign lists, sends one level at a time (from the ERP or as a file), enters opt-outs, records sends and decides the next level; plans Instagram posts, answers customers in the Customer Inbox and records the weekly Instagram check; controls what the branch menu screens (TVs) play |
 | Call centre | Sees who is calling and what they ordered before, takes orders on the phone for the branches, rings back missed calls |
 | Administrator | Users, branches, items, settings, staff and schedules |
-| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
+| General Manager (looks only) | Opens every head-office screen the administrator and the CFO see (reports, books, payments, HR files, maintenance, the app console) but can change nothing; the server refuses every change from this login. Signs in with an authenticator like the CFO. The screens with keys and passwords (users, settings, WhatsApp, AI, app payment) and the payroll bank file stay closed. E-mail opens only for a mailbox shared with it by name or role. Website only: the phone app shows it no menu |
 | HR Manager | Employee files and pay, attendance, leave, approvals, payroll, advances, end of service, letters |
 | Menu screen (one login per TV, made by marketing) | Only plays the menu pictures and videos marketing chose for it; reaches nothing else |
 | Employee (any person with a staff file) | Clocks in and out on their phone, sees their attendance, leave, payslips and requests |
@@ -92,6 +92,9 @@ Each person has their own login and sees only the applications and screens their
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
   Each part can be changed until its manager accepts it.
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
+- **One open order per source.** While a source's order is still waiting for its manager, a new day's order can only go to
+  the other source; the page says so ("Factory only") instead of refusing the lines afterwards. On the branch's screens a
+  car that was chosen shows as "Car chosen" and a loaded one as "On its way".
 - **Order cut-off.** The administrator can set a time after which branches cannot send or change an order for
   that day. It is off by default.
 - **Receiving.** The branch confirms what actually arrived. Differences are recorded, and up to 3 photos can be
@@ -103,7 +106,8 @@ Each person has their own login and sees only the applications and screens their
 - **Daily Orders.** Review each branch order, change the accepted quantities while seeing the stock available,
   then accept or reject. Accepting takes the stock out. The department that rejects an order is responsible for it: the
   order shows who rejected it, the branch cannot order again for that day, and the department can still accept it (with
-  lower quantities if needed) until the day has passed.
+  lower quantities if needed) until the day has passed. An order nobody decided on by the end of its day can be taken back
+  by the branch the next day: it shows as "Cancelled by the branch" and counts against nobody on the Branch Scorecard.
 - **Drivers & Picking, by section.** Cars are loaded by section (item category), not by whole order: for example
   frozen items and chicken in one car, dry items and drinks in another. The warehouse manager chooses the car for
   each section, for warehouse and factory orders alike, can move one branch's section to another car, sets the
@@ -137,7 +141,9 @@ Each person has their own login and sees only the applications and screens their
   number, are questioned before saving. A branch that confirms far more than was sent, or records waste of an item it
   never received, has to write a note.
 - **Stock Count.** Enter the physical count, see the difference straight away, give a reason and confirm.
-  "Today's list" suggests the 10 items that have gone longest without a count.
+  "Today's list" suggests the 10 items that have gone longest without a count. A count dated an earlier day is compared
+  with the stock as it was at the end of that day (goods accepted for a branch but not loaded yet included), so deliveries
+  that arrived later are not booked as a difference; the adjustment itself is dated the day it is confirmed.
 - **Expiry Dates and lots.** Optional when goods arrive or are produced, with the supplier's batch number. Each
   delivery or batch is a lot. The screen lists what has expired or will soon, lot by lot.
 - **First expiry, first out.** The picking sheet says which lots to pick from, the ones expiring first. When an
@@ -212,13 +218,19 @@ Each person has their own login and sees only the applications and screens their
   A higher price or extra quantity must be explained before the invoice can be checked.
 - **Supplier Invoices.** Each delivery's invoice moves through: needs details, to check, checked, in a payment
   request, paid. Its VAT enters the books on the invoice date, as soon as the invoice is entered with its prices (not
-  when the payment request is made), so the VAT return shows the month the supplier invoiced. A supplier whose request
-  is made without VAT gets none booked. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
+  when the payment request is made), so the VAT return shows the month the supplier invoiced. A request made without
+  VAT takes the VAT off the invoices in that request only; the supplier's other invoices keep theirs. For invoices already in a paid request the request books only what the invoice did not, so no VAT is counted
   twice.
+- **Supplier bank details.** When an accountant changes a supplier's bank or IBAN, the CFO is told at once, and every payment
+  request made for that supplier in the next 30 days says "Bank details changed on … by …" beside the bank details. A request
+  cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
 
 ## Production (the factory)
+
+- **Stock below zero is reported.** A batch that uses more raw material than the factory has is still recorded, but the
+  manager is told which items went below zero, as the warehouse manager is when accepting an order.
 
 - **Recipes.** For each product, what one unit should take (for example a quarter of a whole chicken).
 - **Recipe versions.** Every change to a recipe is kept as a new version. A batch is always checked against the
@@ -367,6 +379,12 @@ Each person has their own login and sees only the applications and screens their
   book similar lines by themselves next time. When only part of a line was matched, what is left is booked here.
 - **Books Check.** A list of what is still open before closing a month, government fees
   waiting to be posted included. A fee can still be posted after its month was closed: it is booked in the open month.
+  An automatic entry that cannot be booked (a record that does not balance) is set aside and listed here, so one bad
+  record never stops the other books screens.
+- **Daily reminders.** Every morning the CFO is reminded of payment requests waiting for more than two days, approved
+  requests past their due date, requests to reopen a month and change requests on recurring payments; the administrator
+  of requests waiting for the second approval; accounts of overdue customer invoices, low petty cash boxes, the month
+  not yet closed and the VAT return. Each reminder names reference numbers only.
 - **Chart of Accounts and Books Settings.** A standard chart is created at the start; accounts can add to it.
 - **For the auditor.** Every line of the journal exports to Excel, and each entry links back to its record.
 
@@ -512,7 +530,8 @@ the data the ERP already keeps.
 - **Take an order.** The customer, pickup or delivery, the branch, a time if it is for later, and the items with their
   sizes and add-ons from the menu. Prices include VAT. "Same again" starts from an earlier order and names anything no
   longer sold; the add-ons and notes of an order made on the till are not copied. The server works the prices out again, so a price cannot be changed on the way.
-- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification), then
+- **The branch types it into its till.** It sees the order under **Phone Orders** at once (and by notification); while the
+  customer keys are not set on the server the page says so instead of showing an empty list. Then
   presses "It is in the till", or "We cannot make it" with a reason. After 5 minutes without an answer the branch and
   the call centre are reminded once. A phone order is never counted as a sale: the till counts it.
 - **Send to another branch, or cancel** with a reason. If a colleague did so first, the screen says so and nothing moves twice. A branch that already typed it in is told to take it out. An order
@@ -539,7 +558,9 @@ The ERP's own stamp card, for customers who come to a branch and do not use the 
 - **At the branch.** Scan the card or type the number, then type the number on the receipt: one receipt gives one stamp, at most so
   many a day. A full card becomes a reward, which the branch gives once. A mistake can be taken back for 10 minutes. A lost card is
   replaced: the old page and its code stop working. A card that was opened without a cashier, found by its number before that number is
-  confirmed, carries a warning: the cashier asks to see it, because anyone can open a card with any number.
+  confirmed, carries a warning: the cashier asks to see it, because anyone can open a card with any number. A number that already
+  has a card gets a quiet "done" page from the public form, never "this number already has a card", so an outsider cannot use the
+  form to find out whether a number is a customer; the cashier opens the card for its real owner.
 - **Stamps from the till.** Once a stamped receipt has shown that the number really is the card holder's, later till orders with that
   number give their stamp by themselves (marketing can switch this off). An order refunded later takes its stamp back.
 - **Checked against the till.** Every hour the receipt numbers typed at the branches are compared with the till's orders the ERP
@@ -798,7 +819,8 @@ Marketing → Menu Screens.
   its reason.
 - **Change Requests.** Accounts cannot change amounts, reverse payments or add a new recurring payment on their
   own. They ask with a reason and the CFO approves or rejects.
-- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment.
+- **Documents.** Contracts, invoices and payment proofs (PDF or picture) attached to a payment, up to 4 MB each. Photos are
+  made smaller in the browser before they are sent, so a phone photo of an invoice goes through on the hosted site.
 - **Cost Centers.** Imported from your own Excel or CSV file. A payment can be split across cost centers by
   percentage or by amount.
 - **Expense Categories.** Default categories in English and Arabic, which the administrator can change.
@@ -816,7 +838,8 @@ Marketing → Menu Screens.
     invoice first and then the oldest. Money received that was typed in by hand can be tied to its line instead.
   - Money that is not a regular payment is set aside with a reason. A line booked in Bank Lines to Book counts as set
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
-  - When every line of a month is matched or set aside, the CFO closes the month.
+  - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
+    matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
@@ -855,7 +878,8 @@ Marketing → Menu Screens.
   supervisor can add more on the job until it is closed, for example of the finished repair. Everyone who can open the
   job sees them; the person who added one, or the supervisor, can remove it, and the job's history keeps a line of it.
 - **Jobs.** The supervisor assigns a technician or an outside contractor, sets a priority and due date, and
-  closes the job after checking the work. Technicians see only their own jobs.
+  closes the job after checking the work. Technicians see only their own jobs. The place that reported the problem is told
+  when the technician marks the work done ("the supervisor checks the work and closes the request") and again when it is closed.
 - **Schedules.** Repeating work (oil service, fire extinguisher checks, freezer service) creates its job
   automatically before each due date. A schedule of a retired vehicle or piece of equipment makes no jobs.
 - **Licenses & Documents.** A register of licenses, certificates and insurance with expiry dates, marked valid,
@@ -1343,7 +1367,9 @@ the staff entries in the change log. No pay information is stored.
 - **Staff list.** Number, name, job, department and workplace, with search, filters, Excel and print.
 - **Import from a file.** A preview shows new people, changes and rows that cannot be imported, before anything
   is saved. An import never removes anyone.
-- **Leavers are kept.** "Mark as left" records the last day and the reason. There is no delete.
+- **Leavers are kept.** "Mark as left" records the last day and the reason, and switches off the person's employee login. There is
+  no delete. When the CFO approves (or HR pays) a final settlement, the person is marked as left on its last day by itself, once
+  that day has come; someone the administrator already marked as left keeps that date, and the settlement list shows both.
 - **History.** Every change to a person, with who made it and when.
 - **Scheduling facts.** For each person: shifts allowed, day off, days they cannot work, branches they prefer
   and can cover, their place in the cover order (who fills a gap first) and any branch day or evening shift they
@@ -1367,7 +1393,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 - **Employee files.** Personal details, ID or Iqama, contract, direct manager, usual working hours, bank IBAN and
   GOSI number, on top of the staff list. Pay is kept as a history (each change has a start date and a reason).
-  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days.
+  Documents (Iqama, passport, contract, health card and others) with expiry dates and alerts at 60, 30 and 7 days. A document is a
+  PDF or a picture of at most 3 MB; the website shrinks photos before sending them (the hosted site refuses larger requests).
 - **Logins for employees.** HR gives a person their own self-service login, or links a manager's existing login
   to their file.
 - **Workplace pins.** HR pins each branch and workplace on the Workplaces page: standing there ("Use where I am"), by
@@ -1403,8 +1430,10 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   A swap is over on the earlier of its two days, whether that is the day asked for or the day given in return: from then
   on nobody can answer or approve it, it reads "Swap expired", and it no longer holds its other day.
 - **Approvals.** Leave, attendance fixes, overtime and advances go to the direct manager, then HR (advances over
-  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away;
-  when the only HR login may not decide (their own request), the CFO does.
+  a limit also to the CFO). Letters go straight to HR. When the manager has left or has no login, HR decides straight away.
+  HR decides the requests it entered for others (staff without a phone); only a request for the HR person themself goes to the
+  CFO, unless a second HR login exists. A medical report or other leave paper opens for HR, the CFO and the person; the direct
+  manager sees only that one is attached.
 - **Overtime.** Paid at 150% only when the manager approves it, with a monthly cap.
 - **Payroll, made for one person.** The Payroll page shows the month's steps (make it, check it and send it, the CFO
   approves, pay it) and the next thing to do. One button closes the attendance and works out everyone: pro-rated pay,
@@ -1425,7 +1454,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   must not be uploaded to Mudad.
 - **Payroll checks.** Before and after it is made, the system lists what a second person would catch: people with no
   pay, no IBAN or ID, a mistyped or shared IBAN, a bank account changed since the last payroll or after the approval,
-  never clocked in, no schedule, no start date, deductions over half the pay, overtime over the limit. It also
+  never clocked in, no schedule, on a schedule whose shifts have no times (those days are never counted absent; the Workplaces
+  page points at such places too), a final settlement made (nothing is paid after its last day), no start date, deductions over
+  half the pay, overtime over the limit. It also
   compares every person with last month and says why their pay moved. Pay below zero stops the payroll.
 - **Payroll approval.** HR sends it straight to the CFO, who approves it; accounts are told, can look, and can send it
   back. Nothing is sent or approved on figures that changed after they were worked out. HR then downloads the bank file
@@ -1442,7 +1473,8 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   giving it moves cash from the head office cash account there, and handing it back moves it back. A mistake is
   cancelled with a reason, never deleted.
 - **End of service.** Accrued every month by the labor law rules (half a month a year for the first 5 years, a
-  full month after; less on resignation), and a final settlement when someone leaves.
+  full month after; less on resignation), and a final settlement when someone leaves. Once a settlement is approved, no payroll
+  pays the person after its last day, even if the staff list still shows them as active.
 - **Letters.** Salary and employment letters in English or Arabic with a reference number.
 - **Reviews and written warnings.** HR and a person's direct manager (nobody else, and never the person about
   themself) write performance reviews: a period that has ended, six lines scored 1 to 5 (attendance, quality, speed,
@@ -1584,6 +1616,12 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 
 ## On every screen
 
+- **A link to a screen you do not have.** A tile, a journal line or a bell link that points at a screen another role has is drawn
+  as plain text, and an address typed or followed to such a screen says "This screen is not available for your login" and opens
+  the home page, instead of jumping there without a word.
+- **Big files.** On the hosted site a request can carry at most 4 MB. The screens that send a whole file in one go (Till Sales
+  import, delivery-driver file) check first and say so, instead of a hosting error page.
+
 - **Tables.** Sort by one column or several, find text, show or hide columns, tick rows, add up numbers and
   export to Excel. On a phone each row becomes a small card.
 - **Open an item beside its list.** On a wide screen an order or invoice opens next to the list, with arrows to
@@ -1620,6 +1658,9 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   wrong in the last 7 days: failed jobs, requests the server could not finish and screens that stopped, on the website
   and in the phone app. Administrators are told in the bell, once a day for each problem. No names, numbers or e-mails
   are kept in the list. `/api/health` answers yes or no for an outside uptime monitor (`src/problems.js`).
+  The every-minute job shares one deadline (50 seconds on Vercel, `MINUTE_BUDGET_MS`): reminders, the call centre, the alerts,
+  WhatsApp and LazyWait go first, a job that finds no time left waits for the next minute, and the run's end is written down
+  whatever happened. A LazyWait sync, delivery-driver collection or wallet update that fails shows here too.
 - **Faster opening.** A browser that already has the current website files is not sent them again.
 - **A lost connection never saves twice.** When a save gets no answer, the website and the phone app say so, and pressing
   again sends the same save. If the first one did go through, the ERP answers that it was already saved. If the first

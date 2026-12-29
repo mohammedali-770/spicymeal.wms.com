@@ -54,7 +54,7 @@ function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
 // ───────────────────────── home ─────────────────────────
 async function FinanceHome(main) {
   const h = await GET('/api/finance/home');
-  const tile = (v, l, href, hot) => `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  const tile = (v, l, href, hot) => (hasScreen(href) ? `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>` : `<div class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`);
   const cfo = isCfo();
   main.innerHTML = head(cfo ? 'CFO' : 'Accounts', `${monthName(h.month)} · today ${fmtDate(h.today)}`,
     cfo ? '<a class="btn primary" href="#/requests?status=SUBMITTED">Review payment requests</a>' : '<a class="btn primary" href="#/requests/new">New payment request</a>') + `<div class="stack">
@@ -560,6 +560,7 @@ async function RequestDetail(main, { id }) {
           <div class="muted">${s.cr_number ? `CR ${esc(s.cr_number)}` : ''} ${s.vat_number ? `· VAT ${esc(s.vat_number)}` : ''}</div></div>
         <div><div class="k">Bank details</div>
           ${s.iban ? `<div>${esc(s.bank_name || '')}</div><div class="iban">${esc(s.iban.replace(/(.{4})/g, '$1 ').trim())}</div>` : '<div class="neg">No IBAN on file</div>'}
+          ${p.bank_changed ? `<div class="neg"><b>Bank details changed on <span data-noi18n>${fmtDate(dayOf(p.bank_changed.at))}</span> by <span data-noi18n>${esc(p.bank_changed.by_name || '')}</span></b> — check them with the supplier before paying.</div>` : ''}
           ${s.payment_terms_days != null ? `<div class="muted">Terms: ${s.payment_terms_days} days</div>` : s.payment_terms_day ? `<div class="muted">${termsText(s)}</div>` : ''}</div></div>
       <table class="t compact" style="margin-top:14px"><thead><tr><th>Received</th><th>Supplier invoice</th><th>Reference</th><th>For</th><th class="num">Amount SAR</th></tr></thead><tbody>
         ${p.receipts.map((r) => `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.invoice_no || '—')}</b></td><td>#${r.id} · ${esc(r.received_by_name)}</td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">${sar(r.amount_h)}</td></tr>`).join('')}

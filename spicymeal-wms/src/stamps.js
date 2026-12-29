@@ -152,7 +152,8 @@ function open(db, { e164, name, lang, branch_id = null, user = null }, at = now(
   } catch (e) { if (byKey(db, key)) return null; throw e; }      // two taps on the button at once
 }
 
-/** The public page. Returns { token } or { error }: OFF, PHONE, HAS_CARD, BUSY. A number that has a card never opens it from here. */
+/** The public page. Returns { token } or { error }: OFF, PHONE, HAS_CARD, BUSY. A number that has a card never opens it from here, and the
+ * page shows HAS_CARD as a quiet "done" (src/stamppage.js), so an outsider cannot learn whether a number is a customer. */
 function join(db, b = {}, ipHash, at = now()) {
   if (!running(db) || !C.keysConfigured()) return { error: 'OFF' };
   const p = C.normalizePhone(b.phone);
