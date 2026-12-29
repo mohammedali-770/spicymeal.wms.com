@@ -1228,7 +1228,8 @@ test('purchase orders: approval above the limit, receiving, order/delivery/invoi
   assert.equal(big.total_h, 100 * 5200 + 40 * 4875);
   assert.throws(() => P.savePO(db, mgr, { po_id: big.id, supplier_name: 'ABC Food', lines: [{ item_id: FF, quantity: 1, unit_price: '1' }] }), /already been placed/);
   assert.throws(() => P.receivePO(db, mgr, big.id, { date: D, lines: [{ item_id: FF, quantity: 1 }] }), /waiting for approval/);
-  assert.throws(() => P.approvePO(db, mgr, big.id), /administrator/);
+  assert.throws(() => P.approvePO(db, mgr, big.id), /CFO or the administrator/);
+  assert.ok(db.prepare("SELECT 1 FROM notifications n JOIN users u ON u.id=n.user_id WHERE u.role='CFO' AND n.link=?").get(`#/po/${big.id}`), 'the CFO is asked (audit SC-10)');
   assert.throws(() => P.getPO(db, fmgr, big.id), /not found/i, 'the factory manager cannot see warehouse orders');
   assert.equal(P.approvePO(db, admin, big.id).status, 'APPROVED');
   assert.throws(() => P.approvePO(db, admin, big.id), /not waiting/);
@@ -3342,10 +3343,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   F.cancelRequest(db, acc, pr3.id);
   assert.deepEqual(to(fresh()), ['cfo']);
 
-  // purchase order above the limit: manager → administrator → manager
+  // purchase order above the limit: manager → CFO (and administrator) → manager
   const po = P.savePO(db, mgr, { supplier_name: 'ABC Food', place: true, lines: [{ item_id: FF, quantity: 200, unit_price: '52' }] });
   n = fresh(); noMoney(n);
-  assert.deepEqual(to(n), ['admin']);
+  assert.deepEqual(to(n), ['admin', 'cfo']);
   assert.equal(n[0].link, `#/po/${po.id}`);
   P.approvePO(db, adm, po.id);
   n = fresh(); noMoney(n);

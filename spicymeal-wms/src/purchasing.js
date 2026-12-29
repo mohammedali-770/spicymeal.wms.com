@@ -12,6 +12,10 @@ const sar = (h) => (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2,
 const text = (v, max) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 const mgrOnly = (u) => { if (u.role !== MGR) throw new AppError(403, 'Only the warehouse or factory manager can do this'); };
 const admOnly = (u) => { if (u.role !== ADM) throw new AppError(403, 'Only the administrator can do this'); };
+// Orders above the limit are money going out to a supplier, so the CFO approves them like every other spend (28 Dec 2026
+// audit, SC-10); the administrator keeps the power too, so nothing that worked before stops.
+const APPROVERS = [CFO, ADM];
+const approverOnly = (u) => { if (!APPROVERS.includes(u.role)) throw new AppError(403, 'Only the CFO or the administrator can approve a purchase order'); };
 const canSee = (u) => [MGR, ADM, ACC, CFO].includes(u.role);
 const meta = (db, key) => db.prepare('SELECT value FROM app_meta WHERE key=?').get(key)?.value;
 const setMeta = (db, key, value) => db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
@@ -157,7 +161,7 @@ function savePO(db, user, { po_id, supplier_id, supplier_name, expected_date, no
         db.prepare("UPDATE purchase_orders SET status='PENDING_APPROVAL', order_date=?, placed_at=? WHERE id=?").run(today, S.now(), po.id);
         const why = total > limit ? `above SAR ${sar(limit)}` : `together with ${others.map((o) => o.number).join(', ')} today, SAR ${sar(dayTotal)} to this supplier is above SAR ${sar(limit)}`;
         audit(db, user, 'PO_PLACED', 'purchase_order', po.id, `${po.number} to ${supplier}: SAR ${sar(total)} — waiting for approval (${why})`);
-        tellPo(db, user, N().roleUsers(db, 'ADMIN'), 'REQUEST', `${user.name} asks for your approval: purchase order ${po.number}`, 'Open it to approve or reject it.', po.id);
+        tellPo(db, user, [...N().roleUsers(db, CFO), ...N().roleUsers(db, ADM)], 'REQUEST', `${user.name} asks for your approval: purchase order ${po.number}`, 'Open it to approve or reject it.', po.id);
       } else {
         db.prepare("UPDATE purchase_orders SET status='APPROVED', order_date=?, placed_at=?, approved_at=? WHERE id=?").run(today, S.now(), S.now(), po.id);
         audit(db, user, 'PO_PLACED', 'purchase_order', po.id, `${po.number} to ${supplier}: SAR ${sar(total)} — approved automatically (within SAR ${sar(limit)})`);
@@ -172,7 +176,7 @@ const N = () => require('./notify');
 function tellPo(db, user, to, kind, title, body, poId) { N().notify(db, to, { kind, title, body, link: `#/po/${poId}` }, user); }
 
 function decide(db, admin, poId, approve, reason) {
-  admOnly(admin);
+  approverOnly(admin);
   return db.tx(() => {
     const po = getPO(db, admin, poId);
     if (po.status !== 'PENDING_APPROVAL') throw conflict('This purchase order is not waiting for approval');
@@ -424,5 +428,5 @@ function lossesReport(db, user, { from, to } = {}) {
 
 // what checks first and then saves runs under the write lock from start to end (locked.js)
 const { locked } = require('./locked');
-module.exports = { settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent: locked(markSent), closePO, receivePO, receiveWithoutOrder, poMatch,
+module.exports = { APPROVERS, settings, setSettings, listPOs, getPO, hints, savePO, approvePO, rejectPO, markSent: locked(markSent), closePO, receivePO, receiveWithoutOrder, poMatch,
   reorderSuggestions, addAdjustment, listAdjustments, lossesReport, REASONS };

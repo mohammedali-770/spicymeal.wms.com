@@ -152,7 +152,8 @@ Each person has their own login and sees only the applications and screens their
 ## Purchasing
 
 - **Purchase Orders.** Order from a supplier with quantities and prices, then print or share the order.
-- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the administrator. Splitting an
+- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the CFO (the administrator can also
+  approve them; assumption from the 28 Dec 2026 audit, since every other spend is the CFO's). Splitting an
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
@@ -1023,8 +1024,8 @@ Marketing → Menu Screens.
   that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
   within 7 days.
 - **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
-- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
-  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+- **Each role sees its own.** Documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, purchase orders, quote prices and changes to recurring payments are the CFO's (purchase orders also the administrator's). A branch that uses far more stock than its sales explain is in the
   sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
 - **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
   read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
