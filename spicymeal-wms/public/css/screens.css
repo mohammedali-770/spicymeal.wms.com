@@ -761,23 +761,14 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .smap-side { max-height: 74vh; overflow-y: auto; border-inline-end: 1px solid var(--line); }
 .smap-side h2 { margin: 0 0 6px; }
 .smap-tools { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: 10px 12px; }
-.smap-box { position: relative; height: 66vh; min-height: 340px; overflow: hidden; touch-action: none; cursor: grab; background: #e9e3da; user-select: none; -webkit-user-select: none; }
-.smap-box.aim, .smap-box.aim svg [data-mark] { cursor: crosshair; }
-.smap-box:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-.smap-tiles, .smap-box canvas, .smap-box svg:not(button svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
-.smap-tiles { filter: saturate(.55) brightness(1.05); }
-.smap-tiles img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
-.smap-box canvas { pointer-events: none; }
-.smap-box svg [data-pin], .smap-box svg [data-mid], .smap-box svg [data-first], .smap-box svg [data-mark] { cursor: pointer; }
+.smap-box { height: 66vh; min-height: 340px; background: #e9e3da; }
+.smap-box[hidden] { display: none; }
+.smap-box img { max-width: none; }
+.smap-name { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; }
 .smap-find { position: relative; flex: 1 1 200px; min-width: 180px; margin: 0; }
 .smap-found { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
 .smap-found .smap-row:first-child { border-top: 0; }
 .smap-found p { margin: 0; padding: 12px 14px; }
-.smap-box svg text { font: 600 12px var(--font-ui); text-anchor: middle; fill: var(--ink); stroke: #fff; stroke-width: 3.5px; paint-order: stroke; pointer-events: none; }
-.smap-zoom { position: absolute; top: 10px; left: 10px; z-index: 3; display: grid; gap: 6px; }
-.smap-zoom .btn { width: 40px; height: 40px; font-size: 20px; }
-.smap-credit { position: absolute; right: 0; bottom: 0; z-index: 3; padding: 2px 7px; background: rgba(255, 255, 255, .85); color: var(--ink-2); font-size: var(--t-2xs); }
-.smap-fail { position: absolute; inset-inline: 60px 10px; top: 10px; z-index: 3; }
 .smap-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; }
 button.smap-row, label.smap-row { cursor: pointer; }
 button.smap-row:hover, label.smap-row:hover, label.smap-row:has(:checked) { background: var(--p-stone-50); }

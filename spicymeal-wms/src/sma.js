@@ -147,7 +147,7 @@ async function deliveryMap(c = fromEnv()) {
     c.select('branches', { select: 'id,name_en,name_ar,latitude,longitude,is_active,delivery_enabled,delivery_temporarily_closed', order: 'name_en.asc' }),
     c.select('branch_delivery_zones', { select: 'id,branch_id,name,zone_geojson', is_active: 'eq.true' }),
   ]);
-  return { branches: list, zones };
+  return { branches: list, zones, google_key: process.env.GOOGLE_MAPS_KEY || null }; // a browser key: every map page shows it, Google limits it to our sites
 }
 
 /** Sales between two Riyadh days (both included), at most 92 days. */
