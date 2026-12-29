@@ -34,7 +34,7 @@ const APPS = [
     ['Closing', ['periods']],
   ] },
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', sections: [
-    ['Payments', ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
+    ['Payments', ['requests', 'staff-claims', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
     ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
   ] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
@@ -46,7 +46,7 @@ const APPS = [
   { id: 'handbook', name: 'Staff Handbook', icon: 'file', desc: 'The company’s rules and ways of working, and answers from them.', screens: ['handbook'] },
   { id: 'loyalty', name: 'Loyalty Cards', icon: 'star', desc: 'The stamp card of customers who do not use the app: stamps, rewards and results.', screens: ['loyalty-cards'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
-  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },
+  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips, requests and purchases you paid for.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests', 'my-purchases'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff', 'staff/schedules'] },

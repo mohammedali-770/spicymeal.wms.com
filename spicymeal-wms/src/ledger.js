@@ -75,6 +75,7 @@ const TEMPLATE = [
   ['2140', 'CUSTOMER_ADVANCES', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Advances received from customers', 'دفعات مقدمة من العملاء'],
   ['2150', 'SALARIES_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Salaries to pay', 'رواتب مستحقة الدفع'],
   ['2160', 'GOSI_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'GOSI to pay', 'التأمينات الاجتماعية المستحقة'],
+  ['2170', 'STAFF_OWED', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Owed to staff for purchases they paid', 'مستحق للموظفين عن مشتريات دفعوها'],
   ['2210', 'VAT_OUTPUT', 'LIABILITY', 'TAX', 'VAT charged on sales (output VAT)', 'ضريبة القيمة المضافة على المبيعات (مخرجات)'],
   ['2220', 'VAT_DUE', 'LIABILITY', 'TAX', 'VAT due to ZATCA (filed returns)', 'ضريبة القيمة المضافة المستحقة للهيئة (إقرارات مقدمة)'],
   ['2230', 'ZAKAT_DUE', 'LIABILITY', 'TAX', 'Zakat payable', 'الزكاة المستحقة'],
@@ -623,7 +624,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody', './expenseclaims']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -1059,5 +1060,6 @@ module.exports = {
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
   TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules,
+  paidFromAccount, ccBranchMap,
   internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

@@ -40,10 +40,18 @@ const PETTY_SCHEMA = {
 
 async function readPetty(db, user, { data }, env) {
   accOnly(user);
+  return readReceipt(db, user, data, env, 'receipts');
+}
+// The same reading for a head-office employee's own purchase (src/expenseclaims.js): the receipt fills the purchase form.
+async function readClaim(db, user, { data }, env) {
+  if (!require('./expenseclaims').HQ_ROLES.includes(user.role)) throw new AppError(403, 'Only head-office staff record purchases paid from their own pocket');
+  return readReceipt(db, user, data, env, 'claims');
+}
+async function readReceipt(db, user, data, env, feature) {
   const doc = AI.readDocument(data);
   const cats = db.prepare('SELECT id, name_en FROM expense_categories WHERE active=1 ORDER BY sort_order, id').all();
   const r = await AI.ask(db, {
-    feature: 'receipts', user, effort: 'low', maxTokens: 4000, schema: PETTY_SCHEMA,
+    feature, user, effort: 'low', maxTokens: 4000, schema: PETTY_SCHEMA,
     system: `You read shop receipts for the accounts team of a Saudi restaurant company. ${NOTE}`,
     prompt: [doc, { type: 'text', text: `Read this receipt for a petty cash spending record.\nExpense categories (id: name):\n${cats.map((c) => `${c.id}: ${c.name_en}`).join('\n') || '(none)'}` }],
   }, env);
@@ -126,4 +134,4 @@ async function readInvoice(db, user, receiptId, { data }, env) {
   };
 }
 
-module.exports = { readPetty, readInvoice };
+module.exports = { readPetty, readClaim, readInvoice };

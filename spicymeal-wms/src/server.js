@@ -663,6 +663,31 @@ route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) =
 route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
 route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
 route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
+// staff purchases paid from their own pocket (head office), checked by accounts, settled and paid back by the CFO (src/expenseclaims.js)
+const EC = require('./expenseclaims');
+const EC_ALL = EC.HQ_ROLES, EC_SEE = [ACC, CFO, ADM];
+route('GET', '/api/claims/options', EC_ALL, ({ db, user }) => EC.options(db, user));
+route('GET', '/api/claims/mine', EC_ALL, ({ db, user }) => EC.myClaims(db, user));
+route('POST', '/api/claims', EC_ALL, ({ db, user, body }) => EC.createClaim(db, user, body), { maxBody: 4.4e6 });
+route('GET', '/api/claims/overview', EC_SEE, ({ db, user }) => EC.overview(db, user));
+route('GET', '/api/claims/list', EC_SEE, ({ db, user, query }) => EC.listClaims(db, user, query));
+route('GET', '/api/claims/settlements', EC_SEE, ({ db, user, query }) => EC.listSettlements(db, user, query));
+route('POST', '/api/claims/settlements', [ACC], ({ db, user, body }) => EC.createSettlement(db, user, body));
+route('GET', '/api/claims/settlements/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getSettlement(db, user, params.id));
+route('POST', '/api/claims/settlements/:id/approve', [CFO], ({ db, user, params }) => EC.approveSettlement(db, user, params.id));
+route('POST', '/api/claims/settlements/:id/reject', [CFO], ({ db, user, params, body }) => EC.rejectSettlement(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/cancel', [ACC], ({ db, user, params, body }) => EC.cancelSettlement(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/paid', [CFO], ({ db, user, params, body }) => EC.markPaid(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/match-bank', [ACC, CFO], ({ db, user, params, body }) => EC.matchBankLine(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/unmatch-bank', [ACC, CFO], ({ db, user, params, body }) => EC.undoBankMatch(db, user, params.id, body));
+route('GET', '/api/claims/files/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getPhoto(db, user, params.id));
+route('GET', '/api/claims/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getClaim(db, user, params.id));
+route('PUT', '/api/claims/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.updateClaim(db, user, params.id, body));
+route('GET', '/api/claims/:id/files', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.listPhotos(db, user, params.id));
+route('POST', '/api/claims/:id/files', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.addPhoto(db, user, params.id, body), { maxBody: 4.4e6 });
+route('POST', '/api/claims/:id/accept', [ACC], ({ db, user, params, body }) => EC.acceptClaim(db, user, params.id, body));
+route('POST', '/api/claims/:id/return', [ACC], ({ db, user, params, body }) => EC.returnClaim(db, user, params.id, body));
+route('POST', '/api/claims/:id/cancel', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.cancelClaim(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
 route('POST', '/api/ar/customers', [ACC], ({ db, user, body }) => AR.saveCustomer(db, user, null, body));
@@ -1011,6 +1036,7 @@ route('GET', '/api/ai/brief', [ADM, CFO], ({ db, user, query }) => AIB.get(db, u
 route('POST', '/api/ai/brief/write', [ADM], ({ db, user }) => AIB.writeNow(db, user));
 route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
 route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/read/claim', EC_ALL, ({ db, user, body }) => AIR.readClaim(db, user, body), { maxBody: 4.2e6 });
 route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
 route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
 // The staff handbook: everyone who signs in reads it and may ask it; managers write (src/handbook.js checks who), the administrator publishes

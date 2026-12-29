@@ -197,6 +197,24 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
   await refuse(u2, 'PUT', `/api/calendar/${ev}`, { title: 'TEST' });
   await refuse(u2, 'POST', `/api/calendar/${ev}/delete`);
   await refuse(u2, 'POST', `/api/calendar/${ev}/respond`, { response: 'YES' });
+  // a purchase paid from someone's own pocket, and its settlement, open only for that person and accounts (src/expenseclaims.js)
+  const hq1 = person('T-HQ1', null), hq2 = person('T-HQ2', null), e1 = login('u.id=?', H.linkLogin(db, hr, hq1, {}).user_id), e2 = login('u.id=?', H.linkLogin(db, hr, hq2, {}).user_id);
+  const acc = login("u.email='accounts'") || mk('ACCOUNTANT', 'test.acc');
+  const cat = db.prepare('SELECT id FROM expense_categories WHERE active=1 ORDER BY id LIMIT 1').get()?.id ?? ins('expense_categories', { name_en: 'TEST', name_ar: 'TEST', active: 1, sort_order: 1 });
+  const EC = require('../src/expenseclaims');
+  const cl = EC.createClaim(db, e1, { purchase_date: D, amount: '23.00', what: 'TEST', why: 'TEST', category_id: cat, photos: [JPEG] }).id;
+  const pid = db.prepare('SELECT id FROM ec_photos WHERE claim_id=?').get(cl).id;
+  await ok(e1, 'GET', `/api/claims/${cl}`);
+  await refuse(e2, 'GET', `/api/claims/${cl}`);
+  await refuse(e2, 'PUT', `/api/claims/${cl}`, { what: 'TEST 2' });
+  await refuse(e2, 'GET', `/api/claims/${cl}/files`);
+  await refuse(e2, 'GET', `/api/claims/files/${pid}`);
+  await refuse(e2, 'POST', `/api/claims/${cl}/files`, { data: JPEG });
+  await refuse(e2, 'POST', `/api/claims/${cl}/cancel`, { reason: 'TEST' });
+  EC.acceptClaim(db, acc, cl, {});
+  const es = EC.createSettlement(db, acc, { staff_id: hq1 }).id;
+  await ok(e1, 'GET', `/api/claims/settlements/${es}`);
+  await refuse(e2, 'GET', `/api/claims/settlements/${es}`);
   // a document to sign opens only for the person who uploaded it and the people asked to sign it (src/esign.js)
   const sd = require('../src/esign').upload(db, u1, { data: PNG, title: 'TEST sign' }).id;
   await ok(u1, 'GET', `/api/sign/docs/${sd}`);
