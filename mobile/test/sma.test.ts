@@ -9,7 +9,7 @@ test('spicy meal app: website links open the native screens for the administrato
   assert.deepEqual(smaRoute('#/sma-orders?status=active', 'ADMIN'), { pathname: '/sma', params: { status: 'active', tab: 'orders' } });
   assert.deepEqual(smaRoute(`#/sma-orders/${ID}`, 'ADMIN'), { pathname: '/sma/order/[id]', params: { id: ID } });
   assert.deepEqual(smaRoute('#/sma-reports?from=2026-12-01&to=2026-12-22', 'ADMIN')?.params, { from: '2026-12-01', to: '2026-12-22', tab: 'report' });
-  for (const [h, tab] of [['#/sma-menu', 'menu'], ['#/sma-pos', 'pos'], ['#/sma-branches', 'branches'], ['#/sma-coupons', 'coupons'], ['#/sma-comps', 'comps'], ['#/sma-banners', 'banners']]) {
+  for (const [h, tab] of [['#/sma-menu', 'menu'], ['#/sma-pos', 'pos'], ['#/sma-branches', 'branches'], ['#/sma-map', 'branches'], ['#/sma-coupons', 'coupons'], ['#/sma-comps', 'comps'], ['#/sma-banners', 'banners']]) {
     assert.equal(smaRoute(h, 'ADMIN')?.params.tab, tab);
   }
   assert.equal(smaRoute('#/sma', 'CFO'), null);

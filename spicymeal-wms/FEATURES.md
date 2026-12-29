@@ -1278,6 +1278,7 @@ built in steps.
     It replaces the GeoJSON upload and the typed list of area names. The street pictures come from
     `https://tile.openstreetmap.org`, the only outside address the site's security policy allows for pictures; the
     street data is `public/sma-streets.json` (OpenStreetMap and Overture Maps, ODbL).
+    Areas are drawn on the website; the phone app's link opens its Branches tab.
   - **First-order gift:** a promo code marked so is applied by the app itself for a customer who has never ordered, once
     per phone number. One can be on at a time, and it cannot make an order free.
 - **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
