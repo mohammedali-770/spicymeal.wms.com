@@ -11,11 +11,19 @@ const LANG = getLang();
 const AR = {
   // branch invoice photos read by AI
   'Reading the invoice…': 'جارٍ قراءة الفاتورة…',
+  'Only a branch reads its invoice photos with AI': 'الفرع وحده يقرأ صور فواتيره بالذكاء الاصطناعي',
+  'This does not look like an invoice': 'هذا لا يبدو فاتورة',
   'Filled from the photo. Check the number and the total against the paper before you save.': 'عُبّئت من الصورة. راجع الرقم والإجمالي مع الورقة قبل الحفظ.',
   'Could not read the photo.': 'تعذّرت قراءة الصورة.',
   'Type the total and the number.': 'اكتب الإجمالي والرقم.',
   'The invoice is dated': 'الفاتورة مؤرخة في',
   'Read the branches’ supplier invoice photos: number and total prefilled (branches)': 'قراءة صور فواتير الموردين في الفروع: تعبئة الرقم والإجمالي مسبقًا (الفروع)',
+  // branch invoices: server messages
+  'Rule not found': 'القاعدة غير موجودة',
+  'This supplier was switched off': 'هذا المورد موقوف',
+  'Choose at most two months': 'اختر شهرين على الأكثر',
+  'Too many lines (3,000 at most)': 'عدد السطور كبير جدًا (3,000 على الأكثر)',
+  'Statement not found': 'الكشف غير موجود',
   // ── Branch supplier invoices by photo (29 Dec 2026): the branch screen, the office screen, the order gate ──
   'Invoice Photos': 'صور الفواتير', 'Branch Invoices': 'فواتير الفروع',
   'Photograph every supplier invoice that arrives at the branch. The daily order waits for them.': 'صوّر كل فاتورة مورد تصل إلى الفرع. الطلب اليومي ينتظرها.',
