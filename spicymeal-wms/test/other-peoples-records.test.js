@@ -229,6 +229,7 @@ const SHARED = [
   [/^\/api\/ai\/mail\//, 'opens the message through the mailbox rules (aimail.test.js)'],
   [/^\/api\/(item-suppliers|supplier-contacts|supplier-scores|quotes\/files|factory\/recipes|menu-recipes|drivers|tasks|branches|items)\//, 'shared by the stores: suppliers, recipes, drivers, routes, item pictures'],
   [/^\/api\/maint\/assets\/:id\/(scan|report)$/, 'anyone who scans the label may see the simple page and report a problem'],
+  [/^\/api\/help\/videos\/:key\/file$/, 'the teaching videos are the same for everyone in the head office (helpvideos.test.js)'],
 ];
 test('every address with an id that a role below head office can reach is tried above or explained', () => {
   const below = ['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE', 'CASH_COLLECTOR', 'MARKETING', 'CALL_CENTER', 'GR_OFFICER', 'SCREEN'];
