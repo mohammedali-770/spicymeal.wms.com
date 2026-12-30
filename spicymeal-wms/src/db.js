@@ -2993,7 +2993,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL + require('./branchinvoices').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 

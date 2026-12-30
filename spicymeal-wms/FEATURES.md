@@ -228,6 +228,35 @@ Each person has their own login and sees only the applications and screens their
   cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
+- **Branch supplier invoices by photo** (bread, buns and drinks delivered straight to a branch with a daily invoice; about 90 a month
+  per branch). Instead of typing each into the VAT schedule:
+  - **Rules** (accountant or CFO, Branch Invoices → Suppliers & rules): which supplier delivers to every branch or to one branch, how
+    many invoices a delivery day brings, and the delivery weekdays. A branch's own row wins over the general one (0 = not served).
+    With no rules nothing is expected and no order is held up.
+  - **The branch** (Invoice Photos, also under Orders & Delivery): one card per supplier expected that day. For each invoice: a photo,
+    the total as printed (VAT included) and, if readable, the invoice number. **No delivery today** when nothing came. An invoice from a
+    supplier that was not expected can still be added. Photos can be added or cancelled (with a reason) up to 7 days back; a cancelled
+    invoice that is already on a supplier statement is the accountant's to settle first.
+  - **The order gate.** The daily order to the warehouse and factory cannot be *sent* (drafts are fine) while an expected supplier of the
+    day has neither a photo nor a "No delivery" mark. From 15:00 Riyadh the day checked is today; before that it is yesterday, so an
+    early order is not stopped by bread that has not arrived yet, and a branch that skipped yesterday cannot order this morning either.
+    The branch home page, the order screen and the refusal itself name the suppliers and link to the photos. Also on the phone app
+    (same server rule).
+  - **Statements** (accountant or CFO): choose the supplier and period, upload the statement as Excel or CSV or paste its lines, check
+    which column is the date, branch, invoice number and amount, then import. Each line is matched to a photo by invoice number, else by
+    the same amount in the same branch on the same day (one day off allowed). Results: Agrees, Amount differs (over SAR 0.10), No photo,
+    Listed twice (in this statement or an earlier one), Credit note (money back from the supplier, nothing to look at); our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
+    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole;
+    the same statement is not taken twice. Accounts can cancel a wrong photo that is on a statement: its line shows No photo again.
+  - **Problems** (accountant, CFO, HR manager; the administrator and General Manager read): every morning at 9 Riyadh the day before is
+    judged for every branch; fewer or more photos than expected (without a "No delivery" mark) become an alert, the branch is told to add
+    the missing photo, and accounts and HR get one summary. Alerts and statement lines are settled with a note.
+  - **Month board**: expected against uploaded invoices per branch, days with nothing, fewer, more and "No delivery".
+  - **Invoices** (all head-office readers): filter by dates, branch, supplier and state; the accountant opens the photo to confirm or
+    correct the number and total; Excel gives the list for the VAT schedule. Nothing is posted to the books or to payables from here.
+  - Assumptions made while the supplier examples were awaited (Ahmed, 29 Dec 2026): one photo per supplier opens the gate (the full
+    count is only reported); the 15:00 switch; 7 days back; HR manager works the problems with accounts; statements as Excel/CSV/paste
+    with free column order; no QR or OCR reading of the invoice.
 
 ## Production (the factory)
 
