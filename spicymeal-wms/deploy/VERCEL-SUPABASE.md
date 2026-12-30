@@ -161,7 +161,8 @@ shows the exact addresses to enter at Meta and Google.
 - Instagram needs a professional account inside the business portfolio that owns the Meta app. New Meta apps only offer "Unified login":
   its configuration needs `instagram_basic`, `instagram_manage_messages` and `instagram_manage_comments`, the Instagram account as asset and
   a system-user token that never expires. Add the sign-in address there, and the webhook with the fields `messages` and `comments`.
-  "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
+  To publish the posts of the Post plan, add `instagram_content_publish` and `pages_read_engagement` to that configuration and connect again;
+  the files need the file storage (`MS_STORAGE_URL`, `MS_STORAGE_KEY`), from which Instagram fetches them. "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
 

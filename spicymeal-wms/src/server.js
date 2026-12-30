@@ -87,6 +87,7 @@ const PROB = require('./problems');
 const MR = require('./mktresults');
 const LK = require('./links');
 const SOC = require('./social');
+const IGP = require('./igpublish');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
 const SOCP = require('./socialpages');
@@ -1118,13 +1119,23 @@ route('POST', '/api/stamps/branch/cards/:id/link', [BR], ({ db, user, params, bo
 route('POST', '/api/stamps/branch/cards/:id/stamp', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return STAMP.give(db, user, params.id, body); });
 route('POST', '/api/stamps/branch/rewards/:id/use', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { reward: params.id, code: body.code }); return STAMP.useReward(db, user, params.id); });
 route('POST', '/api/stamps/branch/undo', [BR], ({ db, user, body }) => STAMP.undo(db, user, body));
-// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
+// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING)
 const IGR = [ADM, MKT];
 route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
 route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db, user));
 route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
+// publishing a post from here: its pictures and videos (sent in parts), their order, and the time it goes out
+route('GET', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params }) => IGP.forPost(db, user, params.id));
+route('POST', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params, body }) => IGP.schedule(db, user, params.id, body));
+route('DELETE', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params }) => IGP.unschedule(db, user, params.id));
+route('POST', '/api/instagram/posts/:id/files', IGR, ({ db, user, params, body }) => IGP.startFile(db, user, params.id, body));
+route('PUT', '/api/instagram/posts/:id/files', IGR, ({ db, user, params, body }) => IGP.orderFiles(db, user, params.id, body));
+route('POST', '/api/instagram/files/:id/parts/:n', IGR, ({ db, user, params, body }) => IGP.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('POST', '/api/instagram/files/:id/finish', IGR, ({ db, user, params }) => IGP.finish(db, user, params.id));
+route('GET', '/api/instagram/files/:id', IGR, ({ db, user, params }) => IGP.getFile(db, user, params.id));
+route('DELETE', '/api/instagram/files/:id', IGR, ({ db, user, params }) => IGP.removeFile(db, user, params.id));
 // the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
 route('GET', '/api/instagram/comments', IGR, ({ db, user, viewed, query }) => CP.list(db, user, query, { masked: !!viewed }));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
@@ -1804,6 +1815,8 @@ function createServer({ dbFile, timers = true }) {
       await step('LazyWait check', 1e3, () => LWA.watch(db));
       await step('Morning sales alerts', 1e3, () => SIA.tellMorning(db));
       await step('WhatsApp sending', 5e3, async () => { await WA.processOutbox(db, { deadline: until - 2e3 }); return false; });
+      // Instagram posts whose time has come (or comes within the hour). It mostly waits for Instagram, so it runs beside the rest.
+      const posts = left() > 10e3 ? IGP.minute(db, { deadline: until - 5e3 }).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Instagram posts', e)) : null;
       // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
       // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
       const social = left() > 10e3 ? SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e)) : null;
@@ -1846,6 +1859,7 @@ function createServer({ dbFile, timers = true }) {
       // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
       await step('Wallet cards', 3e3, async () => { await STAMPW.push(db); return false; });
       if (left() > 2e3) await crmAfterNight();
+      if (posts) await posts;
       if (social) await social;
       if (mailed) await mailed;
     } finally { PROB.beat(db, 'minute'); }

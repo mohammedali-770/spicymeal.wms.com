@@ -1,10 +1,11 @@
 'use strict';
 // Instagram marketing (@spicymeal): the post plan, comments waiting for a reply, the weekly check and the branches post.
-// The ERP never logs in to Instagram, never posts and never replies. Marketing copies the text from here, does it on
-// Instagram, and records what happened (link, likes, replied). Administrator and Marketing only.
+// A post that Marketing gives its files and a time is published by the ERP (src/igpublish.js); any other post is put on Instagram
+// by hand, and what happened is recorded here (link, likes). Administrator and Marketing only.
 const S = require('./services');
 const { AppError, bad, notFound, now } = S;
 const STARTER = require('./igstarter');
+const PUB = require('./igpublish');
 
 const ADM = 'ADMIN', MKT = 'MARKETING';
 const must = (u) => { if (!u || ![ADM, MKT].includes(u.role)) throw new AppError(403, 'Only the administrator or marketing can do this'); };
@@ -53,7 +54,8 @@ function listPosts(db, user, q = {}) {
   must(user);
   const from = isDate(q.from) ? q.from : S.addDays(S.today(), -30);
   const to = isDate(q.to) ? q.to : S.addDays(S.today(), 60);
-  return { from, to, posts: db.prepare('SELECT * FROM ig_posts WHERE plan_day BETWEEN ? AND ? ORDER BY plan_day, id').all(from, to) };
+  const plans = PUB.plans(db, from, to);
+  return { from, to, posts: db.prepare('SELECT * FROM ig_posts WHERE plan_day BETWEEN ? AND ? ORDER BY plan_day, id').all(from, to).map((p) => ({ ...p, publish: plans[p.id] || null })) };
 }
 
 function postFields(b, old = {}) {
@@ -94,6 +96,10 @@ function savePost(db, user, pid, body = {}) {
     const old = db.prepare('SELECT * FROM ig_posts WHERE id=?').get(S.id(pid, 'post'));
     if (!old) throw notFound('Post not found');
     const f = postFields(body, old);
+    // a post on the schedule goes out as it was when it got its time
+    if (PUB.WAITING.concat('PUBLISHING').includes(PUB.planOf(db, old.id)?.state) && ['plan_day', 'kind', 'caption_ar', 'caption_en', 'hashtags', 'status'].some((k) => (f[k] ?? null) !== (old[k] ?? null))) {
+      throw S.conflict('This post is scheduled. Take it off the schedule first, then change it.');
+    }
     db.prepare(`UPDATE ig_posts SET plan_day=?, kind=?, theme=?, title=?, caption_ar=?, caption_en=?, hashtags=?, visual_brief=?, status=?, post_url=?, posted_at=?, likes=?, comments=?, views=?, notes=?, updated_at=? WHERE id=?`)
       .run(f.plan_day, f.kind, f.theme, f.title, f.caption_ar, f.caption_en, f.hashtags, f.visual_brief, f.status, f.post_url, f.posted_at, f.likes, f.comments, f.views, f.notes, now(), old.id);
     if (old.status !== f.status) S.audit(db, user, 'IG_POST_STATUS', 'ig_posts', old.id, `Instagram post ${old.title}: ${old.status} → ${f.status}`);

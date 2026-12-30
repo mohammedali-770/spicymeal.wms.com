@@ -38,7 +38,8 @@ export function mktRoute(href: string, role: string | undefined): NativeRoute | 
 
 // ── shapes (GET /api/instagram*, /api/marketing/*) ──
 export interface IgPost { id: number; plan_day: string; kind: string; theme: string; title: string; caption_ar: string | null; caption_en: string | null; hashtags: string | null;
-  visual_brief: string | null; status: string; post_url: string | null; posted_at: string | null; likes: number | null; comments: number | null; views: number | null; notes: string | null }
+  visual_brief: string | null; status: string; post_url: string | null; posted_at: string | null; likes: number | null; comments: number | null; views: number | null; notes: string | null;
+  publish?: { state: string; publish_at: string; error: string | null } | null }
 export interface IgWeek { week_start: string; week_end: string; topics: { topic: string; n: number }[]; branches: { branch_name: string; n: number; complaints: number }[];
   open_complaints: number; posted: number; likes: number; planned: number }
 export interface IgOverview { today: string; last_posted: string | null; days_since_post: number | null; next: IgPost[]; overdue: number; open_comments: number;

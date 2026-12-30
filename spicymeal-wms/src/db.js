@@ -2300,7 +2300,7 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 -- Instagram marketing (src/instagram.js): the post plan, comments waiting for a reply, weekly checks and branch details
--- for the branches post. The ERP never posts or replies on Instagram itself; marketing copies the text and does it there.
+-- for the branches post. A post goes out by itself only when a person gave it a time (ig_publish, src/igpublish.js).
 CREATE TABLE IF NOT EXISTS ig_posts (
   id INTEGER PRIMARY KEY,
   plan_day TEXT NOT NULL,
@@ -2324,6 +2324,44 @@ CREATE TABLE IF NOT EXISTS ig_posts (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_posts_day ON ig_posts(plan_day);
+CREATE TABLE IF NOT EXISTS ig_post_files (       -- the pictures and videos of a post, kept in the file storage (src/igpublish.js)
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES ig_posts(id),
+  sort INTEGER NOT NULL DEFAULT 1,
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  seconds INTEGER,
+  file_key TEXT NOT NULL UNIQUE,
+  parts INTEGER NOT NULL,
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ig_post_files_post ON ig_post_files(post_id, status);
+CREATE TABLE IF NOT EXISTS ig_publish (          -- a post that a person gave a time: how far its publishing is
+  post_id INTEGER PRIMARY KEY REFERENCES ig_posts(id),
+  account_id INTEGER NOT NULL REFERENCES social_accounts(id),
+  publish_at TEXT NOT NULL,
+  english INTEGER NOT NULL DEFAULT 0,            -- 1: the English caption goes under the Arabic one
+  state TEXT NOT NULL DEFAULT 'SCHEDULED' CHECK (state IN ('SCHEDULED','PREPARING','READY','PUBLISHING','DONE','FAILED')),
+  next_at TEXT NOT NULL,                         -- when it is looked at next
+  claim TEXT,                                    -- the server that is working on it
+  tries INTEGER NOT NULL DEFAULT 0,
+  children TEXT,
+  container_id TEXT,
+  made_at TEXT,
+  sent_at TEXT,
+  media_id TEXT,
+  error TEXT,
+  scheduled_by INTEGER REFERENCES users(id),
+  scheduled_at TEXT NOT NULL,
+  done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ig_publish_next ON ig_publish(state, next_at);
 CREATE TABLE IF NOT EXISTS ig_comments (
   id INTEGER PRIMARY KEY,
   post_url TEXT,
