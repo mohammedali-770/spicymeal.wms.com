@@ -392,7 +392,9 @@ async function BankBook(main) {
   const [r, o] = await Promise.all([GET('/api/gl/bank'), bkOpts()]);
   const can = canBook();
   const other = (a) => a.grp !== 'CASH' || !String(a.sys_key || '').startsWith('BANK:');
-  main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? '<button class="btn" id="rule-new">New rule</button>' : '') + `<div class="stack">
+  const anbRules = ['POS MD_MR_FEE', 'POS MD_VAT', 'POS MD_'].filter((w) => !r.rules.some((x) => x.contains.toLowerCase() === w.toLowerCase()));
+  main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? `${anbRules.length ? '<button class="btn" id="rule-anb">Add the ANB card machine rules</button>' : ''}<button class="btn" id="rule-new">New rule</button>` : '') + `<div class="stack">
+    ${can && anbRules.length ? '<div class="note"><b>ANB card machines.</b> <span>One click adds three rules for how ANB writes its card machine lines: the settlement (“POS MD_…”) to the card money the tills booked, the fee (“POS MD_MR_FEE”) to bank charges and the VAT on the fee (“POS MD_VAT”) to input VAT. Transfers between our own accounts are paired on the Bank Statement screen and never show here.</span></div>' : ''}
     <div class="card"><div class="card-h"><h2><span>${say('Waiting', 'بانتظار القيد')}</span> · <span data-noi18n>${r.lines.length}</span></h2></div>${r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank</th><th>Description</th><th class="num">In (SAR)</th><th class="num">Out (SAR)</th><th>Book to</th></tr></thead><tbody>
       ${r.lines.map((l) => `<tr><td class="nowrap" data-noi18n>${fmtDate(l.txn_date)}</td><td data-noi18n>${esc(l.account_name)}</td><td><span data-noi18n>${esc(l.description)}</span>${l.reference ? `<div class="muted code" data-noi18n>${esc(l.reference)}</div>` : ''}${l.full_h > l.amount_h ? `<div class="muted"><span>What is left after matching. Whole line (SAR)</span>: <span data-noi18n>${amt(l.full_h)}</span></div>` : ''}</td>
         <td class="num">${l.direction === 'CREDIT' ? amt(l.amount_h) : ''}</td><td class="num">${l.direction === 'DEBIT' ? amt(l.amount_h) : ''}</td>
@@ -414,6 +416,7 @@ async function BankBook(main) {
     ...(x ? [{ name: 'active', label: 'In use', value: x.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No']] }] : [])],
   save: async (v) => { const res = await api(x ? 'PUT' : 'POST', x ? `/api/gl/bank-rules/${x.id}` : '/api/gl/bank-rules', { ...v, active: v.active === undefined ? true : v.active === '1' }); toast(res.booked ? `Rule saved: ${res.booked} line(s) booked` : 'Rule saved'); router(); } });
   const nb = $('#rule-new', main); if (nb) nb.onclick = () => ruleForm(null);
+  const ab = $('#rule-anb', main); if (ab) ab.onclick = () => busy(ab, async () => { const res = await api('POST', '/api/gl/bank-rules/anb'); toast(res.added ? `${res.added} rule(s) added, ${res.booked} line(s) booked` : 'The rules are already here'); router(); });
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-book]'), rb = e.target.closest('[data-rule]'), ub = e.target.closest('[data-unbook]');
     if (rb) return ruleForm(r.rules.find((x) => String(x.id) === rb.dataset.rule));
