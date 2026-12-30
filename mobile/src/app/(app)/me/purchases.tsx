@@ -92,7 +92,7 @@ export default function MyPurchases() {
           <Stat value={sar(d.paid_h)} label={t('Paid back (SAR)')} />
         </Stats>
         {d.claims.length ? d.claims.map((c) => {
-          const [w, tone] = ecStage(c.stage);
+          const [w, tone] = ecStage(c.stage, c.waits_admin);
           return (
             <Card key={c.id} bodyStyle={{ gap: space.sm }}>
               <View style={[os.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>

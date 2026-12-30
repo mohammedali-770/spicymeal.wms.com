@@ -1,6 +1,6 @@
 // One staff purchases settlement, native (the website's SettlementView): who is paid back and their bank details from
 // the HR file, the purchases in it, totals, who prepared, approved and paid it. The CFO approves, returns, records the
-// payment or pays from the bank statement; accounts cancel one still waiting and tie a paid one to its bank line.
+// payment or pays from the bank statement; the administrator approves one with the CFO's own purchases; accounts cancel one still waiting and tie a paid one to its bank line.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -29,7 +29,7 @@ export default function SettlementScreen() {
   if (r.isPending) return <Screen>{top}<Loading /></Screen>;
   if (r.isError) return <Screen>{top}<Failed error={r.error} retry={() => { void r.refetch(); }} /></Screen>;
   const s = r.data, can = s.can ?? { approve: false, reject: false, pay: false, cancel: false, match: false, unmatch: false }, iban = ecIban(s.pay_iban);
-  const [w, tone] = esState(s.status);
+  const [w, tone] = esState(s.status, s.waits_admin);
   const approve = () => Alert.alert(t('Approve {n}?', { n: s.code }), `${ecPerson(s, lang)} — SAR ${sar(s.total_h)}`, [
     { text: t('Cancel'), style: 'cancel' },
     { text: t('Approve'), onPress: () => { setBusy(true); api('POST', `/api/claims/settlements/${s.id}/approve`).then(() => { Alert.alert(t('Approved')); return r.refetch(); }).catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(false)); } },
@@ -74,6 +74,7 @@ export default function SettlementScreen() {
         {s.status === 'CANCELLED' ? <Note tone="bad">{`${t('Cancelled')}: ${s.reject_reason ?? ''}`}</Note> : null}
         {!s.pay_iban && !['PAID', 'CANCELLED', 'REJECTED'].includes(s.status) ? <Note tone="warn">{t("No IBAN in this person's HR file. Ask HR to add it, or pay by another way and say so when marking it paid.")}</Note> : null}
         {s.hr_iban_now && s.pay_iban && s.hr_iban_now !== s.pay_iban && s.status !== 'PAID' ? <Note tone="warn">{t('The IBAN in the HR file changed since this settlement was made. Check it before paying.')}</Note> : null}
+        {!any && say && s.waits_admin ? <Note>{t(say)}</Note> : null}
         {any ? (
           <Card bodyStyle={{ gap: space.sm }}>
             {say ? <T size="sm">{t(say)}</T> : null}

@@ -896,7 +896,11 @@ Marketing → Menu Screens.
   only by undoing the match on the settlement, and a transfer between our own accounts is never offered. Books: on the
   purchase date each accepted purchase in an approved settlement is a cost of its branch or cost centre (less VAT on a tax
   invoice, which goes to the VAT return) against **2170 Owed to staff for purchases they paid**; the payment clears that
-  against the bank account. Everyone involved is notified at each step; each record has a History box. Also in the phone
+  against the bank account. **Nobody checks their own purchase**: one an accountant recorded or paid for is accepted by
+  another accountant or the CFO (who gets the notice), and after it is accepted its owner cannot change it; a settlement
+  with the CFO's own purchases is approved or returned by the administrator, and the CFO then records the payment. A purchase whose
+  recorder and buyer leave nobody to approve it is refused when it is recorded. "Own"
+  means recorded from that login or paid by the person HR linked to it. Everyone involved is notified at each step; each record has a History box. Also in the phone
   app (Me → My Purchases; Payments → Staff Purchases).
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
