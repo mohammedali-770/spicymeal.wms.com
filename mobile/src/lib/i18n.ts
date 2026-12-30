@@ -9089,6 +9089,8 @@ const AR: Record<string, string> = {
   'Tax invoice to a company': 'فاتورة ضريبية لشركة',
   'The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.': 'تشمل مبيعات أجهزة البيع للشركات في الفرع. أما فواتير الشركات الأخرى فلا تُضاف إلا عند اختيار «كل الفروع».',
   'Tax invoice': 'فاتورة ضريبية',
+  // Signatures: the company stamp
+  'Stamp': 'ختم', 'Which stamp?': 'أي ختم؟', 'company stamp': 'ختم الشركة', 'This stamp is not available': 'هذا الختم غير متاح', 'You may not use this stamp': 'لا يحق لك استخدام هذا الختم',
 };
 
 // Messages of the server with a name or a list in them.

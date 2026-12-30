@@ -1400,6 +1400,12 @@ route('GET', '/api/sign/marks/:id/image', [], ({ db, user, params }) => ES.markI
 route('GET', '/api/sign/me/signature', [], ({ db, user }) => ES.savedImage(db, user));
 route('PUT', '/api/sign/me/signature', [], ({ db, user, body }) => ES.saveSignature(db, user, body), { maxBody: 1e6 });
 route('DELETE', '/api/sign/me/signature', [], ({ db, user }) => ES.removeSignature(db, user));
+// the company's stamps: kept by the administrator, placed by the people allowed
+route('GET', '/api/sign/stamps', [], ({ db, user }) => ES.stamps(db, user));
+route('POST', '/api/sign/stamps', ['ADMIN'], ({ db, user, body }) => ES.addStamp(db, user, body), { maxBody: 2e6 });
+route('PUT', '/api/sign/stamps/:id', ['ADMIN'], ({ db, user, params, body }) => ES.setStamp(db, user, params.id, body));
+route('DELETE', '/api/sign/stamps/:id', ['ADMIN'], ({ db, user, params }) => ES.removeStamp(db, user, params.id));
+route('GET', '/api/sign/stamps/:id/image', [], ({ db, user, params }) => ES.stampImage(db, user, params.id));
 route('GET', '/api/counts', [], ({ db, user }) => N.counts(db, user));
 route('GET', '/api/notifications', [], ({ db, user, query }) => N.listNotifications(db, user, query));
 route('POST', '/api/notifications/read', [], ({ db, user, body }) => N.markRead(db, user, body));

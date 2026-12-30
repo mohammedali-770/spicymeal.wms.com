@@ -89,6 +89,7 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  stamp: '<circle cx="12" cy="10" r="6"/><circle cx="12" cy="10" r="2.5"/><path d="M8 15l-2 6 6-3 6 3-2-6"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   video: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-3.5v9L15 13"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
