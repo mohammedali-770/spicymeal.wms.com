@@ -1817,7 +1817,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html', '/tv': '/tv.html' };
 // /tv.apk: the install file for branch TVs, too big for this server, so it sits on its GitHub release (mobile/TV.md).
 // For a new version, attach its file to its release and change this line.
-const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-1/application-6eeb06c1-35ce-417b-9dd0-8bc60d139672.apk';
+const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-3/application-a0e106c1-073f-4f7a-aa32-aa316535f4c0.apk';
 const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
 function fileTag(file) {
   const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);
