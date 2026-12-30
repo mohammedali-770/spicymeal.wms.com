@@ -306,6 +306,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   its files and goes on reporting.
   An urgent message (`TvFeed.urgent`, `urgentNow()`) goes ahead of all of that until its end time, by the TV's own
   clock: a picture or a playlist plays as usual, a text is drawn by `Notice` in `tv.tsx` (`noticeSize()` picks the size).
+- **The TV app updates itself from the ERP** (`lib/tv-update.ts`): the answer to each report names the newest version the
+  administrator uploaded in Menu Screens > TV app. `TvUpdater` decides when to download and install, `tvAppFiles` in
+  `lib/tv-files.ts` fetches the parts and goes on where it stopped, and `modules/tv-boot` (`AppUpdate.kt`) hands the
+  file to Android. Only the `preview` build (`TV_APK=1` in `eas.json`) holds the permissions for it.
 - **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
   banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
   a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged
