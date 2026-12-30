@@ -4,7 +4,7 @@
    the playlists, and the pictures and videos they play. A TV runs the ERP app and is linked to its screen by a code;
    a TV without the app opens screen.html and signs in with the screen's login. */
 
-const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos'], ['plays', 'Play log']];
+const MS_TABS = [['screens', 'Screens'], ['playlists', 'Playlists'], ['campaigns', 'Campaigns'], ['groups', 'Groups'], ['files', 'Pictures & videos'], ['plays', 'Play log'], ['app', 'TV app']];
 const MS_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
 const MS_ROTATE = { 0: 'Not turned', 90: 'Turned right (portrait)', 180: 'Upside down', 270: 'Turned left (portrait)' };
 const MS_URGENT_KIND = { TEXT: 'A text', MEDIA: 'A picture', PLAYLIST: 'A playlist' };
@@ -55,6 +55,9 @@ const MS_CMD_SURE = {
   RESTART: 'The TV stops playing for a moment and starts again, as if the app had just been opened. Use it when a screen is stuck.',
   CLEAR: 'The TV deletes its pictures and videos and downloads all of them again. The screen is empty until they have arrived, which can take several minutes on a slow line.',
 };
+// Whether a TV has the newest app, and how it will get it (src/msapp.js).
+const MS_APP_STATE = { NEWEST: ['b-RECEIVED', 'Has the newest version'], AUTO: ['b-SUBMITTED', 'Updates by itself at night'], HAND: ['b-ACCEPTED', 'Needs one OK on the TV'],
+  FAILED: ['b-REJECTED', 'The update did not work'], PLAY: ['b-DRAFT', 'Updated by Google Play'], OLD: ['b-ACCEPTED', 'Install the new file by hand once'] };
 function msCmdStatus(c) {
   if (c.status === 'DONE') return '<span class="badge b-RECEIVED">Done</span>';
   if (c.status === 'FAILED') return `<span class="badge b-REJECTED">Failed</span><div class="muted">${MS_CMD_WHY[c.note] || MS_CMD_WHY.ERROR}</div>`;
@@ -102,6 +105,7 @@ async function msTvDetails(s) {
     ['Problem', d.problem ? `${esc(MS_PROBLEM[d.problem] || 'The TV reported a problem with a file')}<div class="muted"><span>Since</span> ${time(d.problem_at)}</div>` : 'None'],
     ['App running since', time(d.up_since)],
     ['TV', plain(d.model)], ['System', plain(d.os)], ['App', plain(d.app_version)],
+    ['App updates', MS_APP_STATE[d.app_state] ? MS_APP_STATE[d.app_state][1] : '—'],
     ['Linked on', `${time(d.linked_at)}${d.linked_by_name ? ` · <span data-noi18n>${esc(d.linked_by_name)}</span>` : ''}`],
   ];
   return dialog({ title: 'TV details', ok: 'Close', cancel: null, wide: true,
@@ -154,6 +158,7 @@ async function MenuScreens(main, p, q) {
   if (tab === 'campaigns') return msCampaigns(main, top('A campaign plays a playlist on many screens for some days, for example a Ramadan offer. While it runs it plays instead of what the screens usually play, and stops by itself after its last day.'));
   if (tab === 'groups') return msGroups(main, top('A group is a set of screens with a name, for example the screens of one city. Use it to choose many screens with one click and to aim a campaign.'));
   if (tab === 'files') return msFiles(main, top('Upload the menu pictures and videos here once, then put them in playlists. Make them the size of the TV: 1920 × 1080, or 1080 × 1920 for a screen standing up.'));
+  if (tab === 'app') return msApp(main, top('The app the TVs run. Upload a new version here once, and every linked TV gets it from this system.'));
   if (tab === 'plays') return msPlays(main, top('What the screens showed: which picture or video, on which screens, how many times and for how long.', '<button class="btn" id="ms-xlsx">Excel</button>'), q);
   return msScreens(main, top('The two TV screens in each branch. Choose what each one plays and at which times; a screen picks up a change within a minute.'));
 }
@@ -607,10 +612,7 @@ async function msUpload(file, info, say, more = {}) {
   for (let n = 0; n < start.parts; n += 1) {
     say(n, start.parts);
     const data = await msReadPart(file.slice(n * start.part_size, (n + 1) * start.part_size));
-    let tries = 0;
-    for (;;) { // a part that fails on a weak connection is sent again (twice at most)
-      try { await api('POST', `/api/menu-screens/media/${start.id}/parts/${n}`, { data }); break; } catch (e) { if (!e.offline || ++tries > 2) throw e; }
-    }
+    await msSendPart(`/api/menu-screens/media/${start.id}/parts/${n}`, data);
   }
   return start.id;
 }
@@ -739,4 +741,50 @@ async function msPlayedMore(x, by, f) {
       <div class="tbl-wrap"><table class="t"><thead><tr><th>${MS_BY[into]}</th>${msPlayedHead}<th>First shown</th><th>Last shown</th></tr></thead>
         <tbody>${shown.map((y) => `<tr><td>${msPlayedWhat(y, into)}</td>${msPlayedCells(y)}<td data-noi18n>${fmtTime(y.first_at)}</td><td data-noi18n>${fmtTime(y.last_at)}</td></tr>`).join('')}</tbody></table></div>
       ${not ? `<div class="muted" style="margin-top:8px"><span>Screens that did not show it</span>: <span data-noi18n>${not}</span></div>` : ''}` });
+}
+
+// ───────────────────────── the app of the TVs ─────────────────────────
+// Sends one part, again on a weak connection (twice at most).
+async function msSendPart(path, data) {
+  for (let tries = 0; ;) { try { return await api('POST', path, { data }); } catch (e) { if (!e.offline || ++tries > 2) throw e; } }
+}
+async function msApp(main, top) {
+  const o = await GET('/api/menu-screens/app'), a = o.app;
+  const version = (v, code) => `<span data-noi18n>${esc(v)} (${code})</span>`;
+  const have = o.tvs.filter((t) => t.state === 'NEWEST').length;
+  main.innerHTML = top + `<div class="stack">
+    <div class="row no-print"><div class="muted" id="ms-app-say"></div><div class="grow"></div>
+      ${a && o.may_change ? '<button class="btn" id="ms-app-out">Take this version back</button>' : ''}
+      ${o.may_change && o.storage ? '<label class="btn primary" style="cursor:pointer"><span>Upload a new version</span><input type="file" id="ms-app-file" accept=".apk,application/vnd.android.package-archive" hidden></label>' : ''}</div>
+    ${o.storage ? '' : '<div class="note warn">The file storage is not set up on this server, so the app of the TVs cannot be kept here.</div>'}
+    <div class="tiles"><div class="card tile"><div class="v">${a ? version(a.version, a.code) : '—'}</div><div class="l">Newest version</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${a ? `${n0(have)} / ${n0(o.tvs.length)}` : '—'}</div><div class="l">TVs that have it</div></div></div>
+    ${a ? `<div class="muted"><span>Uploaded</span> <span data-noi18n>${fmtTime(a.at)}${a.by_name ? ` · ${esc(a.by_name)}` : ''} · ${msMB(a.size)}</span></div>`
+    : '<div class="note">No version was uploaded yet. When one is here, the TVs find it by themselves.</div>'}
+    <div class="note">A TV downloads the new version at night, between 4 and 6 in the morning or in the closed hours of its screen, and then installs it. On an older TV somebody presses OK once with the remote. To update a TV at once, press Back on its remote and choose Search for updates.</div>
+    <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Screen</th><th>TV</th><th>Version on the TV</th><th>Update</th><th>Last report</th></tr></thead><tbody>
+      ${o.tvs.map((t) => `<tr><td data-noi18n>${esc(t.branch_name)} · ${t.slot}${t.name ? ` · ${esc(t.name)}` : ''}</td>
+        <td data-noi18n>${esc(t.model || '—')}${t.os ? `<div class="muted">${esc(t.os)}</div>` : ''}</td><td data-noi18n>${esc(t.app_version || '—')}</td>
+        <td>${MS_APP_STATE[t.state] ? `<span class="badge ${MS_APP_STATE[t.state][0]}">${MS_APP_STATE[t.state][1]}</span>` : '—'}</td>
+        <td data-noi18n>${t.last_seen_at ? fmtTime(t.last_seen_at) : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No TV is linked yet</td></tr>'}</tbody></table></div></div></div>`;
+  $('#ms-app-file')?.addEventListener('change', async (e) => {
+    const input = e.target, file = input.files[0], line = $('#ms-app-say'); input.value = '';
+    if (!file) return;
+    input.disabled = true;
+    try {
+      const info = await ApkInfo.read(file);
+      if (!await modal({ title: 'Upload a new version', ok: 'Upload', body: `<p><span>Version</span> <b>${version(info.version, info.code)}</b> · <span data-noi18n>${msMB(file.size)}</span></p>
+        <p>Every linked TV gets this version. A TV cannot go back to an older one, so try the file on one TV first.</p>` })) return;
+      const up = await api('POST', '/api/menu-screens/app', { ...info, size: file.size });
+      for (let n = 0; n < up.parts; n += 1) {
+        line.textContent = `${tr('Uploading')}: ${Math.round((n / up.parts) * 100)}%`;
+        await msSendPart(`/api/menu-screens/app/${up.id}/parts/${n}`, await msReadPart(file.slice(n * up.part_size, (n + 1) * up.part_size)));
+      }
+      toast('Uploaded. The TVs get it tonight.'); router();
+    } catch (x) { toast(x.message, true); } finally { input.disabled = false; line.textContent = ''; }
+  });
+  $('#ms-app-out')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    if (!await modal({ title: 'Take this version back', ok: 'Take it back', okClass: 'danger', body: '<p>TVs that have not installed it yet leave it alone. TVs that have it keep it. To replace it there, upload a newer version.</p>' })) return;
+    await api('POST', `/api/menu-screens/app/${a.id}/withdraw`); toast('Taken back'); router();
+  }));
 }

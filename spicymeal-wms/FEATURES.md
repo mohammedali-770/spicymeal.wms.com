@@ -79,7 +79,7 @@ Each person has their own login and sees only the applications and screens their
 - **Clear permission messages on iPhone.** When the app asks for the camera, photos, location or printers, the message says
   exactly what it is for, in Arabic on an Arabic phone and in English otherwise.
 - **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
-  there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
+  there as a draft. The app asks to display over other apps only on a menu screen (to open by itself after a power cut), and asks for "Nearby devices" only when a till looks for its
   printer.
 - **Screens refresh themselves.** Waiting screens check every 20 seconds and reload quietly only when something
   changed, and never while you are typing.
@@ -775,9 +775,21 @@ Marketing → Menu Screens.
   reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
   ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
-  screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
-  that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
-  cut. If drawing ever fails, the screen starts again after 5 seconds.
+  screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
+  screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
+  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+- **Updates of the TV app, from the ERP itself** (`src/msapp.js`, table `ms_apps`; tab **TV app**; `mobile/src/lib/tv-update.ts`).
+  The administrator uploads a new install file (`.apk`) once. The page reads its version in the browser
+  (`public/apkinfo.js`) and refuses a file of another app, one that cannot update itself, or one that is not newer. The
+  file is kept in the file storage in 3 MB parts, and only the newest version is kept. Every report of a TV answers with
+  the newest version; a TV that is behind downloads it between 4 and 6 in the morning or in the closed hours of its
+  screen (after a day at any hour, for a TV that is off at night), checks each part, installs it and opens again.
+  Android accepts only a file signed with the same key. Android 12 and newer need nobody at the TV, once "Open by itself
+  after a power cut" was allowed; an older one needs one OK. Behind the remote's Back button there is **Search for
+  updates**, then **Update now**. The tab lists every linked TV with its version and how it updates, and so do the TV's
+  **Details**; marketing sees the tab, only the administrator uploads or takes a version back. The build for Google Play does
+  not hold these permissions and is updated by Google Play. Routes: `GET`/`POST /api/menu-screens/app`,
+  `POST …/app/:id/parts/:n`, `POST …/app/:id/withdraw`, and `GET /api/tv/app` for the TV.
 - **Watching the screens** (`src/mswatch.js`). A screen in a browser is offline after 3 silent minutes, a linked TV after
   two missed reports (12 minutes). With each report the TV app also says how it is doing: free room, how many files of
   its content it has, what last went wrong with a file (no room, damaged, missing, could not be downloaded, cannot be

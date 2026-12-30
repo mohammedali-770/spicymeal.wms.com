@@ -798,3 +798,22 @@ test('tv: an urgent text is counted, and closed hours are not', async () => {
   assert.ok(Math.abs(last.get('menu')!.s - 300) <= 30, JSON.stringify(last.get('menu')));
   r.tv.stop();
 });
+
+test('tv: the updater hears of the newest version with each report, and the report says how this TV updates', async () => {
+  const r = rig({ ...EMPTY_SAVED, token: 't'.repeat(64) });
+  const heard: unknown[] = []; let cleared = 0;
+  const beat = r.deps.net.beat;
+  r.deps.net.beat = async (...a) => ({ ...(await beat(...a)), app: { code: 7, version: '1.1.0' } });
+  const updater = { says: null as string | null, heard: async (...a: unknown[]) => { heard.push(a); updater.says = 'AUTO'; throw new Error('must not matter'); }, clear: async () => { cleared += 1; } };
+  r.deps.updater = updater;
+  await r.tv.start(); await r.settle();
+  assert.equal(r.beats[0].app, undefined);
+  assert.deepEqual(heard[0], [{ code: 7, version: '1.1.0' }, 't'.repeat(64), r.now + 7000, false]);
+  await r.run(300e3);
+  assert.equal(r.beats[1].app, 'AUTO');
+  assert.equal(r.tv.view.kind, 'playing');
+  r.state.refuse = new TvError(401, 'x', 'UNLINKED');
+  await r.run(300e3);
+  assert.equal(cleared, 1);
+  await r.tv.leave(); assert.equal(cleared, 2);
+});

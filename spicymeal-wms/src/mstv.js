@@ -19,6 +19,7 @@ const MS = require('./menuscreens');
 const MSS = require('./msstore');
 const { PROBLEMS } = require('./mswatch');
 const MSL = require('./msplays');
+const MSA = require('./msapp');
 
 const CODE_MINUTES = 15;          // how long a code on the TV can be used
 const CHECK_SECONDS = 5;          // how often a waiting TV asks whether it was linked
@@ -181,6 +182,8 @@ function seen(db, d, s, query = {}) {
   const playing = says ? short(query.playing, 120) : d.last_playing;
   db.prepare('UPDATE ms_devices SET last_seen_at=?, last_playing=?, feed_version=COALESCE(?, feed_version), app_version=COALESCE(?, app_version) WHERE id=?')
     .run(at, playing, short(query.version, 32), short(query.app_version, 40), d.id);
+  // whether its app can bring itself up to date (src/msapp.js); an app from before that does not say
+  if (MSA.SAYS.includes(query.app)) db.prepare('UPDATE ms_devices SET app_update=? WHERE id=?').run(query.app, d.id);
   if (says) db.prepare('UPDATE ms_screens SET last_seen_at=?, last_playing=? WHERE id=?').run(at, playing, s.id);
   else db.prepare('UPDATE ms_screens SET last_seen_at=? WHERE id=?').run(at, s.id);
   health(db, d, query, at);
@@ -235,7 +238,7 @@ async function beat(db, tokenHash, query = {}, store = MSS.fromEnv(), body = {})
   const f = MS.feedBody(db, s);
   inSync(db, d, query, f.version);
   const out = { ...(kept ? { plays_ok: true } : {}), screen: f.screen, version: f.version, ...timing, feed_url: null, version_url: null, server_time: new Date().toISOString(),
-    cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s) };
+    cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s), app: MSA.heard(db) };
   if (store && s.feed_key) {
     try {
       let links = await store.sign([feedFile(s.feed_key), versionFile(s.feed_key)], FEED_LINK_SECONDS);
@@ -258,6 +261,13 @@ function feed(db, tokenHash, query = {}) {
   const f = MS.feedBody(db, s);
   inSync(db, d, query, f.version);
   return { ...f, ...timing, server_time: new Date().toISOString(), cmd_seq: Number(s.cmd_seq) || 0, commands: takeCommands(db, d, s) };
+}
+
+/** The newest version of the app and where to download it (src/msapp.js): asked when the TV is about to download it, or
+ *  when somebody presses "Search for updates" on the TV. */
+function appFor(db, tokenHash, store = MSS.fromEnv()) {
+  deviceOf(db, tokenHash);
+  return MSA.forTv(db, store);
 }
 
 // the files this screen plays, by their key
@@ -309,5 +319,5 @@ async function mediaPart(db, tokenHash, key, partNo, store = MSS.fromEnv()) {
   return { ...f, mime, keep: true };
 }
 
-module.exports = { pairStart, pairCheck, linkTv, unlinkTv, publishFeeds, beat, feed, links, mediaPart, deviceOf, dropShot, settleCommands,
+module.exports = { pairStart, pairCheck, linkTv, unlinkTv, publishFeeds, beat, feed, links, mediaPart, appFor, deviceOf, dropShot, settleCommands,
   CODE_MINUTES, POLL_SECONDS, BEAT_SECONDS, PICKUP_MINUTES, ANSWER_MINUTES, feedFile, versionFile, versionText };

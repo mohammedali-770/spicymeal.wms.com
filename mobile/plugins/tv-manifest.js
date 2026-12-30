@@ -27,11 +27,19 @@ const OPTIONAL_FEATURES = [
 const TV_CATEGORY = 'android.intent.category.LEANBACK_LAUNCHER';
 const BANNER = '@drawable/tv_banner';
 
+// The install file for TVs brings itself up to date from the ERP (src/lib/tv-update.ts). Google Play does not allow an app
+// from its store to do that, so only that build asks for these two permissions (TV_APK in eas.json, profile preview).
+const UPDATE_PERMISSIONS = ['android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'];
+
 const named = (list, name) => (list || []).find((x) => x && x.$ && x.$['android:name'] === name);
 
 // Returns the same manifest object, changed in place. Safe to run twice.
-function tvManifest(manifest) {
+function tvManifest(manifest, { updates = false } = {}) {
   const root = manifest.manifest;
+  if (updates) {
+    root['uses-permission'] = root['uses-permission'] || [];
+    for (const name of UPDATE_PERMISSIONS) if (!named(root['uses-permission'], name)) root['uses-permission'].push({ $: { 'android:name': name } });
+  }
   root['uses-feature'] = root['uses-feature'] || [];
   for (const name of OPTIONAL_FEATURES) {
     const have = named(root['uses-feature'], name);
@@ -52,4 +60,4 @@ function tvManifest(manifest) {
   return manifest;
 }
 
-module.exports = { tvManifest, OPTIONAL_FEATURES, TV_CATEGORY, BANNER };
+module.exports = { tvManifest, UPDATE_PERMISSIONS, OPTIONAL_FEATURES, TV_CATEGORY, BANNER };
