@@ -2,7 +2,8 @@
 // Marketing: short links, their QR codes and the public link page. Administrator and Marketing.
 //
 //   /go/<code>   sends the visitor on to the link's address. The code never changes (it is printed); the address behind it can.
-//   /links       the link page: every link marked "on the link page", in Arabic and English, for the Instagram profile.
+//   /links       the link page: every link marked "on the link page", in Arabic and English.
+//   /api/public/links   the same links as JSON. The public website shows them on its own links page (the one for the profiles).
 // A link is never deleted, because a printed QR code may still be scanned: it is switched off, or it ends on its last day, and
 // then opens the link page instead. Visits are counted per link and day (Riyadh), and apart for the QR code. Nothing about the
 // visitor is kept: no address, device or cookie. Programs that only fetch a preview of the page are not counted.
@@ -29,12 +30,17 @@ function text(v, field, max, required) {
 /** ON, OFF (switched off) or ENDED (after its last day). */
 const state = (l, d = today()) => (!l.active ? 'OFF' : l.last_day && l.last_day < d ? 'ENDED' : 'ON');
 
-/** Where a link goes: a full https address, or a page of this system that anyone can open. */
+/** Where a link goes: a full https address, a page of this system that anyone can open, or a phone number (kept as tel:). */
 function target(v) {
   const s = text(v, 'The address it opens', 1000, true);
   if (/^\/info(\/[a-z]+)?$/.test(s)) return s;
+  if (/^(tel:)?\s*\+?[\d\s()-]+$/i.test(s)) {
+    const phone = s.replace(/[^\d+]/g, '');
+    if (!/^\+?\d{7,15}$/.test(phone)) throw bad('Write the phone number in full, 7 to 15 digits');
+    return `tel:${phone}`;
+  }
   let u; try { u = new URL(s); } catch { u = null; }
-  if (!u || u.protocol !== 'https:' || !u.hostname.includes('.') || u.username || u.password) throw bad('Write the full address, starting with https://');
+  if (!u || u.protocol !== 'https:' || !u.hostname.includes('.') || u.username || u.password) throw bad('Write the full address, starting with https://, or a phone number');
   if (/^\/(go\/|links\/?$)/.test(u.pathname) && ownHosts().includes(u.host)) throw bad('A short link cannot open another short link or the link page');
   return u.href;
 }
@@ -59,7 +65,7 @@ function list(db, user, base) {
     .map((l) => ({ ...l, state: state(l, d), ...figures(l.id) }));
   const rank = { ON: 0, ENDED: 1, OFF: 2 };
   links.sort((a, b) => rank[a.state] - rank[b.state] || b.month.visits - a.month.visits || b.id - a.id);
-  return { base, today: d, links, page: figures(PAGE),
+  return { base, page_url: pageUrl(), today: d, links, page: figures(PAGE),
     offers: db.prepare('SELECT id, name, start_day, end_day FROM mkt_offers ORDER BY start_day DESC, id DESC LIMIT 200').all(),
     pages: db.prepare('SELECT slug, title_ar, title_en FROM social_pages WHERE published=1 ORDER BY slug').all().map((p) => ({ ...p, path: `/info/${p.slug}` })) };
 }
@@ -121,6 +127,29 @@ function save(db, user, lid, body = {}) {
   });
 }
 
+// the links every restaurant's page needs, so that Marketing starts from a full page; the website shows the same list by itself until then
+const USUAL = [
+  ['iphone', 'iPhone app', 'https://apps.apple.com/sa/app/spicy-meal-sa/id6836319823', 'حمّل التطبيق للآيفون', 'Get the iPhone app'],
+  ['android', 'Android app', 'https://play.google.com/store/apps/details?id=sa.com.spicymeal.app', 'حمّل التطبيق للأندرويد', 'Get the Android app'],
+  ['menu', 'Menu and ordering', 'https://order.lazywait.com/store/spicymeal?utm_source=spicymeal.com.sa&utm_medium=website&utm_campaign=order&utm_content=links', 'المنيو والطلب', 'Menu and ordering'],
+  ['branches', 'Branches', 'https://www.spicymeal.com.sa/branches', 'فروعنا', 'Our branches'],
+  ['call', 'Phone', 'tel:920031495', 'اتصل بنا: 9200 31495', 'Call us: 9200 31495'],
+  ['website', 'Website', 'https://www.spicymeal.com.sa/', 'الموقع الرسمي', 'Official website'],
+  ['instagram', 'Instagram', 'https://www.instagram.com/spicymeal/', 'إنستغرام', 'Instagram'],
+  ['tiktok', 'TikTok', 'https://www.tiktok.com/@spicymeal', 'تيك توك', 'TikTok'],
+  ['whatsapp', 'WhatsApp', 'https://wa.me/966920031495', 'واتساب', 'WhatsApp'],
+];
+/** Adds the usual links to an empty link page. A short name already in use is left alone and another one is made. */
+function starter(db, user) {
+  must(user);
+  return db.tx(() => {
+    if (db.prepare('SELECT 1 FROM mkt_links WHERE on_page=1 LIMIT 1').get()) throw bad('The link page already has links');
+    USUAL.forEach(([code, name, to, title_ar, title_en], i) => save(db, user, null, { name, target: to, title_ar, title_en, on_page: true, place: i + 1,
+      code: db.prepare('SELECT 1 FROM mkt_links WHERE code=?').get(code) ? '' : code }));
+    return { added: USUAL.length };
+  });
+}
+
 /** An offer's links, with their visits during the offer's days. */
 function ofOffer(db, offer) {
   return db.prepare(`SELECT l.id, l.name, l.code, coalesce(sum(d.visits),0) visits, coalesce(sum(d.scans),0) scans
@@ -151,14 +180,24 @@ function page(db, { agent = '', head = false } = {}) {
   return { status: 200, html: html(db, null) };
 }
 
+/** The links page on the public website, the one to put in the social profiles. */
+const pageUrl = () => String(process.env.LINKS_PAGE_URL || 'https://www.spicymeal.com.sa/links').replace(/\/+$/, '');
+
+const onPage = (db) => { const d = today(); return db.prepare('SELECT * FROM mkt_links WHERE on_page=1 AND active=1 ORDER BY coalesce(place, 100), id').all().filter((l) => state(l, d) === 'ON'); };
+
+/** GET /api/public/links → what the public website shows: titles and addresses, nothing for staff. */
+function publicList(db, base) {
+  return { links: onPage(db).map((l) => ({ title_ar: l.title_ar, title_en: l.title_en, target: l.target.startsWith('/') ? base + l.target : l.target,
+    href: l.target.startsWith('tel:') ? l.target : `${base}/go/${l.code}` })) };   // a phone number is dialled straight from the button, so those taps are not counted
+}
+
 const NOTE = { ENDED: { ar: 'انتهى هذا الرابط. هذه روابطنا الحالية:', en: 'This link has ended. These are our current links:' }, MISSING: { ar: 'هذا الرابط غير مستخدم. هذه روابطنا الحالية:', en: 'This link is not in use. These are our current links:' } };
 function html(db, note) {
-  const d = today();
-  const links = db.prepare('SELECT * FROM mkt_links WHERE on_page=1 AND active=1 ORDER BY coalesce(place, 100), id').all().filter((l) => state(l, d) === 'ON');
+  const links = onPage(db);
   const part = (lang) => `<section id="${lang}" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
     <h1>${lang === 'ar' ? 'روابط سبايسي ميل' : 'Spicy Meal links'}</h1>
     ${note && links.length ? `<p class="muted">${NOTE[note][lang]}</p>` : ''}
-    ${links.length ? `<nav class="pub-links">${links.map((l) => `<a class="btn" href="/go/${esc(l.code)}">${esc(lang === 'ar' ? l.title_ar : l.title_en)}</a>`).join('')}</nav>`
+    ${links.length ? `<nav class="pub-links">${links.map((l) => `<a class="btn" href="${esc(l.target.startsWith('tel:') ? l.target : `/go/${l.code}`)}">${esc(lang === 'ar' ? l.title_ar : l.title_en)}</a>`).join('')}</nav>`
     : `<p class="muted">${note ? (lang === 'ar' ? 'هذا الرابط لم يعد مستخدمًا.' : 'This link is no longer in use.') : (lang === 'ar' ? 'لا توجد روابط حاليًا.' : 'There are no links at the moment.')}</p>`}
   </section>`;
   return PG.shell('سبايسي ميل · Spicy Meal', `<header class="pub-top"><div><b>سبايسي ميل · Spicy Meal</b><nav aria-label="Language"><a href="#ar" lang="ar">العربية</a><a href="#en" lang="en">English</a></nav></div></header>
@@ -168,4 +207,4 @@ function html(db, note) {
   </main>`);
 }
 
-module.exports = { list, days, qr, save, ofOffer, go, page };
+module.exports = { list, days, qr, save, starter, ofOffer, go, page, publicList };

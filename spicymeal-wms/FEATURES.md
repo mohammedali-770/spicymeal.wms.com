@@ -584,6 +584,10 @@ post is put on Instagram by hand, and what happened is recorded here. Comments a
   the links marked "Show it on the link page". Visits are counted per link and day, with visits from the QR code counted separately;
   link previews of chat apps and search engines are not counted, and nothing about the visitor is kept. The Offer check
   shows the visits of the offer's links on its days. Tables `mkt_links`, `mkt_link_days`; code `src/links.js`.
+  The **public website** (www.spicymeal.com.sa/links) shows the same links: it reads `GET /api/public/links` (no sign-in, titles and
+  addresses only) and keeps the answer for a minute. Social accounts become round icons there, the rest buttons. A link can also be a phone
+  number; it is dialled straight from the page, so those taps are not counted. "Load the usual links" fills an empty page with the app, menu,
+  branches, phone, website and social links. `LINKS_PAGE_URL` (optional) changes the website address that the Links tab opens and copies.
   `LINKS_URL` (optional) sets a shorter web address for the links; without it they use the ERP's own address.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls

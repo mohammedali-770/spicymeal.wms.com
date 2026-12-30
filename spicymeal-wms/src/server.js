@@ -1247,6 +1247,8 @@ route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => M
 const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));
 route('GET', '/api/marketing/links', IGR, ({ db, user, req }) => LK.list(db, user, linksBase(req)));
 route('POST', '/api/marketing/links', IGR, ({ db, user, body }) => LK.save(db, user, null, body));
+route('POST', '/api/marketing/links/starter', IGR, ({ db, user }) => LK.starter(db, user));
+route('GET', '/api/public/links', null, ({ db, req }) => LK.publicList(db, linksBase(req)));   // read by the public website
 route('PUT', '/api/marketing/links/:id', IGR, ({ db, user, params, body }) => LK.save(db, user, params.id, body));
 route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.days(db, user, params.id));
 route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
