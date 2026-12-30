@@ -13,10 +13,11 @@ import { Note, T, Wordmark } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color as brand, company, font, radius, space, text, TAP } from '@/lib/theme';
 import { TvEngine, noticeSize, screenLabel, showCode, wordsLang, type TvView } from '@/lib/tv-core';
-import { tvFiles } from '@/lib/tv-files';
-import { askToOpenItself, mayOpenItself, startAtBoot } from '@/lib/tv-boot';
+import { tvAppFiles, tvFiles } from '@/lib/tv-files';
+import { askToOpenItself, buildCode, installUpdate, mayOpenItself, startAtBoot, updateInfo } from '@/lib/tv-boot';
 import { IS_TV, setTvMode } from '@/lib/tv-mode';
-import { tvLog, tvNet, tvStore } from '@/lib/tv-net';
+import { tvAppOffer, tvAppStore, tvLog, tvNet, tvStore } from '@/lib/tv-net';
+import { TvUpdater, type TvUpdateView } from '@/lib/tv-update';
 
 // TV mode: this app on a branch TV. Nobody signs in. The TV shows a code, marketing types it in Menu Screens on the
 // website, and from then on the TV plays that screen's pictures and videos by itself, also with no internet.
@@ -32,6 +33,12 @@ const RETRY_MS = 5000;     // after a drawing error the screen starts again by i
 const MENU_HOLD_MS = 1500; // a long press on a tablet opens what the Back button opens on a TV
 const SURE_WAIT_MS = 1500; // a second press right after the first (a held OK button) does not unlink
 const SHOT_SIDE = 960;     // the longer side of the picture of the screen that marketing can ask for
+
+// "1.0.0 (3)": the version and, where the device tells it, the build number, which is what the ERP compares
+function appVersion(): string {
+  const code = buildCode();
+  return `${Constants.expoConfig?.version ?? ''}${code ? ` (${code})` : ''}`;
+}
 
 type Playing = Extract<TvView, { kind: 'playing' }>;
 type Words = Extract<TvView, { kind: 'text' }>;
@@ -54,12 +61,15 @@ export default function Tv() {
   shape.current = size;
   // "Start the player again", asked from Menu Screens: this screen's engine is put away and a new one starts
   const [round, setRound] = useState(0);
+  const [version] = useState(appVersion);
+  // the app's own updates go on across "Start the player again"
+  const updater = useMemo(() => new TvUpdater({ now: () => Date.now(), info: updateInfo, mayOpen: mayOpenItself, offer: tvAppOffer, files: tvAppFiles, install: installUpdate, store: tvAppStore }), []);
   const engine = useMemo(() => new TvEngine({
     net: tvNet, files: tvFiles, store: tvStore, log: tvLog,
     now: () => Date.now(),
     later: (fn, ms) => setTimeout(fn, ms),
     cancel: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    info: { model: Device.modelName, os: [Device.osName, Device.osVersion].filter(Boolean).join(' ') || null, app_version: Constants.expoConfig?.version ?? null },
+    info: { model: Device.modelName, os: [Device.osName, Device.osVersion].filter(Boolean).join(' ') || null, app_version: version || null },
     // a picture of the screen, asked from Menu Screens: small, since it travels inside the TV's answer. A video is drawn on
     // its own surface, which is asked for too; some TVs still give a black picture while a video plays.
     shot: Platform.OS === 'web' ? undefined : () => {
@@ -69,10 +79,15 @@ export default function Tv() {
       return captureRef(root as any, { format: 'jpg', quality: 0.6, result: 'base64', width: Math.round(width * k), height: Math.round(height * k), handleGLSurfaceViewOnAndroid: true });
     },
     restart: () => setRound((n) => n + 1),
+    updater,
   // `round` is the reason for a new engine: "Start the player again" from Menu Screens
-  }), [round]);
+  }), [round, updater, version]);
   const view = useSyncExternalStore(engine.subscribe, engine.current, engine.current);
-  useEffect(() => { void engine.start(); return () => engine.stop(); }, [engine]);
+  useEffect(() => {
+    let here = true;
+    void updater.start().finally(() => { if (here) void engine.start(); }); // first, so that the first report says how this TV updates
+    return () => { here = false; engine.stop(); };
+  }, [engine, updater]);
 
   // The Back button of the remote (or a long press) shows which screen this is, and the way out. Pressed again it
   // closes the app, and on the code screen it closes it at once: Back always ends at the TV's home, as Android TV asks.
@@ -123,7 +138,7 @@ export default function Tv() {
       )}
       {menu && linked ? (
         <Menu t={t} lang={lang} label={screenLabel(view.screen)} playing={engine.playingLabel()}
-          version={Constants.expoConfig?.version ?? ''} onClose={() => setMenu(false)} onUnlink={() => { void unlink(); }} />
+          version={version} updater={updater} token={engine.token} onClose={() => setMenu(false)} onUnlink={() => { void unlink(); }} />
       ) : null}
     </View>
   );
@@ -316,11 +331,30 @@ function Video({ uri, turn, engine }: { uri: string; turn: number; engine: TvEng
   return <VideoView player={player} style={s.fill} contentFit="contain" nativeControls={false} />;
 }
 
+// ── the app's own updates, in the menu behind the Back button ──
+// The words for where an update stands; the buttons are in the menu.
+function UpdateNote({ view, t }: { view: TvUpdateView; t: Tr }) {
+  if (view.kind === 'looking') return <Note>{t('Looking for updates…')}</Note>;
+  if (view.kind === 'newest') return <Note tone="ok">{t('This is the newest version.')}</Note>;
+  if (view.kind === 'found') return <Note tone="warn">{t(view.auto ? 'Version {v} is out. It installs by itself at night.' : 'Version {v} is out. Press Update now.', { v: view.version })}</Note>;
+  if (view.kind === 'getting') return <Note>{t('Downloading version {v}: {n}%', { v: view.version, n: view.percent })}</Note>;
+  if (view.kind === 'installing') return <Note>{t('Installing. If the TV asks, choose Update. The app closes and opens again; if it does not, open First Taste Co.')}</Note>;
+  if (view.kind === 'failed') return <Note tone="bad">{t(view.why === 'offline' ? 'No internet. Try again in a moment.' : view.why === 'room' ? 'The TV has no room for the update. Remove an app you do not use, then try again.' : 'The update did not work. Try again, or install the file from the download page.')}</Note>;
+  return null;
+}
+
 // ── the Back button: which screen this is, and unlinking ──
-function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; lang: 'en' | 'ar'; label: string; playing: string; version: string; onClose: () => void; onUnlink: () => void }) {
+function Menu({ t, lang, label, playing, version, updater, token, onClose, onUnlink }: { t: Tr; lang: 'en' | 'ar'; label: string; playing: string; version: string; updater: TvUpdater; token: string | null; onClose: () => void; onUnlink: () => void }) {
   const [sure, setSure] = useState(false);
   const askedAt = useRef(0);
   const power = usePowerOn();
+  const update = useSyncExternalStore(updater.subscribe, updater.current, updater.current);
+  // the question Android asks lies over the app: back in front with the old version, it was refused or did not work
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void updater.back(); });
+    return () => sub.remove();
+  }, [updater]);
+  const waits = update.kind === 'looking' || update.kind === 'getting' || update.kind === 'installing';
   const unlink = () => {
     if (!sure) { askedAt.current = Date.now(); setSure(true); return; }
     if (Date.now() - askedAt.current >= SURE_WAIT_MS) onUnlink();
@@ -336,9 +370,13 @@ function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; 
         </View>
         {sure ? <Note tone="warn">{t('This TV will stop playing and show a new code. Marketing has to link it again.')}</Note> : null}
         <PowerOnNote power={power} t={t} />
+        {sure ? null : <UpdateNote view={update} t={t} />}
         {power.missing === null ? null : <View style={s.choices}>
           {power.missing ? <Choice first main lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
           <Choice first={!power.missing} lang={lang} label={t('Keep playing')} onPress={onClose} />
+          {/* it stays in its place while it works, so the remote does not lose it; a press meanwhile does nothing */}
+          {update.kind === 'none' ? null : <Choice lang={lang} label={t(update.kind === 'found' ? 'Update now' : 'Search for updates')}
+            onPress={() => { if (waits) return; void (update.kind === 'found' ? updater.update(token) : updater.search(token)); }} />}
           <Choice danger lang={lang} label={t(sure ? 'Yes, unlink this TV' : 'Unlink this TV')} onPress={unlink} />
         </View>}
         {Platform.OS === 'android' ? <T muted size="sm">{t('Press Back to close the app.')}</T> : null}

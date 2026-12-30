@@ -30,7 +30,9 @@ export interface TvCommand { id: number; kind: TvCommandKind }
 export interface TvAsked { commands?: TvCommand[]; cmd_seq?: number }
 export interface TvBeat extends TvAsked { screen: TvScreen; version: string; poll_seconds: number; beat_seconds: number; feed_url: string | null; version_url: string | null; server_time: string;
   /** The ERP kept the play log that came with the report. */
-  plays_ok?: boolean }
+  plays_ok?: boolean;
+  /** The newest version of this app, for a TV that updates itself (tv-update.ts). */
+  app?: { code: number; version: string } | null }
 export interface TvPairStart { code: string; key: string; expires_in: number; check_seconds: number }
 export type TvPairCheck = { waiting: true; expires_in: number; check_seconds: number } | { linked: true; token: string; screen: TvScreen };
 export interface TvLinks { links: Record<string, string[]>; expires_in: number }
@@ -158,7 +160,7 @@ export function downloadError(e: unknown): TvError {
 export interface TvNet {
   pairStart(info: { model: string | null; os: string | null; app_version: string | null }): Promise<TvPairStart>;
   pairCheck(key: string): Promise<TvPairCheck>;
-  beat(token: string, q: { playing: string; version: string; app_version: string } & TvHealth, plays?: PlayLine[]): Promise<TvBeat>;
+  beat(token: string, q: { playing: string; version: string; app_version: string; app?: string } & TvHealth, plays?: PlayLine[]): Promise<TvBeat>;
   feed(token: string, q: { playing: string; version: string }): Promise<TvFeed & TvAsked & { poll_seconds?: number; beat_seconds?: number; server_time?: string }>;
   /** How a request went. A picture of the screen (a JPEG, as base64) goes with it. */
   done(token: string, id: number, r: { ok: boolean; note?: string; shot?: string }): Promise<unknown>;
@@ -191,6 +193,8 @@ export interface TvDeps {
   log?: { load(): Promise<unknown>; save(v: unknown): Promise<void> };
   /** Starts the player again, as if the app had just been opened. */
   restart?(): void;
+  /** Keeps the app itself up to date (tv-update.ts): it hears of the newest version with each report. */
+  updater?: { says: string | null; heard(app: { code: number; version: string } | null | undefined, token: string, t: number, closed: boolean): Promise<void>; clear(): Promise<void> };
 }
 
 export type TvIdle = 'starting' | 'loading' | 'empty' | 'off' | 'closed';   // closed: its closed hours, a black screen
@@ -258,6 +262,8 @@ export class TvEngine {
   // this TV is another player from now on, or none: what it counted belonged to the link that ended
   private async dropLog() { this.log.clear(); this.lastLog = null; await this.writeLog([]); }
   get linked() { return !!this.s.token; }
+  /** The TV's own key, for the search for updates. */
+  get token() { return this.s.token; }
   playingLabel() {
     if (this.view.kind === 'text') return (this.view.title || this.view.body).slice(0, 80);
     return this.pid && this.s.feed?.playlists[this.pid] ? this.s.feed.playlists[this.pid].name : '';
@@ -361,7 +367,7 @@ export class TvEngine {
       // kept on the TV before it is sent, so that after a power cut the TV never counts on from less than the ERP has
       await this.keepLog();
       const lines = this.lastLog === null || sent - this.lastLog >= LOG_MS - 5e3 ? this.log.unsent() : [];
-      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '', ...this.health() }, lines.length ? lines : undefined);
+      const b = await this.d.net.beat(token, { playing: this.playingLabel(), version: this.version, app_version: this.d.info.app_version ?? '', ...(this.d.updater?.says ? { app: this.d.updater.says } : {}), ...this.health() }, lines.length ? lines : undefined);
       if (this.stopped || this.s.token !== token) return;
       if (lines.length && b.plays_ok) { this.log.sent(lines); if (lines.length < MAX_SENT) this.lastLog = sent; }
       const server = Date.parse(b.server_time);
@@ -371,6 +377,7 @@ export class TvEngine {
       if (b.beat_seconds >= 60) this.beatS = b.beat_seconds;
       await this.save();
       if (this.off) { this.off = false; this.pid = undefined; this.next(); }
+      void this.d.updater?.heard(b.app, token, this.clock(), closedNow(this.s.feed, this.clock())).catch(() => {});
       if (b.version !== this.ready) await this.loadFeed();
       if (b.cmd_seq !== undefined) this.cmdSeq = String(b.cmd_seq);
       await this.run(b.commands, token);
@@ -393,6 +400,7 @@ export class TvEngine {
     await this.dropLog();
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
+    void this.d.updater?.clear();
     if (!this.stopped) await this.startPairing();
   }
 
@@ -652,5 +660,6 @@ export class TvEngine {
     this.uris.clear(); this.bad.clear(); this.showing = null; this.idx = 0;
     await this.d.store.clear().catch(() => {});
     await this.d.files.tidy([]).catch(() => {});
+    void this.d.updater?.clear();
   }
 }

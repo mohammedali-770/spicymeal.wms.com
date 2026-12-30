@@ -1,6 +1,7 @@
 // Web version of tv-files.ts (the browser preview): the files are held in memory for as long as the page is open.
 import { API_URL } from './api';
 import { TvError, type TvFiles } from './tv-core';
+import type { TvUpdateDeps } from './tv-update';
 
 const held = new Map<string, string>();
 
@@ -23,4 +24,10 @@ export const tvFiles: TvFiles = {
     const keys = new Set(keep.map((m) => m.key));
     for (const [k, u] of held) if (!keys.has(k)) { URL.revokeObjectURL(u); held.delete(k); }
   },
+};
+/** A browser has no app to update. */
+export const tvAppFiles: TvUpdateDeps['files'] = {
+  async have() { return null; },
+  async fetch() { throw new Error('Not on the web'); },
+  async clear() { /* nothing is kept */ },
 };

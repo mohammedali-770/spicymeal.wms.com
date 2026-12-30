@@ -64,7 +64,27 @@ the Play Store, find First Taste Co, install and open it. The Play Store keeps i
    Store and link the TV again. Google signs the Play Store version with its own key, so the TV refuses to update one
    with the other.
 
-A TV with the install file does not update by itself. Each new version is a new file and a visit.
+### A new version on TVs that have the install file
+
+The TVs get it from the ERP, with no visit and no app store:
+
+1. Publish a new release with the next `tvapk-` tag, as above, and download the file from the build's page. Each build
+   gets a higher build number by itself; a TV only takes a higher one.
+2. Try the file on one TV first: a TV cannot go back to an older version.
+3. On the website: Menu Screens > TV app > **Upload a new version** (administrators only).
+
+Each linked TV downloads it between 4 and 6 in the morning, or in the closed hours of its screen, installs it, and opens
+again. A TV that is off at night downloads it after a day and installs it the next time it is switched on. To do it at
+once: press Back on the remote, **Search for updates**, **Update now**. The TV app tab shows which TV has what:
+
+- **Updates by itself at night:** Android 12 or newer, with "Open by itself after a power cut" allowed.
+- **Needs one OK on the TV:** an older Android, or that button was never pressed. Use **Update now** on the TV.
+- **The update did not work:** it was tried three times. Try **Update now** on the TV, or install the file by hand.
+- **Install the new file by hand once:** the app on the TV is from before it could update itself (up to `tvapk-1.0.0-2`).
+- **Updated by Google Play:** that TV has the Play Store version.
+
+Only the `preview` build asks for the permissions this needs (`TV_APK` in `eas.json`, `plugins/with-tv.js`), for Google Play
+does not allow an app from its store to update itself. The `production` build must never hold them.
 
 ## Linking a TV
 

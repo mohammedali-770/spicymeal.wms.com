@@ -738,6 +738,18 @@ Marketing → Menu Screens.
   screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
   screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
   chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+- **Updates of the TV app, from the ERP itself** (`src/msapp.js`, table `ms_apps`; tab **TV app**; `mobile/src/lib/tv-update.ts`).
+  The administrator uploads a new install file (`.apk`) once. The page reads its version in the browser
+  (`public/apkinfo.js`) and refuses a file of another app, one that cannot update itself, or one that is not newer. The
+  file is kept in the file storage in 3 MB parts, and only the newest version is kept. Every report of a TV answers with
+  the newest version; a TV that is behind downloads it between 4 and 6 in the morning or in the closed hours of its
+  screen (after a day at any hour, for a TV that is off at night), checks each part, installs it and opens again.
+  Android accepts only a file signed with the same key. Android 12 and newer need nobody at the TV, once "Open by itself
+  after a power cut" was allowed; an older one needs one OK. Behind the remote's Back button there is **Search for
+  updates**, then **Update now**. The tab lists every linked TV with its version and how it updates, and so do the TV's
+  **Details**; marketing sees the tab, only the administrator uploads or takes a version back. The build for Google Play does
+  not hold these permissions and is updated by Google Play. Routes: `GET`/`POST /api/menu-screens/app`,
+  `POST …/app/:id/parts/:n`, `POST …/app/:id/withdraw`, and `GET /api/tv/app` for the TV.
 - **Watching the screens** (`src/mswatch.js`). A screen in a browser is offline after 3 silent minutes, a linked TV after
   two missed reports (12 minutes). With each report the TV app also says how it is doing: free room, how many files of
   its content it has, what last went wrong with a file (no room, damaged, missing, could not be downloaded, cannot be

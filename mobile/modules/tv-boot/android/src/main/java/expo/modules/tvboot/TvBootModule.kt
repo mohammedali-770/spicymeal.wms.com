@@ -54,5 +54,19 @@ class TvBootModule : Module() {
       }
       return@AsyncFunction false
     }
+
+    // The app's own updates (AppUpdate.kt): its build number, what this build may do, and installing a newer version.
+    Function("code") {
+      val context = appContext.reactContext ?: return@Function 0
+      return@Function AppUpdate.code(context)
+    }
+    AsyncFunction("updateInfo") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      return@AsyncFunction AppUpdate.info(context)
+    }
+    AsyncFunction("install") { uri: String, byHand: Boolean ->
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      return@AsyncFunction AppUpdate.install(context, uri, byHand)
+    }
   }
 }

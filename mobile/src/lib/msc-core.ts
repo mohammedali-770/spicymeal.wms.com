@@ -28,7 +28,7 @@ export interface MsScreen { id: number; branch_id: number; branch_name: string; 
   last_seen_at: string | null; online: boolean; state?: ScreenState; in_sync?: boolean | null; last_playing?: string | null; warnings?: MsWarning[]; tv?: MsTv | null }
 /** What a linked TV last said about itself. An older server says only the problem. */
 export interface MsTv { problem: string | null; problem_at?: string | null; model?: string | null; os?: string | null; app_version?: string | null; last_seen_at?: string | null; files_ready?: number | null;
-  files_total?: number | null; free_mb?: number | null; up_since?: string | null; linked_at?: string | null; linked_by_name?: string | null }
+  files_total?: number | null; free_mb?: number | null; up_since?: string | null; linked_at?: string | null; linked_by_name?: string | null; app_state?: string | null }
 export interface MsOverview { screens: MsScreen[]; branches: { id: number; branch_name: string }[]; totals: { screens: number; online: number; offline?: number; warning?: number; empty: number; storage_bytes: number } }
 /** A branch account's own screens (GET /api/menu-screens/mine). */
 export interface MsMine { id: number; branch_name: string; slot: number; name: string | null; now_playlist_name: string | null; last_seen_at: string | null;
@@ -72,6 +72,9 @@ export const screenState = (s: { active: number | boolean; online: boolean; last
 // "Online", "Offline" and "Needs a look" mean something else on other screens: the part after ## picks the Arabic for a TV screen
 export const STATE_LABEL: Record<ScreenState, [string, 'plain' | 'ok' | 'warn' | 'bad']> = { off: ['Switched off', 'plain'], never: ['Never signed in', 'plain'], waiting: ['Waiting for the TV', 'plain'],
   online: ['Online##screen', 'ok'], warning: ['Needs a look##screen', 'warn'], offline: ['Offline##screen', 'bad'], closed: ['Closed hours', 'plain'] };
+/** Whether a TV has the newest app, and how it will get it (the website's MS_APP_STATE). */
+export const MS_APP_STATE: Record<string, string> = { NEWEST: 'Has the newest version', AUTO: 'Updates by itself at night', HAND: 'Needs one OK on the TV',
+  FAILED: 'The update did not work', PLAY: 'Updated by Google Play', OLD: 'Install the new file by hand once' };
 export const MS_PROBLEM: Record<string, string> = { NO_ROOM: 'The TV has no room for a file', DAMAGED: 'A file arrived damaged', MISSING: 'A file could not be found',
   DOWNLOAD: 'A file could not be downloaded', CANNOT_SHOW: 'The TV cannot show one of the files' };
 /** Why a screen needs a look, as sentences to translate. */
