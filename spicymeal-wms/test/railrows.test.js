@@ -17,7 +17,7 @@ test('payments application: two named pages, in the old order, nothing dropped',
   const pay = ctx.APPS.find((a) => a.id === 'payments');
   assert.deepEqual(plain(pay.sections.map(([g]) => g)), ['Payments', 'Bank & budgets']);
   assert.deepEqual(plain(ctx.APPS.find((a) => a.id === 'finance').sections.map(([g]) => g)), ['Statements', 'Bookkeeping', 'Closing']);
-  assert.deepEqual(plain(pay.sections.flatMap(([, l]) => l)), ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']);
+  assert.deepEqual(plain(pay.sections.flatMap(([, l]) => l)), ['requests', 'staff-claims', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']);
   assert.equal(pay.screens, undefined, 'sections replace the flat list');
 });
 

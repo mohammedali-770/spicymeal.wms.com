@@ -2993,7 +2993,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL + require('./branchinvoices').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL + require('./branchinvoices').SQL + require('./expenseclaims').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -3288,7 +3288,7 @@ const LATE_COLUMNS = {
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
-  gl_bank_posts: ['fee_id INTEGER REFERENCES gr_fees(id)'],   // the government fee this bank line paid (src/banklinks.js)
+  gl_bank_posts: ['settlement_id INTEGER REFERENCES ec_settlements(id)', 'fee_id INTEGER REFERENCES gr_fees(id)'],   // a bank line that paid a head-office employee back (src/expenseclaims.js); kind REQUEST with no payment request
 };
 function ensureLateColumns(db) {
   let changed = false;

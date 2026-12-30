@@ -876,6 +876,28 @@ Marketing → Menu Screens.
 - **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
   the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
   the VAT return as a purchase, and only the amount without VAT is a cost.
+- **Staff Purchases** (purchases paid by head-office staff from their own pocket). Everyone who signs in at head office
+  (accounts, CFO, administrator, HR, marketing, GR, call centre, maintenance supervisor and employee logins) has **My
+  Purchases**: they record what they paid for the company with their own money, with the receipt (photo or PDF, required),
+  the date, the amount with VAT, **what was bought, why it was needed and for which branch** (or head office), the expense
+  type, the cost centre if known, the shop and the receipt number. With AI switched on, **Fill the form from the receipt**
+  reads the photo. A role login (accounts, marketing, HR…) names the person from the head-office staff list; an employee
+  login is its own person, linked by HR. The owner can correct or withdraw a purchase until accounts accept it, and sees
+  what is owed, waiting and paid back.
+  Accounts check each purchase under **Payments → Staff Purchases**: accept (correcting the expense type, cost centre,
+  branch or VAT), return it with what to fix, or cancel. The screen warns when the same receipt number is already on
+  record (another purchase, a petty cash spending, a supplier invoice or a maintenance bill) or the same person claimed the
+  same amount on the same day; accepting one of those needs a reason. VAT is counted only when the receipt is a tax invoice
+  in the company's name with the seller's 15-digit VAT number; otherwise the whole amount is the cost. Accounts then **make
+  the settlement**: all of a person's accepted purchases, with the bank name and IBAN taken from the HR file (a warning
+  when there is none, or when it changed since). The CFO approves or returns it, and either records the transfer (our
+  account, date, reference) or **pays from the bank statement** by picking the bank line of exactly that amount, which
+  marks it paid with the bank's date and reference; a paid settlement is tied to its bank line the same way; that line is freed
+  only by undoing the match on the settlement, and a transfer between our own accounts is never offered. Books: on the
+  purchase date each accepted purchase in an approved settlement is a cost of its branch or cost centre (less VAT on a tax
+  invoice, which goes to the VAT return) against **2170 Owed to staff for purchases they paid**; the payment clears that
+  against the bank account. Everyone involved is notified at each step; each record has a History box. Also in the phone
+  app (Me → My Purchases; Payments → Staff Purchases).
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO
