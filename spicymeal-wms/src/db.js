@@ -3200,6 +3200,8 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // a company stamp placed on a document: which stamp it was (the picture is the mark's own copy)
+  sign_marks: ['stamp_id INTEGER REFERENCES sign_stamps(id)'],
   // what ZATCA needs of a customer on a full tax invoice: the Arabic name, another ID when there is no VAT number, the national address
   customers: ['name_ar TEXT', 'id_type TEXT', 'id_no TEXT', 'street TEXT', 'building TEXT', 'district TEXT', 'city TEXT', 'postal_code TEXT'],
   // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back

@@ -9115,6 +9115,8 @@ const AR: Record<string, string> = {
   'Same day': 'اليوم نفسه',
   'The bank calls both a transfer': 'البنك يسمي الحركتين تحويلًا',
   'Only accounts post a fee to the books': 'المحاسبة فقط تقيد الرسوم في الدفاتر',
+  // Signatures: the company stamp
+  'Stamp': 'ختم', 'Which stamp?': 'أي ختم؟', 'company stamp': 'ختم الشركة', 'This stamp is not available': 'هذا الختم غير متاح', 'You may not use this stamp': 'لا يحق لك استخدام هذا الختم',
 };
 
 // Messages of the server with a name or a list in them.
