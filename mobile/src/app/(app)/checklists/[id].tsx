@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { ChkHowButton, ChkHowSheet } from '@/components/ChkHow';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { ActionBar, Chips, Failed, os } from '@/components/OrdersUi';
 import { Photos } from '@/components/StockUi';
@@ -26,6 +27,7 @@ export default function ChecklistFillScreen() {
   const meta = useQuery({ queryKey: ['maint', 'meta'], queryFn: () => api<Meta>('GET', '/api/maint/meta') });
   const [vals, setVals] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState<number | 'finish' | null>(null);
+  const [how, setHow] = useState<RunItem | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const d = r.data;
   const done = d?.status === 'DONE';
@@ -100,6 +102,7 @@ export default function ChecklistFillScreen() {
                   </View>
                   {i.needs_photo ? <Badge label={t('Photo needed')} tone="gold" dot={false} /> : null}
                 </View>
+                <ChkHowButton item={i} onPress={() => setHow(i)} />
                 {done ? (
                   <View style={os.row}>
                     {i.result ? <Badge label={t(CHK_RESULT[i.result][0])} tone={CHK_RESULT[i.result][1]} /> : null}
@@ -137,6 +140,7 @@ export default function ChecklistFillScreen() {
           <Button label={t('Finish checklist')} onPress={finish} busy={busy === 'finish'} disabled={busy != null} />
         </ActionBar>
       ) : null}
+      <ChkHowSheet item={how} onClose={() => setHow(null)} />
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />
     </Screen>
   );

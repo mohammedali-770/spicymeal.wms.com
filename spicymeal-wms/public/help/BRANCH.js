@@ -301,6 +301,7 @@ H("checklists/fill/:id", "BRANCH", {
   title: ["Fill a checklist","تعبئة قائمة تحقق"],
   what: ["One checklist, answered line by line.","قائمة واحدة، يُجاب عنها بندًا بندًا."],
   steps: [
+    ["Not sure how a line is done? Press **Show me how** under it: it opens a picture, a video or both, with short steps.","لا تعرف كيف يُنفذ البند؟ اضغط **كيف أعملها؟** تحته: تفتح صورة أو فيديو أو كلاهما مع خطوات قصيرة."],
     ["On each line press **OK**, **Problem** or **Not applicable**.","في كل بند اضغط **سليم** أو **مشكلة** أو **لا ينطبق**."],
     ["On a line that asks for a number, type what you measured and press **Save**. A value outside the allowed range is saved as a problem.","في البند الذي يطلب رقمًا، اكتب ما قسته واضغط **حفظ**. القيمة خارج الحد المسموح تُحفظ كمشكلة."],
     ["For a problem, write what is wrong. Choose **Open a maintenance request** if something needs repair.","عند وجود مشكلة، اكتب ما الخطأ. اختر **فتح طلب صيانة** إذا كان هناك ما يحتاج إصلاحًا."],

@@ -9,6 +9,7 @@ const ADM = 'ADMIN', CFO = 'CFO', ACC = 'ACCOUNTANT', BR = 'BRANCH';
 const OFFICE = [ADM, CFO, ACC];
 const KINDS = ['OPENING', 'CLOSING', 'CLEANING', 'FOOD_SAFETY', 'OTHER'];
 const MAX_ITEMS = 60, MAX_PHOTOS = 3, MAX_PHOTO_BYTES = 2e6, MAX_RANGE_DAYS = 92;
+const GUIDE_PART = 3 * 1024 * 1024, MAX_VIDEO_BYTES = 20 * 1024 * 1024, MAX_HOW = 800;   // a request to the hosted server is at most 4.5 MB, so a video goes in parts
 const SCORE_POINTS = 15;   // the most a branch loses on the scorecard for missed checklists
 
 // The business day ends at 04:00 Riyadh (01:00 UTC), as on the till: a closing checklist filled at 01:30 belongs to the day before.
@@ -28,6 +29,89 @@ function branchOf(user) {
   return user.branch_id;
 }
 
+// ───────────────────────── how a line is done right ─────────────────────────
+// A line can carry an explanation the branch opens while it fills the list: short steps, a picture and a video. The picture
+// is a ready one (public/chk, drawn for the municipality lists) or the office's own photo, which is shown in its place.
+const guideName = (key, n) => `chk-guide-${key}-${n}`;
+const isJpeg = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isPng = (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+const GUIDE_TYPES = {
+  'image/jpeg': ['PHOTO', isJpeg], 'image/png': ['PHOTO', isPng],
+  'video/mp4': ['VIDEO', (b) => b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp'],
+  'video/webm': ['VIDEO', (b) => b.length > 4 && b.readUInt32BE(0) === 0x1a45dfa3],
+};
+GUIDE_TYPES['video/quicktime'] = GUIDE_TYPES['video/mp4'];   // a video straight from an iPhone
+const fromDataUrl = (data) => Buffer.from(String(data || '').replace(/^data:[^,]*,/, ''), 'base64');
+
+function startGuide(db, user, body) {
+  admin(user);
+  const [kind] = GUIDE_TYPES[body?.mime] || [];
+  if (!kind) throw bad('Choose a photo (JPEG or PNG) or a video (MP4, MOV or WebM)');
+  const size = Number(body.size);
+  if (!Number.isInteger(size) || size < 1) throw bad('The file is empty');
+  if (kind === 'PHOTO' && size > MAX_PHOTO_BYTES) throw new AppError(413, 'The photo is too large');
+  if (kind === 'VIDEO' && size > MAX_VIDEO_BYTES) throw new AppError(413, 'The video is too large (at most 20 MB)');
+  const parts = Math.ceil(size / GUIDE_PART);
+  const gid = Number(db.prepare('INSERT INTO chk_guides (kind, mime, size, parts, file_key, created_by, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(kind, body.mime, size, parts, require('node:crypto').randomBytes(12).toString('hex'), user.id, now()).lastInsertRowid);
+  return { id: gid, parts, part_size: GUIDE_PART };
+}
+function addGuidePart(db, user, guideId, partNo, body) {
+  admin(user);
+  return db.tx(() => {
+    const g = db.prepare('SELECT * FROM chk_guides WHERE id=?').get(id(guideId, 'file'));
+    if (!g) throw notFound('Upload not found. Start it again.');
+    const n = Number(partNo);
+    if (!Number.isInteger(n) || n < 0 || n >= g.parts) throw bad('Invalid part');
+    if (n < g.parts_done) return { parts_done: g.parts_done };   // sent twice (a retry): already kept
+    if (n > g.parts_done) throw conflict('Parts must be sent in order');
+    const buf = fromDataUrl(body?.data);
+    if (buf.length !== (n < g.parts - 1 ? GUIDE_PART : g.size - GUIDE_PART * (g.parts - 1))) throw bad('This part of the file did not arrive whole. Try again.');
+    if (n === 0 && !GUIDE_TYPES[g.mime][1](buf)) throw bad(g.kind === 'VIDEO' ? 'That file is not a video (MP4, MOV or WebM)' : 'That file is not a photo (JPEG or PNG)');
+    require('./filestore').putFile(db, guideName(g.file_key, n), buf);
+    db.prepare('UPDATE chk_guides SET parts_done=? WHERE id=?').run(n + 1, g.id);
+    return { parts_done: n + 1 };
+  });
+}
+function getGuidePart(db, guideId, partNo) {
+  const g = db.prepare('SELECT * FROM chk_guides WHERE id=? AND parts_done=parts').get(id(guideId, 'file'));
+  const n = Number(partNo);
+  const f = g && Number.isInteger(n) && n >= 0 && n < g.parts ? require('./filestore').readFile(db, guideName(g.file_key, n)) : null;
+  if (!f) throw notFound('Not found');
+  return { ...f, mime: g.parts === 1 ? g.mime : 'application/octet-stream', keep: true };
+}
+// Files no line uses any more, and uploads left half-way, go after a day (one just sent may still be waiting for "Save checklist").
+function dropUnusedGuides(db) {
+  const old = db.prepare(`SELECT g.id, g.file_key, g.parts_done FROM chk_guides g WHERE g.created_at < ?
+    AND NOT EXISTS (SELECT 1 FROM chk_items i WHERE i.guide_photo_id=g.id OR i.guide_video_id=g.id)`).all(new Date(Date.now() - 86400e3).toISOString());
+  for (const g of old) {
+    db.prepare('DELETE FROM chk_guides WHERE id=?').run(g.id);
+    for (let n = 0; n < g.parts_done; n += 1) require('./filestore').removeFile(db, guideName(g.file_key, n));
+  }
+}
+const HOW_FIELDS = ['how_en', 'how_ar', 'ready_key', 'guide_photo_id', 'guide_video_id'];
+// What the screens need to show it: the steps, the picture's name or number, and the video with its number of parts.
+function howOf(db, i) {
+  const v = i.guide_video_id ? db.prepare('SELECT id, mime, size, parts FROM chk_guides WHERE id=?').get(i.guide_video_id) : null;
+  return { how_en: i.how_en, how_ar: i.how_ar, ready_key: i.ready_key, guide_photo_id: i.guide_photo_id, guide_video_id: i.guide_video_id, guide_video: v ? { ...v } : null };
+}
+// Only what was sent is read: a line saved without these fields keeps the explanation it has.
+function readHow(db, it, k) {
+  const out = {};
+  const guide = (v, kind) => {
+    if (v == null || v === '') return null;
+    const g = db.prepare('SELECT id FROM chk_guides WHERE id=? AND kind=? AND parts_done=parts').get(id(v, 'file'), kind);
+    if (!g) throw bad(`Line ${k + 1}: the ${kind === 'VIDEO' ? 'video' : 'photo'} did not arrive. Add it again.`);
+    return g.id;
+  };
+  if (it.how_en !== undefined) out.how_en = str(it.how_en, MAX_HOW);
+  if (it.how_ar !== undefined) out.how_ar = str(it.how_ar, MAX_HOW);
+  if (it.ready_key !== undefined) out.ready_key = /^[a-z-]{2,40}$/.test(it.ready_key || '') ? it.ready_key : null;
+  if (it.guide_photo_id !== undefined) out.guide_photo_id = guide(it.guide_photo_id, 'PHOTO');
+  if (it.guide_video_id !== undefined) out.guide_video_id = guide(it.guide_video_id, 'VIDEO');
+  return out;
+}
+
 // ───────────────────────── the lists (office) ─────────────────────────
 function loadTemplates(db, { onlyActive = false } = {}) {
   const tpls = db.prepare(`SELECT t.*, u.name AS created_by_name FROM chk_templates t LEFT JOIN users u ON u.id=t.created_by ${onlyActive ? 'WHERE t.active=1' : ''} ORDER BY t.active DESC, t.name, t.id`).all();
@@ -35,7 +119,7 @@ function loadTemplates(db, { onlyActive = false } = {}) {
   const links = db.prepare('SELECT template_id, branch_id FROM chk_template_branches').all();
   const periods = db.prepare('SELECT template_id, from_day, days, all_branches, branch_ids, active FROM chk_template_periods ORDER BY template_id, from_day').all();
   return tpls.map((t) => ({ ...t, all_branches: !!t.all_branches, active: !!t.active,
-    items: items.filter((i) => i.template_id === t.id).map((i) => ({ ...i, needs_photo: !!i.needs_photo, active: undefined })),
+    items: items.filter((i) => i.template_id === t.id).map((i) => ({ ...i, needs_photo: !!i.needs_photo, ...howOf(db, i), active: undefined })),
     branch_ids: links.filter((l) => l.template_id === t.id).map((l) => l.branch_id),
     periods: periods.filter((p) => p.template_id === t.id).map((p) => ({ from_day: p.from_day, days: p.days, all_branches: !!p.all_branches, branch_ids: JSON.parse(p.branch_ids), active: !!p.active })) }));
 }
@@ -65,7 +149,7 @@ function readTemplate(db, body) {
     const max = answer === 'NUMBER' ? num(it.max_value, `Line ${k + 1}: the highest value`) : null;
     if (answer === 'NUMBER' && min == null && max == null) throw bad(`Line ${k + 1}: give the lowest or the highest value allowed`);
     if (min != null && max != null && min > max) throw bad(`Line ${k + 1}: the lowest value is above the highest`);
-    return { id: it.id ? id(it.id, 'line') : null, text_en: text, text_ar: str(it.text_ar, 200), answer, min_value: min, max_value: max, needs_photo: it.needs_photo ? 1 : 0 };
+    return { id: it.id ? id(it.id, 'line') : null, text_en: text, text_ar: str(it.text_ar, 200), answer, min_value: min, max_value: max, needs_photo: it.needs_photo ? 1 : 0, how: readHow(db, it, k) };
   });
   return { name, name_ar: str(body.name_ar, 80), kind: body.kind, days, all_branches: all ? 1 : 0, active: body.active === undefined ? 1 : body.active ? 1 : 0, branchIds, items };
 }
@@ -116,11 +200,15 @@ function saveTemplate(db, user, templateId, body) {
           .run(k, it.text_en, it.text_ar, it.answer, it.min_value, it.max_value, it.needs_photo, it.id);
         kept.add(it.id);
       } else {
-        db.prepare('INSERT INTO chk_items (template_id, position, text_en, text_ar, answer, min_value, max_value, needs_photo) VALUES (?,?,?,?,?,?,?,?)')
-          .run(tid, k, it.text_en, it.text_ar, it.answer, it.min_value, it.max_value, it.needs_photo);
+        it.id = Number(db.prepare('INSERT INTO chk_items (template_id, position, text_en, text_ar, answer, min_value, max_value, needs_photo) VALUES (?,?,?,?,?,?,?,?)')
+          .run(tid, k, it.text_en, it.text_ar, it.answer, it.min_value, it.max_value, it.needs_photo).lastInsertRowid);
       }
+      // the explanation is not part of what was answered: a new one also shows on a line that was already filled
+      const how = { ...old, ...it.how };
+      db.prepare(`UPDATE chk_items SET ${HOW_FIELDS.map((c) => `${c}=?`).join(', ')} WHERE id=?`).run(...HOW_FIELDS.map((c) => how[c] ?? null), it.id);
     });
-    for (const old of mine.keys()) if (!kept.has(old)) db.prepare('UPDATE chk_items SET active=0 WHERE id=?').run(old);
+    for (const old of mine.keys()) if (!kept.has(old)) db.prepare('UPDATE chk_items SET active=0, guide_photo_id=NULL, guide_video_id=NULL WHERE id=?').run(old);
+    dropUnusedGuides(db);
     audit(db, user, templateId == null ? 'CHK_TEMPLATE_ADD' : 'CHK_TEMPLATE_SAVE', 'chk_template', tid, `Checklist "${f.name}" ${templateId == null ? 'added' : 'changed'} (${f.items.length} lines)`);
     return loadTemplates(db).find((t) => t.id === tid);
   });
@@ -148,7 +236,7 @@ function runView(db, run, tpl) {
     .filter((i) => (run && run.status === 'DONE' ? byItem.has(i.id) : i.active))
     .map((i) => {
       const a = byItem.get(i.id);
-      return { id: i.id, text_en: i.text_en, text_ar: i.text_ar, answer: i.answer, min_value: i.min_value, max_value: i.max_value, needs_photo: !!i.needs_photo,
+      return { id: i.id, text_en: i.text_en, text_ar: i.text_ar, answer: i.answer, min_value: i.min_value, max_value: i.max_value, needs_photo: !!i.needs_photo, ...howOf(db, i),
         result: a ? a.result : null, value: a ? a.value : null, note: a ? a.note : null, answer_id: a ? a.id : null,
         maint_job_id: a ? a.maint_job_id : null, maint_number: a ? a.maint_number : null,
         answered_by_name: a ? a.answered_by_name : null, answered_at: a ? a.answered_at : null,
@@ -231,15 +319,13 @@ function addPhoto(db, user, answerId, { data } = {}) {
   const a = answerForPhoto(db, user, answerId);
   if (a.status === 'DONE') throw conflict('This checklist is already finished for today');
   if (db.prepare('SELECT COUNT(*) AS n FROM chk_photos WHERE answer_id=?').get(a.id).n >= MAX_PHOTOS) throw conflict(`At most ${MAX_PHOTOS} photos on one line`);
-  const buf = Buffer.from(String(data || '').replace(/^data:[^,]*,/, ''), 'base64');
-  const isJpeg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
-  const isPng = buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if (!isJpeg && !isPng) throw bad('That file is not a photo (JPEG or PNG)');
+  const buf = fromDataUrl(data), jpeg = isJpeg(buf);
+  if (!jpeg && !isPng(buf)) throw bad('That file is not a photo (JPEG or PNG)');
   if (buf.length > MAX_PHOTO_BYTES) throw new AppError(413, 'The photo is too large');
-  const name = `checklist-${a.id}-${require('node:crypto').randomBytes(8).toString('hex')}.${isJpeg ? 'jpg' : 'png'}`;
+  const name = `checklist-${a.id}-${require('node:crypto').randomBytes(8).toString('hex')}.${jpeg ? 'jpg' : 'png'}`;
   require('./filestore').putFile(db, name, buf);
   const pid = Number(db.prepare('INSERT INTO chk_photos (answer_id, file_name, mime, size, created_by, created_at) VALUES (?,?,?,?,?,?)')
-    .run(a.id, name, isJpeg ? 'image/jpeg' : 'image/png', buf.length, user.id, now()).lastInsertRowid);
+    .run(a.id, name, jpeg ? 'image/jpeg' : 'image/png', buf.length, user.id, now()).lastInsertRowid);
   return { id: pid };
 }
 function getPhoto(db, user, photoId) {
@@ -356,5 +442,5 @@ function scorePart(db, f, t) {
   return out;
 }
 
-module.exports = { businessDay, listTemplates, saveTemplate, today, getRun, saveAnswer, addPhoto, getPhoto, removePhoto, finish, results, runDetail, scorePart,
+module.exports = { businessDay, startGuide, addGuidePart, getGuidePart, listTemplates, saveTemplate, today, getRun, saveAnswer, addPhoto, getPhoto, removePhoto, finish, results, runDetail, scorePart,
   KINDS, SCORE_POINTS, internal: { businessDay, dueOn, appliesTo, ruleOn } };

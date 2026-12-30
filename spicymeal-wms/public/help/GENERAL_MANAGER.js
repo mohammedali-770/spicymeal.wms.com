@@ -725,7 +725,8 @@ H("checklists/list/:id", "ADMIN", {
     ["Leave **All branches** ticked, or untick it and choose the branches.","اترك **كل الفروع** محددًا، أو ألغِ التحديد واختر الفروع."],
     ["Press **+ Add line** for each thing to check. Choose a tick or a measured number; for a number give the lowest or highest value allowed.","اضغط **+ إضافة بند** لكل شيء يُتحقق منه. اختر علامة أو رقمًا مقاسًا؛ وللرقم حدّد أدنى أو أعلى قيمة مسموحة."],
     ["Tick **Photo needed** on a line the branch must photograph.","ضع علامة **الصورة مطلوبة** على البند الذي يجب أن يصوّره الفرع."],
-    ["Press **Save checklist**.","اضغط **حفظ القائمة**."]
+    ["Press **Save checklist**.","اضغط **حفظ القائمة**."],
+    ["Under **Explanation** press **Add** or **Edit** to show the branch how a line is done: your own photo, a video of at most 20 MB, and steps in English and Arabic. Press **Done**, then save the checklist.","تحت **الشرح** اضغط **إضافة** أو **تعديل** لتوضح للفرع كيف يُنفذ البند: صورة من عندك، أو فيديو لا يزيد عن 20 ميجابايت، والخطوات بالإنجليزية والعربية. اضغط **تم** ثم احفظ القائمة."]
   ],
   tips: [
     ["A new checklist is due from the day it is written. Earlier days are not counted as missed.","القائمة الجديدة تُستحق من يوم كتابتها. الأيام السابقة لا تُحسب فائتة."],

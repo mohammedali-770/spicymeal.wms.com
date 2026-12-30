@@ -248,6 +248,7 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
 const SHARED = [
   [/^\/api\/(menu-screens|crm|stamps\/(cards|marks)|instagram|ratings|marketing|price-check|social)\//, 'marketing works on all of it'],
   [/^\/api\/complaints\/:id$/, 'marketing works on all of it'],
+  [/^\/api\/checklists\/guides\//, 'how a checklist line is done right: the same picture and video for every branch'],
   [/^\/api\/screen\/media\//, 'the file key is a secret given to the linked screen'],
   [/^\/api\/company-sales\//, 'one sales list for marketing and the stores'],
   [/^\/api\/direct-sales\//, 'checked against the store in directsales.test.js'],

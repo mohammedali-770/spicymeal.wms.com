@@ -1495,6 +1495,11 @@ built in steps.
     and the branch file, in English and Arabic, with temperatures and photos. "Review" opens one in the ordinary form; it
     is due in the branches only once it is saved. One already added (same English or Arabic name) is no longer offered. The weekdays
     are the only schedule, so monthly duties are asked once a week as "not older than a month".
+  - **Every line can explain itself** (branch website and phone app): **Show me how** opens a picture, a video or both, and short
+    numbered steps in the reader's language. Every line of the ready-made lists has steps and a picture of the wrong way and the right way
+    (`public/chk/`, drawn by `help-src/chk/build.js`). The administrator changes them under **Explanation** in the list: own photo, a video
+    of at most 20 MB (MP4, MOV or WebM), and the steps in English and Arabic. An explanation can change at any time, also after the line
+    was answered. Table `chk_guides`; a video is kept and sent in parts of 3 MB.
   - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
     line, or the measured value, which the server judges against the range. A problem takes a note and can open a
     maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every

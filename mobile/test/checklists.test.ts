@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHK_KIND, CHK_RESULT, CHK_STATE, checklistRoute, chkLine, chkName, chkRange, finishBlock, inRange, readValue, runsToShow, type DueRow, type Run, type RunItem } from '../src/lib/checklists-core.ts';
+import { CHK_KIND, CHK_RESULT, CHK_STATE, checklistRoute, chkLine, chkName, chkRange, finishBlock, guideVideoName, hasHow, howPicture, howSteps, inRange, readValue, runsToShow, type DueRow, type Run, type RunItem } from '../src/lib/checklists-core.ts';
 import { lostPoints, type ScoreRow } from '../src/lib/report-core.ts';
 import { nativeRoute } from '../src/lib/route-core.ts';
 import { hasArabic, translate } from '../src/lib/i18n.ts';
@@ -63,4 +63,19 @@ test('every checklist word has its Arabic, and missed checklists show on the sco
   assert.equal(translate('en', 'Closing##checklist'), 'Closing');
   assert.equal(translate('ar', 'Closing##checklist'), 'الإغلاق');
   assert.deepEqual(lostPoints({ lost: { waste: 0, differences: 0, no_count: 0, checklists: 6 } } as ScoreRow), [['Missed checklists', 6]]);
+});
+
+test('how a line is done right: own photo before the ready picture, steps in the language, nothing when there is nothing', () => {
+  const ready = item({ ready_key: 'thaw', how_en: 'One\n\n Two ', how_ar: 'واحد\nاثنان' });
+  assert.equal(howPicture(ready), '/chk/thaw.png');
+  assert.equal(howPicture({ ...ready, guide_photo_id: 7 }), '/api/checklists/guides/7/parts/0');
+  assert.deepEqual(howSteps(ready, 'en'), ['One', 'Two']);
+  assert.deepEqual(howSteps(ready, 'ar'), ['واحد', 'اثنان']);
+  assert.deepEqual(howSteps({ how_ar: 'واحد' }, 'en'), ['واحد'], 'written in one language only: shown in both');
+  assert.equal(hasHow(item({})), false);
+  assert.equal(hasHow(item({ how_ar: 'واحد' })), true);
+  const v = { id: 3, mime: 'video/quicktime', size: 9, parts: 1 };
+  assert.equal(hasHow(item({ guide_video: v })), true);
+  assert.deepEqual([v.mime, 'video/mp4', 'video/webm'].map((mime) => guideVideoName({ ...v, mime })), ['3.mov', '3.mp4', '3.webm']);
+  for (const w of ['Show me how', 'Loading the video…', 'The video could not be loaded', 'This video cannot be played here', 'Left: the wrong way. Right: the right way.']) assert.ok(hasArabic(w), w);
 });
