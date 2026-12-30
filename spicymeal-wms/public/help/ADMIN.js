@@ -1532,10 +1532,11 @@ H("social", "MARKETING ADMIN", {
 });
 H("instagram", "MARKETING ADMIN", {
   title: ["Marketing","التسويق"],
-  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
+  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Give a post its files and a time and the ERP publishes it, or copy the text and post it yourself.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. أعطِ المنشور ملفاته ووقته وينشره النظام، أو انسخ النص وانشره بنفسك."],
   steps: [
     ["The first time, press **Load the plan** on **Overview**: four weeks of posts and the open comments with drafted replies.","أول مرة، اضغط **تحميل الخطة** في **نظرة عامة**: منشورات أربعة أسابيع والتعليقات المفتوحة مع ردود مكتوبة."],
-    ["**Post plan**: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.","**خطة المنشورات**: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
+    ["**Post plan**: press **Publish from here** on a post, add the picture or video, choose the day and time, then **Schedule**. The ERP publishes it and tells you in the bell.","**خطة المنشورات**: اضغط **النشر من هنا** على المنشور، وأضف الصورة أو الفيديو، واختر اليوم والوقت، ثم **جدولة**. ينشره النظام ويخبرك في الجرس."],
+    ["To post it yourself: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.","للنشر بنفسك: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
     ["**Comments**: add new questions and complaints, press **Copy reply**, answer on Instagram, then **Done**.","**التعليقات**: أضف الأسئلة والشكاوى الجديدة، واضغط **نسخ الرد**، وردّ في إنستغرام، ثم **تم**."],
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
     ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
