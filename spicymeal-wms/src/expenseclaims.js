@@ -242,6 +242,15 @@ const others = (db, ids, owns) => [...new Set(ids)].filter((uid) => !owns({ id: 
 // The people who can check this purchase, and those who can approve this settlement: never the one whose money it is.
 const checkers = (db, c) => { const N = require('./notify'); return others(db, [...N.roleUsers(db, ACC), ...(roleOwns(db, ACC, c) ? N.roleUsers(db, CFO) : [])], (u) => ownsClaim(db, u, c)); };
 const deciders = (db, st) => { const N = require('./notify'); return others(db, [...N.roleUsers(db, CFO), ...(cfoOwned(db, st) ? N.roleUsers(db, ADM) : [])], (u) => ownsSettlement(db, u, st)); };
+// Recording for someone else also makes it the recorder's own. When that leaves nobody to check it or approve its payment, it would wait
+// for ever, so it is refused at the start; without the recorder's part somebody could have done it.
+function secondPersonLeft(db, user, c) {
+  const N = require('./notify'), paid = loginsOf(db, c.staff_id);
+  if (paid.includes(user.id)) return;
+  const left = (roles) => roles.flatMap((r) => N.roleUsers(db, r)).filter((uid) => !paid.includes(uid));
+  const stuck = (roles) => { const l = left(roles); return l.length > 0 && l.every((uid) => uid === user.id); };
+  if (stuck(roleOwns(db, ACC, c) ? [ACC, CFO] : [ACC]) || stuck(roleOwns(db, CFO, c) ? [CFO, ADM] : [CFO])) throw conflict('If you record this for them, nobody is left to approve it. Ask them to record it from their own login.');
+}
 const loginsOf = (db, sid) => db.prepare('SELECT u.id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.active=1').all(sid).map((r) => r.id);
 const claimPeople = (db, c) => [...new Set([c.created_by, ...loginsOf(db, c.staff_id)])];
 
@@ -257,6 +266,7 @@ function createClaim(db, user, body) {
     const t = now();
     const cid = Number(db.prepare(`INSERT INTO ec_claims (code, staff_id, created_by, purchase_date, shop_name, receipt_no, shop_vat_no, tax_invoice, amount_h, vat_h, category_id, cost_center_id, branch_id, what, why, status, created_at, updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'SUBMITTED',?,?)`).run(code, sid, user.id, f.purchase_date, f.shop_name, f.receipt_no, f.shop_vat_no, f.tax_invoice, f.amount_h, f.vat_h, f.category_id, f.cost_center_id, f.branch_id, f.what, f.why, t, t).lastInsertRowid);
+    secondPersonLeft(db, user, { created_by: user.id, staff_id: sid });
     for (const p of photos) savePhoto(db, user, { id: cid }, p);
     const c = db.prepare(`${CLAIM_SELECT} WHERE c.id=?`).get(cid);
     audit(db, user, 'CLAIM_SENT', 'ec_claim', cid, `${code}: ${c.staff_name} paid SAR ${sar(f.amount_h)} for ${f.what} (${c.branch_name || 'head office'})`);
@@ -447,6 +457,7 @@ function createSettlement(db, user, { staff_id, claim_ids, notes }) {
     const stId = Number(db.prepare(`INSERT INTO ec_settlements (code, staff_id, status, total_h, vat_h, pay_name, pay_bank_name, pay_iban, notes, created_by, created_at) VALUES (?,?,'SUBMITTED',?,?,?,?,?,?,?,?)`)
       .run(code, sid, total, vat, staff.name, staff.bank_name || null, staff.iban || null, str(notes, 300), user.id, t).lastInsertRowid);
     db.prepare(`UPDATE ec_claims SET settlement_id=?, updated_at=? WHERE id IN (${claims.map(() => '?').join(',')})`).run(stId, t, ...claims.map((c) => c.id));
+    if (cfoOwned(db, { id: stId }) && !deciders(db, { id: stId }).length) throw conflict('Nobody can approve these purchases together: the CFO recorded one and the administrator another. Put them in separate settlements.');
     audit(db, user, 'SETTLEMENT_SENT', 'ec_settlement', stId, `${code}: pay back ${staff.name} SAR ${sar(total)} for ${claims.length} purchase${claims.length === 1 ? '' : 's'}${staff.iban ? '' : ' — no IBAN in the HR file'}`);
     for (const c of claims) audit(db, user, 'CLAIM_SETTLEMENT', 'ec_claim', c.id, `${c.code} put in settlement ${code}`);
     tell(db, deciders(db, { id: stId }), { kind: 'REQUEST', title: `Settlement ${code} is waiting for your approval`, body: `Pay back ${staff.name} SAR ${sar(total)}.`, link: `#/staff-claims/${stId}` }, user);

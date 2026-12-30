@@ -317,3 +317,29 @@ test('nobody checks their own purchase: an accountant’s goes to another accoun
   assert.throws(() => EC.approveSettlement(db, x.admin, se.id), /Only the CFO/);
   assert.equal(EC.approveSettlement(db, x.cfo, se.id).status, 'APPROVED');
 });
+
+test('a purchase nobody could approve is refused at the start, not left waiting', () => {
+  const x = setup(), db = x.db, nobody = /nobody is left to approve it/;
+  const add = (role, email) => { db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?,?,?,?)').run(`TEST ${email}`, email, hashPassword('x'), role); return x.user(email); };
+  const count = () => db.prepare('SELECT COUNT(*) n FROM ec_claims').get().n;
+  const mona = ST.createStaff(db, x.admin, { staff_no: 'TH3', name: 'TEST Mona', job_title: 'CFO', department: 'Head office', workplace: 'Head office' }).id;
+  H.linkLogin(db, x.hr, mona, { user_id: x.cfo.id });
+  // one CFO, one administrator: the administrator records it for the CFO, so neither could approve it
+  assert.throws(() => EC.createClaim(db, x.admin, x.body({ staff_id: mona })), (e) => e.status === 409 && nobody.test(e.message));
+  // the only accountant records it for the CFO: nobody could check it
+  assert.throws(() => EC.createClaim(db, x.acc, x.body({ staff_id: mona })), nobody);
+  assert.equal(count(), 0, 'nothing is kept');
+  EC.createClaim(db, x.cfo, x.body());                       // the CFO's own login, and anyone else, still can
+  EC.createClaim(db, x.mkt, x.body({ staff_id: mona, amount: '20' }));
+  // with a second accountant and a second administrator both are fine
+  add('ACCOUNTANT', 'test.acc2'); const adm2 = add('ADMIN', 'test.adm2');
+  EC.createClaim(db, x.acc, x.body({ staff_id: mona, amount: '30' }));
+  EC.createClaim(db, x.admin, x.body({ staff_id: mona, amount: '40' }));
+  db.prepare('UPDATE users SET active=0 WHERE id=?').run(adm2.id);
+  // one person's purchases, one recorded by the CFO and one by the administrator: each alone, not together
+  const a = EC.createClaim(db, x.cfo, x.body({ staff_id: x.omar, amount: '50' })), b = EC.createClaim(db, x.admin, x.body({ staff_id: x.omar, amount: '60' }));
+  EC.acceptClaim(db, x.acc, a.id); EC.acceptClaim(db, x.acc, b.id);
+  assert.throws(() => EC.createSettlement(db, x.acc, { staff_id: x.omar }), /separate settlements/);
+  const sa = EC.createSettlement(db, x.acc, { staff_id: x.omar, claim_ids: [a.id] }), sb = EC.createSettlement(db, x.acc, { staff_id: x.omar, claim_ids: [b.id] });
+  EC.approveSettlement(db, x.admin, sa.id); EC.approveSettlement(db, x.cfo, sb.id);
+});

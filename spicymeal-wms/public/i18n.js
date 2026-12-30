@@ -8021,6 +8021,8 @@ const AR = {
   'You recorded or paid for this purchase, so another person must check it': 'أنت من سجّل عملية الشراء هذه أو دفعها، لذلك يجب أن يراجعها شخص آخر',
   'Your own purchases are in this settlement, so the administrator approves it': 'في هذه التسوية مشتريات تخصك، لذلك يعتمدها مدير النظام',
   'Your own purchases are in this settlement, so another person must approve it': 'في هذه التسوية مشتريات تخصك، لذلك يجب أن يعتمدها شخص آخر',
+  'If you record this for them, nobody is left to approve it. Ask them to record it from their own login.': 'إذا سجّلتها نيابةً عنه فلن يبقى من يعتمدها. اطلب منه أن يسجّلها من حسابه.',
+  'Nobody can approve these purchases together: the CFO recorded one and the administrator another. Put them in separate settlements.': 'لا يوجد من يعتمد هذه المشتريات معًا: سجّل المدير المالي إحداها ومدير النظام أخرى. ضعها في تسويات منفصلة.',
   'Only a settlement waiting for approval can be approved': 'لا تُعتمد إلا تسوية بانتظار الاعتماد',
   'Only a settlement waiting for the CFO can be cancelled': 'لا تُلغى إلا تسوية بانتظار المدير المالي', 'Enter the transfer reference': 'أدخل مرجع التحويل',
   'Say which bank account it was paid from': 'اذكر الحساب البنكي الذي دُفعت منه', 'Approve the settlement first': 'اعتمد التسوية أولًا', 'This settlement is already tied to a bank line': 'هذه التسوية مربوطة بحركة بنكية بالفعل',
