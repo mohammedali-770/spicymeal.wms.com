@@ -37,6 +37,9 @@ const RECORDS = {
   production: { roles: [MGR, ACC, CFO], get: exists('production_batches'), table: 'production_batches', created: ['created_at', 'created_by'], steps: [['cancelled', 'PRODUCTION_CANCELLED', 'Production cancelled']] },
   gr_task: { roles: ['GR_OFFICER'], get: (db, u, r) => lazy('gov').getTask(db, u, r), table: 'gr_tasks', created: ['created_at', 'created_by'] },
   loc_invoice: { roles: [ACC, CFO], get: exists('loc_invoices'), table: 'loc_invoices', created: ['created_at', 'created_by'] },
+  // a head-office employee's purchase and its settlement: the buyer reads their own, accounts and the CFO all of them
+  ec_claim: { roles: ['ACCOUNTANT', 'CFO', 'ADMIN', 'HR_MANAGER', 'MARKETING', 'GR_OFFICER', 'CALL_CENTER', 'MAINT_SUPERVISOR', 'EMPLOYEE'], get: (db, u, r) => lazy('expenseclaims').getClaim(db, u, r), table: 'ec_claims', created: ['created_at', 'created_by'] },
+  ec_settlement: { roles: [ACC, CFO], get: (db, u, r) => lazy('expenseclaims').getSettlement(db, u, r), table: 'ec_settlements', created: ['created_at', 'created_by'] },
 };
 // The same rule as the Change Log (finance.js NOT_SHOWN): performance reviews and written warnings are for HR and the
 // direct manager only, and staff records (staff, staff_item, staff_schedule, ...) are the administrator's. Head office

@@ -20,7 +20,7 @@ const MODELS = {
 const DEFAULTS = { enabled: false, model: 'claude-opus-5-5', monthly_cap_usd: 50, brief_enabled: true, brief_hour: '07',
   receipts_enabled: true, email_enabled: true, assistant_enabled: true, social_enabled: true, handbook_enabled: true, branch_invoices_enabled: true };
 // Each feature can be switched off on its own on the AI screen.
-const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled', social: 'social_enabled', handbook: 'handbook_enabled', branch_invoices: 'branch_invoices_enabled' };
+const FEATURE_KEY = { brief: 'brief_enabled', receipts: 'receipts_enabled', claims: 'receipts_enabled', email: 'email_enabled', assistant: 'assistant_enabled', social: 'social_enabled', handbook: 'handbook_enabled', branch_invoices: 'branch_invoices_enabled' };
 const KEY = 'ai.settings';
 
 function settings(db) {
@@ -132,7 +132,7 @@ function readDocument(data) {
 }
 
 // Which AI buttons this person may see. The server checks again on every call.
-const FEATURE_ROLES = { receipts: ['ACCOUNTANT'], email: null, assistant: ['ADMIN', 'CFO'], handbook: null, branch_invoices: ['BRANCH'] };
+const FEATURE_ROLES = { receipts: ['ACCOUNTANT'], claims: ['ACCOUNTANT', 'CFO', 'ADMIN', 'HR_MANAGER', 'MARKETING', 'GR_OFFICER', 'CALL_CENTER', 'MAINT_SUPERVISOR', 'EMPLOYEE'], email: null, assistant: ['ADMIN', 'CFO'], handbook: null, branch_invoices: ['BRANCH'] };
 function available(db, user, env = process.env) {
   const s = settings(db), on = s.enabled && (keySet(env) || clientKey === 'test');
   const out = {};

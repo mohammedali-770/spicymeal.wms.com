@@ -75,6 +75,7 @@ const TEMPLATE = [
   ['2140', 'CUSTOMER_ADVANCES', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Advances received from customers', 'دفعات مقدمة من العملاء'],
   ['2150', 'SALARIES_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Salaries to pay', 'رواتب مستحقة الدفع'],
   ['2160', 'GOSI_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'GOSI to pay', 'التأمينات الاجتماعية المستحقة'],
+  ['2170', 'STAFF_OWED', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Owed to staff for purchases they paid', 'مستحق للموظفين عن مشتريات دفعوها'],
   ['2210', 'VAT_OUTPUT', 'LIABILITY', 'TAX', 'VAT charged on sales (output VAT)', 'ضريبة القيمة المضافة على المبيعات (مخرجات)'],
   ['2220', 'VAT_DUE', 'LIABILITY', 'TAX', 'VAT due to ZATCA (filed returns)', 'ضريبة القيمة المضافة المستحقة للهيئة (إقرارات مقدمة)'],
   ['2230', 'ZAKAT_DUE', 'LIABILITY', 'TAX', 'Zakat payable', 'الزكاة المستحقة'],
@@ -624,7 +625,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody', './banklinks']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody', './banklinks', './expenseclaims']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -1012,6 +1013,8 @@ function unbookLine(db, user, lineId) {
   return db.tx(() => {
     const g = db.prepare('SELECT g.*, l.txn_date, l.code, l.account_id, l.direction, l.aside_at FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
     if (!g) throw notFound('This line is not booked');
+    // the settlement keeps its line: taken out here, the line could be booked again and the money would leave the books twice
+    if (g.settlement_id) throw conflict('This bank line paid a staff settlement. Undo the match on the settlement instead.');
     S.assertOpen(db, g.txn_date);
     // the bank month was closed with this line finished: without its booking it would be open again
     if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))
@@ -1087,5 +1090,6 @@ module.exports = {
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
   TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules, addAnbRules,
+  paidFromAccount, ccBranchMap,
   internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

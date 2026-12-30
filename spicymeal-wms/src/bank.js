@@ -465,7 +465,7 @@ function matchRequest(db, user, lineId, body) {
     const l = openLine(db, user, lineId);
     if (l.direction !== 'DEBIT') throw conflict('A payment to a supplier is money going out');
     if (l.aside_at) throw conflict('This bank line is set aside. Bring it back first.');
-    if (l.booked_kind === 'REQUEST') throw conflict('This bank line is already matched to a payment request');
+    if (l.booked_kind === 'REQUEST') throw conflict('This bank line is already matched to a payment request or a staff settlement');
     if (l.booked_kind) throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
     if (l.matched_h) throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     const pr = db.prepare(`${PR_SELECT} AND pr.id=?`).get(id(body.pr_id, 'payment request'));
@@ -611,6 +611,7 @@ function getLine(db, user, lineId, { search } = {}) {
   l.search = q || '';
   l.request = db.prepare(`SELECT g.at, g.by_user, u.name AS by_name, pr.id, pr.number, pr.status, pr.total_h, pr.paid_date, pr.payment_ref, COALESCE(pr.pay_supplier_name, s.supplier_name) AS payee, pr.supplier_id
     FROM gl_bank_posts g JOIN payment_requests pr ON pr.id=g.pr_id JOIN suppliers s ON s.id=pr.supplier_id LEFT JOIN users u ON u.id=g.by_user WHERE g.line_id=? AND g.kind='REQUEST'`).get(l.id) || null;
+  l.settlement = require('./expenseclaims').lineSettlement(db, l.id); // a head-office employee paid back (Staff Purchases)
   l.receipts = db.prepare(`SELECT r.id, r.number, r.receipt_date, r.amount_h, r.bank_made, r.customer_id, c.name AS customer_name, u.name AS by_name, r.created_at
     FROM cust_receipts r JOIN customers c ON c.id=r.customer_id JOIN users u ON u.id=r.created_by WHERE r.bank_line_id=? AND r.status='POSTED' ORDER BY r.id`).all(l.id);
   l.transfer = BL.transferOf(db, l.id);

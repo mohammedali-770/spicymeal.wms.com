@@ -84,6 +84,7 @@
    ["#/checklists", "Checklists", "check"],
    ["#/invoices", "Supplier Invoices", "file"],
    ["#/requests", "Payment Requests", "money"],
+   ["#/staff-claims", "Staff Purchases", "money"],
    ["#/payables", "Payables Calendar", "clock"],
    ["#/recurring", "Recurring Payments", "money"],
    ["#/due-payments", "Due Payments", "clock"],
@@ -109,7 +110,8 @@
    ["#/periods", "Month-End", "lock"],
    ["#/maint-bills", "Maintenance Bills", "tool"],
    ["#/audit", "Change Log", "clock"],
-   ["#/settings", "Company & Suppliers", "gear"]
+   ["#/settings", "Company & Suppliers", "gear"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "CFO": [
    ["#/home", "Overview", "home"],
@@ -159,6 +161,7 @@
    ["#/report-mail", "Scheduled Reports", "mail"],
    ["#/checklists", "Checklists", "check"],
    ["#/requests", "Payment Requests", "money"],
+   ["#/staff-claims", "Staff Purchases", "money"],
    ["#/payables", "Payables Calendar", "clock"],
    ["#/recurring", "Recurring Payments", "money"],
    ["#/due-payments", "Due Payments", "clock"],
@@ -185,7 +188,8 @@
    ["#/periods", "Month-End", "lock"],
    ["#/maint-costs", "Maintenance Costs", "tool"],
    ["#/audit", "Change Log", "clock"],
-   ["#/settings", "Company & Suppliers", "gear"]
+   ["#/settings", "Company & Suppliers", "gear"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "DRIVER": [
    ["#/home", "Today", "truck"],
@@ -208,7 +212,8 @@
    ["#/documents", "Licenses & Documents", "file"],
    ["#/assets", "Vehicles & Equipment", "car"],
    ["#/technicians", "Technicians", "user"],
-   ["#/maint-costs", "Costs", "money"]
+   ["#/maint-costs", "Costs", "money"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "TECHNICIAN": [
    ["#/home", "My Jobs", "tool"],
@@ -227,14 +232,16 @@
    ["#/sign", "Signatures", "pen"],
    ["#/staff", "Staff List", "user"],
    ["#/staff/schedules", "Schedules", "cal"],
-   ["#/branch-invoices", "Branch Invoices", "camera"]
+   ["#/branch-invoices", "Branch Invoices", "camera"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "EMPLOYEE": [
    ["#/home", "Clock In & Out", "clock"],
    ["#/inbox", "Messages", "chat"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
-   ["#/sign", "Signatures", "pen"]
+   ["#/sign", "Signatures", "pen"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "CASH_COLLECTOR": [
    ["#/home", "Cash Collection", "money"],
@@ -256,7 +263,8 @@
    ["#/social", "Customer Inbox", "chat"],
    ["#/company-sales", "Company Sales", "send"],
    ["#/menu-screens", "Menu Screens", "tv"],
-   ["#/price-check", "Price Check", "tag"]
+   ["#/price-check", "Price Check", "tag"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "GR_OFFICER": [
    ["#/home", "Overview", "home"],
@@ -264,7 +272,8 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
-   ["#/sign", "Signatures", "pen"]
+   ["#/sign", "Signatures", "pen"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "CALL_CENTER": [
    ["#/calls", "Call Centre", "phone"],
@@ -272,7 +281,8 @@
    ["#/mail", "Email", "mail"],
    ["#/calendar", "Calendar", "cal"],
    ["#/handbook", "Staff Handbook", "file"],
-   ["#/sign", "Signatures", "pen"]
+   ["#/sign", "Signatures", "pen"],
+   ["#/my-purchases", "My Purchases", "money"]
   ],
   "ADMIN": [
    ["#/home", "Overview", "home"],
@@ -327,6 +337,7 @@
    ["#/quotes", "Quotation Requests", "send"],
    ["#/item-suppliers", "Item Suppliers", "users"],
    ["#/requests", "Payment Approvals", "money"],
+   ["#/staff-claims", "Staff Purchases", "money"],
    ["#/recurring", "Recurring Payments", "money"],
    ["#/due-payments", "Due Payments", "clock"],
    ["#/change-requests", "Change Requests", "lock"],
@@ -365,7 +376,8 @@
    ["#/sma-settings", "App Settings", "gear"],
    ["#/sma-payment", "App Card Payment", "money"],
    ["#/sma-messages", "App Messages", "chat"],
-   ["#/sma-legal", "App Legal Pages", "file"]
+   ["#/sma-legal", "App Legal Pages", "file"],
+   ["#/my-purchases", "My Purchases", "money"]
   ]
  },
  "apps": [
@@ -513,6 +525,7 @@
      "Payments",
      [
       "requests",
+      "staff-claims",
       "supplier-accounts",
       "opening-balances",
       "payables",
@@ -622,14 +635,15 @@
    "id": "me",
    "name": "Me",
    "icon": "user",
-   "desc": "Clock in and out, your attendance, leave, payslips and requests.",
+   "desc": "Clock in and out, your attendance, leave, payslips, requests and purchases you paid for.",
    "screens": [
     "me/clock",
     "me/attendance",
     "me/leave",
     "me/swaps",
     "me/payslips",
-    "me/requests"
+    "me/requests",
+    "my-purchases"
    ]
   },
   {
@@ -774,7 +788,7 @@
   "Chart of Accounts": "دليل الحسابات",
   "Checklists": "قوائم التحقق",
   "Clock In & Out": "تسجيل الحضور والانصراف",
-  "Clock in and out, your attendance, leave, payslips and requests.": "تسجيل الحضور والانصراف، وحضورك وإجازاتك وقسائم راتبك وطلباتك.",
+  "Clock in and out, your attendance, leave, payslips, requests and purchases you paid for.": "تسجيل الحضور والانصراف، وحضورك وإجازاتك وقسائم راتبك وطلباتك والمشتريات التي دفعتها.",
   "Clock-in Phones": "جوالات تسجيل الحضور",
   "Closing": "الإقفال",
   "Company & Suppliers": "الشركة والموردون",
@@ -846,6 +860,7 @@
   "My Leave": "إجازاتي",
   "My Orders": "طلباتي",
   "My Payslips": "قسائم راتبي",
+  "My Purchases": "مشترياتي",
   "My Requests": "طلباتي",
   "My Tasks": "مهامي",
   "My Team": "فريقي",
@@ -890,6 +905,7 @@
   "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",
   "Staff Handbook": "دليل الموظف",
+  "Staff Purchases": "مشتريات الموظفين",
   "Staff Scheduling": "جدولة الموظفين",
   "Statement Check": "مطابقة كشف الحساب",
   "Statements": "القوائم المالية",
