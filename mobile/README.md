@@ -355,9 +355,10 @@ Play Console, and a Google service account key added on expo.dev under Credentia
 
 Android permissions are listed in `app.json`. "Nearby devices" (Bluetooth) is there because the Epson printer library
 asks for it before any printer search on Android 12 and newer, even on the network; without it "Find printers" fails.
-Microphone and "draw over other apps" are blocked because the app does not use them.
-"Run at startup" is there for menu screens only (`modules/tv-boot`): its receiver is switched off in the manifest and
-the app switches it on when a device is linked as a menu screen.
+"Run at startup" and "display over other apps" are there for menu screens only (`modules/tv-boot`): the start-up receiver
+is switched off in the manifest and the app switches it on when a device is linked as a menu screen. Android 10 and newer
+only let it open the app when "display over other apps" was allowed on the device, which only the menu screen asks for.
+The app never draws over another app.
 
 ## Every feature of the website
 

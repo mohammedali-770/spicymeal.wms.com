@@ -79,7 +79,7 @@ Each person has their own login and sees only the applications and screens their
 - **Clear permission messages on iPhone.** When the app asks for the camera, photos, location or printers, the message says
   exactly what it is for, in Arabic on an Arabic phone and in English otherwise.
 - **Android app ready for Google Play.** The build is uploaded to Google Play from a GitHub release (tag `android-*`) and waits
-  there as a draft. The app no longer asks to draw over other apps, and asks for "Nearby devices" only when a till looks for its
+  there as a draft. The app asks to display over other apps only on a menu screen (to open by itself after a power cut), and asks for "Nearby devices" only when a till looks for its
   printer.
 - **Screens refresh themselves.** Waiting screens check every 20 seconds and reload quietly only when something
   changed, and never while you are typing.
@@ -714,9 +714,9 @@ Marketing → Menu Screens.
   reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
   ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
-  screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
-  that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
-  cut. If drawing ever fails, the screen starts again after 5 seconds.
+  screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
+  screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** until it is
+  allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
 - **Watching the screens** (`src/mswatch.js`). A screen in a browser is offline after 3 silent minutes, a linked TV after
   two missed reports (12 minutes). With each report the TV app also says how it is doing: free room, how many files of
   its content it has, what last went wrong with a file (no room, damaged, missing, could not be downloaded, cannot be

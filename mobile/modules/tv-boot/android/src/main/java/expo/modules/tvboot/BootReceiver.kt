@@ -7,7 +7,8 @@ import android.content.Intent
 // Opens the app when the device has finished starting, so a menu screen plays again after a power cut without a visit.
 // It only exists on a device that was linked as a menu screen: the receiver is off in the manifest and
 // TvBootModule.setStart switches it on. Android 10 and later let an app open itself from the background only when it
-// may "display over other apps", which this app does not ask for; there the call is ignored and nothing happens.
+// may "display over other apps", which someone allows once on the TV (TvBootModule.askToOpen); until then the call is
+// ignored and nothing happens.
 class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
     val action = intent?.action ?: return

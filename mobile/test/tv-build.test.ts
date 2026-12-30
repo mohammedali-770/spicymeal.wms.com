@@ -2,7 +2,7 @@
 // install-file build, and the "open when the device starts" receiver staying off until a screen is linked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { BANNER, OPTIONAL_FEATURES, TV_CATEGORY, tvManifest } from '../plugins/tv-manifest.js';
 
 const path = (f: string) => new URL(`../${f}`, import.meta.url);
@@ -93,6 +93,21 @@ test('opening at device start is off until a screen is linked, and only Android 
   assert.match(receiver, /android:exported="false"/);
   assert.ok(existsSync(path('modules/tv-boot/android/src/main/java/expo/modules/tvboot/BootReceiver.kt')));
   assert.deepEqual(json('modules/tv-boot/expo-module.config.json').android.modules, ['expo.modules.tvboot.TvBootModule']);
-  // the app still does not ask to draw over other apps, so Android 10 and later ignore the request (TV.md says so)
-  assert.ok(json('app.json').expo.android.blockedPermissions.includes('android.permission.SYSTEM_ALERT_WINDOW'));
+});
+
+test('Android 10 and later can be allowed to open the app after a restart, and only the menu screen asks for it', () => {
+  const m = text('modules/tv-boot/android/src/main/AndroidManifest.xml');
+  assert.match(m, /<uses-permission android:name="android\.permission\.SYSTEM_ALERT_WINDOW" \/>/);
+  // blocked in app.json, the build would take the permission out again and the setting would not list the app
+  assert.ok(!(json('app.json').expo.android.blockedPermissions ?? []).includes('android.permission.SYSTEM_ALERT_WINDOW'));
+  // what the app calls exists in the module
+  const kt = text('modules/tv-boot/android/src/main/java/expo/modules/tvboot/TvBootModule.kt');
+  for (const f of ['setStart', 'canOpen', 'askToOpen']) {
+    assert.ok(kt.includes(`AsyncFunction("${f}")`), f);
+    assert.match(text('src/lib/tv-boot.ts'), new RegExp(`native\\?\\.${f}\\b`), f);
+  }
+  const users = readdirSync(path('src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && text(`src/${f}`).includes('askToOpenItself'));
+  assert.deepEqual(users.map((f) => f.replaceAll('\\', '/')).sort(), ['app/tv.tsx', 'lib/tv-boot.ts']);
+  // nothing in the app draws over another app
+  assert.ok(!/TYPE_APPLICATION_OVERLAY/.test(kt));
 });
