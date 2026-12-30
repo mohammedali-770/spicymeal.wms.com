@@ -45,7 +45,7 @@ export default function DuePayment() {
       intro: `${t('Still to pay')}: SAR ${sar(o.outstanding_h)}. ${t('A smaller amount is saved as a part payment.')}`,
       fields: [{ name: 'amount', label: t('Amount paid (SAR)'), kind: 'decimal', required: true, value: sarIn(o.outstanding_h) }, { name: 'paid_date', label: t('Paid on'), kind: 'date', required: true, value: o.today },
         { name: 'method', label: t('Payment method'), kind: 'choose', value: o.payment_method, options: methods }, { name: 'reference', label: t('Bank / transfer reference') }, { name: 'note', label: t('Note'), kind: 'long' }],
-      save: async (v) => { await sendDupAware('POST', `/api/due-payments/${o.id}/payments`, v, setSheet, 'Payment recorded', t); },
+      save: async (v) => { const x = await sendDupAware<{ waiting?: boolean }>('POST', `/api/due-payments/${o.id}/payments`, v, setSheet, 'Payment recorded', t); if (x?.waiting) return t('Payment recorded. It waits for the CFO to confirm it.'); },
     });
   };
   const invoice = () => setSheet({
@@ -89,6 +89,10 @@ export default function DuePayment() {
     title: t('Ask to reverse this payment?'), intro: t('The CFO decides. Nothing changes until then.'), ok: t('Send to the CFO'), done: 'Sent to the CFO',
     fields: [{ name: 'reason', label: t('Reason'), kind: 'long', required: true }], save: async (v) => { await ask({ type: 'PAYMENT_REVERSAL', payment_id: pid, reason: v.reason }); },
   });
+  const confirmPay = (pid: number) => Alert.alert(t('Confirm this payment?'), t('It enters the books with the date it was paid.'), [
+    { text: t('Cancel'), style: 'cancel' },
+    { text: t('Confirm'), onPress: () => { setBusy(true); api('POST', `/api/due-payment-entries/${pid}/confirm`, {}).then(() => { Alert.alert(t('Payment confirmed')); refresh(); }).catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))).finally(() => setBusy(false)); } },
+  ]);
   const resetSplit = () => Alert.alert(t('Follow the recurring payment again?'), t('The split set for this period is removed. The period goes back to the cost centers of the recurring payment.'), [
     { text: t('Cancel'), style: 'cancel' },
     { text: t('Remove the split'), style: 'destructive', onPress: () => { api('POST', `/api/due-payments/${o.id}/allocation/reset`, {}).then(() => { Alert.alert(t('Split removed')); refresh(); }).catch((e: Error) => Alert.alert(t('Not sent'), t(e.message))); } },
@@ -151,12 +155,15 @@ export default function DuePayment() {
         </Card>
 
         <Card title={t('Payments made')}>
+          {o.waiting_h ? <Note tone="warn">{`${t('A payment typed in by accounts is in the books only once the CFO confirms it or a line of an imported bank statement is matched to it.')}\n${t('Waiting')}: SAR ${sar(o.waiting_h)}`}</Note> : null}
           {o.payments.length ? o.payments.map((p) => (
             <Line key={p.id} dim={!!p.reversed_at} title={`${fmtDate(p.paid_date)} · ${t(RC_METHOD[p.method] ?? p.method)}`}
               sub={[p.reference, p.bank_code ? `${t('Bank line')} ${p.bank_code}` : '', p.note, p.dup_reason ? `${t('Duplicate warning accepted')}: ${p.dup_reason}` : '', `${p.by_name} · ${fmtDateTime(p.recorded_at)}`,
                 p.reversed_at ? `${t('Reversed')} · ${p.reversed_by_name ?? ''}: ${p.reverse_reason ?? ''}` : ''].filter(Boolean).join('\n')}
               right={<>
                 <T weight="700" style={p.reversed_at ? { textDecorationLine: 'line-through' } : undefined}>{sar(p.amount_h)}</T>
+                {!p.reversed_at && p.confirm_state === 'WAITING' ? <Badge label={t('Waiting for the CFO')} tone="warn" /> : null}
+                {!p.reversed_at && p.confirm_state === 'WAITING' && o.can_confirm ? <Button small label={t('Confirm')} busy={busy} onPress={() => confirmPay(p.id)} /> : null}
                 {!p.reversed_at && (o.can_reverse || o.can_request) ? <Button small kind="plain" label={t(o.can_reverse ? 'Reverse' : 'Ask to reverse')} onPress={() => reverse(p.id)} /> : null}
               </>} />
           )) : <T size="sm" muted>{t('No payment recorded yet.')}</T>}
@@ -193,7 +200,7 @@ export default function DuePayment() {
         ) : null}
         <View style={{ height: space.xl }} />
       </ScrollView>
-      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); refresh(); if (msg) Alert.alert(t(msg)); }} />
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg, note) => { setSheet(null); refresh(); if (note || msg) Alert.alert(note ?? t(msg)); }} />
     </Screen>
   );
 }

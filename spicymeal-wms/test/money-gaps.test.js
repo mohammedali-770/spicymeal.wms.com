@@ -208,6 +208,7 @@ test('bank: the rest of a line partly matched to a due payment can be set aside 
   const rent = RC.createRecurring(x.db, x.cfo, { name: 'TEST rent', category_id: cat, payment_type: 'FIXED', frequency: 'MONTHLY', start_date: day, backfill: true, beneficiary: 'TEST Landlord', expected_amount: '1000', payment_method: 'BANK_TRANSFER' });
   const occ = RC.getRecurring(x.db, x.acc, rent.id).occurrences.find((o) => o.due_date.startsWith(M));
   const l = BK.addLine(x.db, x.acc, { account_id: bank, txn_date: day, amount: '1025', description: 'TEST LANDLORD RENT AND FEE', direction: 'DEBIT' }).id;
+  x.db.prepare("UPDATE bank_lines SET source='IMPORT' WHERE id=?").run(l);   // from the statement: it proves the payment
   BK.matchLine(x.db, x.acc, l, { occurrence_id: occ.id, amount: '1000' });
   BK.setAside(x.db, x.acc, l, { reason: 'TEST bank fee' });
   assert.deepEqual(GL.unbookedLines(x.db, x.acc, {}).lines.map((r) => [r.id, r.amount_h]), [[l, 2500]], 'the rest is offered for booking');

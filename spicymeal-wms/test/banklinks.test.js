@@ -203,3 +203,18 @@ test('the bank’s fee invoice: rows of text become day lines, card fees apart f
   assert.deepEqual(c.days.map((d) => [d.day, d.state, d.diff_h]), [['2026-11-01', 'DIFFERS', 52787 - 527], ['2026-11-02', 'DIFFERS', 40507 - 400], ['2026-11-03', 'NOT_INVOICED', -300]]);
   assert.throws(() => BL.saveFeeInvoice(db, cfo, { month: '2026-11', rows: ['x'], confirm: true }), /No invoice lines/);
 });
+
+test('a government fee line taken back out of the books frees the fee too: the money is counted once', () => {
+  const { db, acc, a45, line, row, bal } = setup();
+  db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST GR two','test.gr2',?,'GR_OFFICER')").run(hashPassword('x'));
+  const fee = GOV.addFee(db, db.prepare("SELECT * FROM users WHERE email='test.gr2'").get(), { amount: '60', category_id: GOV.feeCategories(db)[0].id, fee_date: '2026-12-01', description: 'TEST licence' });
+  const l = line(a45, '2026-12-01', 60, 'SADAD Payment TEST', 'DEBIT');
+  BL.matchFee(db, acc, l, { fee_id: fee.id });
+  assert.equal(bal(`BANK:${a45}`), -6000);
+  GL.unbookLine(db, acc, l);
+  assert.equal(db.prepare('SELECT status FROM gr_fees WHERE id=?').get(fee.id).status, 'RECORDED');
+  assert.equal(bal(`BANK:${a45}`), 0);
+  assert.ok(row(db, l).suggestions.some((s) => s.kind === 'GOV_FEE' && s.fee_id === fee.id), 'it can be matched again');
+  BL.matchFee(db, acc, l, { fee_id: fee.id });
+  assert.equal(bal(`BANK:${a45}`), -6000);
+});

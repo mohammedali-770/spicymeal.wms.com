@@ -398,7 +398,7 @@ function matchFee(db, user, lineId, body = {}) {
     if (f.amount_h !== l.amount_h) throw conflict(`The bank line is SAR ${sar(l.amount_h)} and ${f.code} is SAR ${sar(f.amount_h)}. The amounts must be the same.`);
     const bankGl = db.prepare('SELECT id FROM gl_accounts WHERE sys_key=?').get(`BANK:${l.account_id}`) || { id: require('./ledger').accountFor(db, `BANK:${l.account_id}`) };
     GOV.postFee(db, user, f.id, { account_id: bankGl.id });
-    db.prepare("INSERT INTO gl_bank_posts (line_id, kind, account_id, pr_id, note, rule_id, by_user, at) VALUES (?,?,?,?,?,?,?,?)").run(l.id, 'IGNORE', null, null, `Government fee ${f.code}: in the books through the fee record`, null, user.id, now());
+    db.prepare("INSERT INTO gl_bank_posts (line_id, kind, account_id, pr_id, fee_id, note, rule_id, by_user, at) VALUES (?,?,?,?,?,?,?,?,?)").run(l.id, 'IGNORE', null, null, f.id, `Government fee ${f.code}: in the books through the fee record`, null, user.id, now());
     audit(db, user, 'BANK_LINE_MATCHED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)}, ${l.txn_date}) is government fee ${f.code} — posted as paid from ${l.account_name}`);
     return { fee_id: f.id, code: f.code };
   });

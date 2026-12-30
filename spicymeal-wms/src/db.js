@@ -3220,7 +3220,12 @@ const LATE_COLUMNS = {
   // running, and when it last reported the version it should have
   ms_devices: ['free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
-  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)', 'hr_ref TEXT'],   // hr_ref: the HR record this cash movement belongs to (HRA:id advance, HRS:id settlement, HC:id custody)
+  // where HR money was paid from (audit rules MO-11 and PA-5): the bank account of a transfer, the petty cash box of cash
+  hr_payruns: ['paid_account_id INTEGER REFERENCES bank_accounts(id)'],
+  hr_advances: ['bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_settlements: ['paid_method TEXT', 'bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_custody: ['box_id INTEGER REFERENCES pc_boxes(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
@@ -3250,7 +3255,8 @@ const LATE_COLUMNS = {
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'invoice_vat_h INTEGER', 'invoice_vat_no TEXT',   // the VAT inside the bill, claimed once its tax invoice is recorded, and the seller's VAT number on it
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
-  occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)'],
+  bank_matches: ['proved INTEGER NOT NULL DEFAULT 0'],   // 1 = this match (not the CFO) put the payment in the books; undoing it takes the payment back to waiting
+  occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)', 'confirm_state TEXT', 'confirmed_by INTEGER REFERENCES users(id)', 'confirmed_at TEXT'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
   maint_schedules: ['anchor_day INTEGER'],
   // the equipment register: asset code (EQ-0001 / VH-0001), type, make, when and from whom it was bought, warranty and status
@@ -3280,6 +3286,7 @@ const LATE_COLUMNS = {
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
+  gl_bank_posts: ['fee_id INTEGER REFERENCES gr_fees(id)'],   // the government fee this bank line paid (src/banklinks.js)
 };
 function ensureLateColumns(db) {
   let changed = false;

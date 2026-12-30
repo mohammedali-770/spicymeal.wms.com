@@ -556,6 +556,7 @@ function buildRecurring(ctx) {
   const banked = new Map(db.prepare(`SELECT m.payment_id, l.account_id FROM bank_matches m JOIN bank_lines l ON l.id=m.line_id WHERE m.undone_at IS NULL`).all().map((r) => [r.payment_id, r.account_id]));
   for (const p of db.prepare(`SELECT p.*, o.code, o.recurring_payment_id, rp.name, rp.supplier_id FROM occurrence_payments p JOIN payment_occurrences o ON o.id=p.occurrence_id
       JOIN recurring_payments rp ON rp.id=o.recurring_payment_id`).all()) {
+    if (p.confirm_state === 'WAITING') continue;   // typed in by an accountant: in the books once the CFO confirms it or a bank line proves it
     const party = p.supplier_id ? `S:${p.supplier_id}` : `R:${p.recurring_payment_id}`;
     const bank = banked.has(p.id) ? ctx.acc(`BANK:${banked.get(p.id)}`) : p.method === 'CASH' ? ctx.acc('CASH_HQ') : ctx.acc('CLEARING');
     const lines = [{ a: ctx.acc('AP_BILLS'), v: p.amount_h, p: party }, { a: bank, v: -p.amount_h }];
@@ -1016,6 +1017,14 @@ function unbookLine(db, user, lineId) {
     if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))
       throw conflict('This month of the bank statement is closed. The CFO must reopen it first.');
     db.prepare('DELETE FROM gl_bank_posts WHERE line_id=?').run(g.line_id);
+    // the fee was in the books only because of this line: it waits to be posted again, so the money cannot be counted twice
+    if (g.fee_id) {
+      const f = db.prepare("SELECT id, code, amount_h FROM gr_fees WHERE id=? AND status='POSTED'").get(g.fee_id);
+      if (f) {
+        db.prepare("UPDATE gr_fees SET status='RECORDED', account_id=NULL, posted_by=NULL, posted_at=NULL WHERE id=?").run(f.id);
+        audit(db, user, 'GR_FEE_UNPOSTED', 'gr_fee', f.id, `${f.code} SAR ${sar(f.amount_h)} waits to be posted again: bank line ${g.code} was taken back out of the books`);
+      }
+    }
     audit(db, user, 'BANK_LINE_UNBOOKED', 'bank_line', g.line_id, `${g.code} taken back out of the books`);
     return { ok: true };
   });

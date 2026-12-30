@@ -115,6 +115,11 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 
 Without these the Spicy Meal App screens stay view only.
 
+The delivery map (`#/sma-map`) is Google Maps and needs `GOOGLE_MAPS_KEY`, a **browser** key (the app console's own key can be
+used). Everybody who may open the map can see this key, so its protection is in Google Cloud: under **Credentials**, open the
+key, and under **Application restrictions > Websites** add `https://<this site>/*`. Under **API restrictions** it needs Maps
+JavaScript API and Places API (New). Without the key the map page says it is missing; the other screens are not affected.
+
 ## Menu screens file storage
 
 The pictures and videos of the menu screens can be kept in Supabase Storage instead of the database, so the TVs download

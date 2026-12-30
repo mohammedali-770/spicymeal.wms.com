@@ -27,7 +27,9 @@ const text = (v, what, max, required = false) => {
   if (t.length > max) throw bad(`${what} is too long`);
   return t || null;
 };
-// The read-only General Manager login (look_only) is an ADMIN who may not read other people's documents.
+// The administrator is not a reader of other people's documents: a contract or letter uploaded for signing is between the
+// people on it (28 Dec 2026 audit, PA-12; the read-only General Manager login is an ADMIN too). The administrator keeps
+// one power over a document it is not on: cancelling it by its id, with a reason, when someone asks.
 const isAdmin = (u) => u.role === 'ADMIN' && !u.look_only;
 
 function docRow(db, did) {
@@ -36,8 +38,8 @@ function docRow(db, did) {
   return d;
 }
 const partyOf = (db, did, uid) => db.prepare('SELECT * FROM sign_parties WHERE doc_id=? AND user_id=?').get(did, uid);
-// Who may open a document: the person who uploaded it, everyone asked to sign it, and the administrator.
-function canSee(db, user, d) { return d.created_by === user.id || isAdmin(user) || !!partyOf(db, d.id, user.id); }
+// Who may open a document: the person who uploaded it and everyone asked to sign it. Nobody else, the administrator included.
+function canSee(db, user, d) { return d.created_by === user.id || !!partyOf(db, d.id, user.id); }
 // Who may add a signature: while the document is open, the uploader and everyone asked to sign who has not declined.
 function canSign(db, user, d) {
   if (d.status !== 'OPEN') return false;
@@ -81,7 +83,7 @@ function list(db, user) {
       (SELECT COUNT(*) FROM sign_marks m WHERE m.doc_id=d.id) AS marks,
       me.signed_at AS my_signed_at, me.declined_at AS my_declined_at, me.id AS my_party
     FROM sign_docs d JOIN users u ON u.id=d.created_by LEFT JOIN sign_parties me ON me.doc_id=d.id AND me.user_id=?
-    WHERE d.created_by=? OR me.id IS NOT NULL ${isAdmin(user) ? 'OR 1=1' : ''} ORDER BY d.id DESC`).all(user.id, user.id)
+    WHERE d.created_by=? OR me.id IS NOT NULL ORDER BY d.id DESC`).all(user.id, user.id)
     .map((r) => ({ ...r, parties: Number(r.parties), signed: Number(r.signed), marks: Number(r.marks), mine: r.created_by === user.id,
       to_sign: r.status === 'OPEN' && !!r.my_party && !r.my_signed_at && !r.my_declined_at }));
   return { docs: rows, to_sign: rows.filter((r) => r.to_sign).length, open: rows.filter((r) => r.status === 'OPEN').length, done: rows.filter((r) => r.status === 'DONE').length,
@@ -229,7 +231,7 @@ function finish(db, user, didRaw) {
 // Cancelled with a reason: the file and any signatures stay on record, marked cancelled.
 function cancel(db, user, didRaw, body) {
   const d = docRow(db, id(didRaw, 'document'));
-  if (!canSee(db, user, d)) throw notFound('Not found');
+  if (!canSee(db, user, d) && !isAdmin(user)) throw notFound('Not found');
   if (!canManage(user, d)) throw new AppError(403, 'Only the person who uploaded the document can cancel it');
   if (d.status !== 'OPEN') throw conflict('This document is closed');
   const reason = text(body.reason, 'Reason', 300, true);
@@ -238,7 +240,8 @@ function cancel(db, user, didRaw, body) {
     audit(db, user, 'SIGN_CANCEL', 'sign_doc', d.id, `Document "${d.title}" cancelled: ${reason}`);
     const others = db.prepare('SELECT user_id FROM sign_parties WHERE doc_id=?').all(d.id).map((p) => p.user_id);
     N.notify(db, others, { kind: 'SIGN', title: `No longer needs your signature: ${d.title}`, body: reason, link: link(d.id) }, user);
-    return get(db, user, d.id);
+    // an administrator who is not on the document gets the outcome only, never its contents
+    return canSee(db, user, d) ? get(db, user, d.id) : { id: d.id, status: 'CANCELLED' };
   });
 }
 

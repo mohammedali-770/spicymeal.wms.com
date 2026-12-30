@@ -8,6 +8,7 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { custodyWarning } from '@/components/HrCustody';
 import { Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
+import { withPaySource } from '@/components/PaySource';
 import { Badge, Button, Card, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -29,11 +30,12 @@ export default function HrEosb() {
     { text: t('No'), style: 'cancel' },
     { text: t('Yes'), onPress: () => { setBusy(`${a}${x.id}`); api('POST', `/api/hr/settlements/${x.id}`, { action: a }).then(() => { Alert.alert(t('Saved')); reload(); }).catch((e: Error) => Alert.alert(t(e.message))).finally(() => setBusy(null)); } },
   ]);
-  const paid = (x: SettlementRow) => setSheet({
+  const paid = (x: SettlementRow) => withPaySource(t, ['BANK', 'CASH'], setSheet, (from) => ({
     title: t('Settlement paid'), ok: t('Save'), done: 'Saved', intro: custodyWarning(t, x.custody_h) || undefined,
-    fields: [{ name: 'paid_date', label: t('Date paid'), kind: 'date', required: true, value: user?.today }],
+    fields: [{ name: 'paid_date', label: t('Date paid'), kind: 'date', required: true, value: user?.today },
+      { name: 'method', label: t('How'), kind: 'choose', value: 'BANK', options: [{ value: 'BANK', label: t('Bank transfer') }, { value: 'CASH', label: t('Cash') }] }, ...from],
     save: async (v) => { await api('POST', `/api/hr/settlements/${x.id}`, { ...v, action: 'paid' }); },
-  });
+  }));
   return (
     <Screen>
       <TopBar title={t('End of service')} icon="briefcase" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
