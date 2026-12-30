@@ -101,18 +101,21 @@ async function orders(q = {}, c = fromEnv()) {
   return { orders: rows, total, page: Number(params.offset) / 50, page_size: 50, branches };
 }
 
-/** One order with its items. */
+const PAYMENT = 'id,provider,provider_ref,status,amount,currency,mode,card_scheme,card_last_four,failure_message_safe,last_verified_at,created_at';
+/** One order with its items, each item's add-ons, and the latest card payment attempt when it is paid by card. */
 async function order(id, c = fromEnv()) {
   if (!UUID.test(String(id))) throw new SmaError(404, 'Order not found');
   const [rows, items] = await Promise.all([
     c.select('orders', { select: '*', id: `eq.${id}` }),
-    c.select('order_items', { select: 'id,name_en,name_ar,variant_name_en,variant_name_ar,unit_price,quantity,line_total,note', order_id: `eq.${id}`, order: 'created_at.asc' }),
+    c.select('order_items', { select: 'id,name_en,name_ar,variant_name_en,variant_name_ar,unit_price,quantity,line_total,note,order_item_modifiers(name_en,name_ar,price)', order_id: `eq.${id}`, order: 'created_at.asc' }),
   ]);
   if (!rows.length) throw new SmaError(404, 'Order not found');
   const o = rows[0];
   // the fields the console never shows staff: idempotency and POS attempt tokens
   delete o.idempotency_key; delete o.pos_create_attempt_token;
-  return { order: o, items };
+  // safe columns only; a payment recorded as a second payment of the same order is listed under "need attention", not here
+  const [payment = null] = o.payment_method === 'cash' ? [] : await c.select('payment_records', { select: PAYMENT, order_id: `eq.${o.id}`, or: '(failure_code.is.null,failure_code.neq.duplicate_payment)', order: 'created_at.desc', limit: '1' });
+  return { order: o, items: items.map(({ order_item_modifiers: m, ...i }) => ({ ...i, addons: m || [] })), payment };
 }
 
 /** The menu: categories, their items, each item's sizes and add-on groups, and every add-on group with its add-ons. */
@@ -136,6 +139,15 @@ async function menu(_q = {}, c = fromEnv()) {
 
 async function branches(c = fromEnv()) {
   return c.select('branches', { select: 'id,name_en,name_ar,address_en,address_ar,phone,email,is_active,delivery_enabled,pickup_enabled,delivery_temporarily_closed,delivery_closed_until,delivery_fee,min_delivery_order,estimated_delivery_minutes,lazywait_branch_id', order: 'name_en.asc' });
+}
+
+/** Every branch with its place and its active delivery zone, for the one delivery map. */
+async function deliveryMap(c = fromEnv()) {
+  const [list, zones] = await Promise.all([
+    c.select('branches', { select: 'id,name_en,name_ar,latitude,longitude,is_active,delivery_enabled,delivery_temporarily_closed', order: 'name_en.asc' }),
+    c.select('branch_delivery_zones', { select: 'id,branch_id,name,zone_geojson', is_active: 'eq.true' }),
+  ]);
+  return { branches: list, zones, google_key: process.env.GOOGLE_MAPS_KEY || null }; // a browser key: every map page shows it, Google limits it to our sites
 }
 
 /** Sales between two Riyadh days (both included), at most 92 days. */
@@ -173,14 +185,18 @@ async function bestSellers(c, orderIds, max = 20) {
     .map(({ in: orders, ...g }) => ({ ...g, orders: orders.size }));
 }
 
-/** A mark that changes whenever an app order is placed or changes, so an open orders screen can refresh itself. */
+/** A mark that changes whenever an app order is placed or changes, so an open orders screen can refresh itself, and the
+ *  newest orders, so the browser can tell which ones it has not seen yet and ring for them. */
 async function liveMark(c = fromEnv()) {
-  const [last] = await c.select('orders', { select: 'id,updated_at', order: 'updated_at.desc', limit: '1' });
-  return { v: last ? `${last.updated_at}|${last.id}` : 'none' };
+  const [[last], newest] = await Promise.all([
+    c.select('orders', { select: 'id,updated_at', order: 'updated_at.desc', limit: '1' }),
+    c.select('orders', { select: 'id,order_number,branch_name_en,branch_name_ar', order: 'created_at.desc', limit: '20' }),
+  ]);
+  return { v: last ? `${last.updated_at}|${last.id}` : 'none', newest };
 }
 
 async function coupons(c = fromEnv()) {
-  return c.select('coupons', { select: 'id,code,type,value,is_active,min_order_amount,max_discount_amount,starts_at,ends_at,usage_limit,usage_count,created_at', order: 'created_at.desc' });
+  return c.select('coupons', { select: 'id,code,type,value,is_active,min_order_amount,max_discount_amount,starts_at,ends_at,usage_limit,usage_count,first_order_only,created_at', order: 'created_at.desc' });
 }
 
 async function comps(c = fromEnv()) {
@@ -195,4 +211,4 @@ async function banners(c = fromEnv()) {
   return c.select('homepage_banners', { select: 'id,title_en,title_ar,image_url,is_active,sort_order,starts_at,ends_at,action_type,action_value,updated_at', order: 'sort_order.asc' });
 }
 
-module.exports = { overview, orders, order, liveMark, menu, branches, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES, all };
+module.exports = { overview, orders, order, liveMark, menu, branches, deliveryMap, report, coupons, comps, banners, riyadhToday, dayStart, ACTIVE, STATUSES, all };

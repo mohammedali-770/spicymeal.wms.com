@@ -36,7 +36,7 @@ async function SignDocs(main) {
     <div class="tiles">${tile(r.to_sign, 'Waiting for my signature', r.to_sign)}${tile(r.open, 'Open documents')}${tile(r.done, 'Finished')}</div>
     ${waiting.length ? `<div class="card"><div class="card-h"><h2>Waiting for my signature</h2></div>${table(waiting)}</div>` : ''}
     <div class="card"><div class="card-h"><h2>${waiting.length ? 'Other documents' : 'Documents'}</h2></div>${table(rest, 'No documents yet. Upload a PDF or a picture to sign it.')}</div>
-    <div class="muted small">Only the person who uploaded a document and the people asked to sign it can open it${state.me.role === 'ADMIN' ? '' : '; the administrator sees all documents'}. A PDF or a picture (JPEG or PNG), at most 3 MB.</div></div>`;
+    <div class="muted small">Only the person who uploaded a document and the people asked to sign it can open it. A PDF or a picture (JPEG or PNG), at most 3 MB.</div></div>`;
   $('#sg-up', main).onclick = () => sgUploadDialog();
   $('#sg-mine', main).onclick = () => sgMySignature(r.has_signature);
   if (r.keeps_stamps) $('#sg-stamps', main).onclick = () => sgStampsDialog();

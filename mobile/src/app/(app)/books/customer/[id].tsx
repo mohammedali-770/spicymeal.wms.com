@@ -46,7 +46,7 @@ export default function CustomerStatementScreen() {
                 <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push({ pathname: '/books/cust-invoice-new', params: { customer_id: String(c.id) } })} />
                 {o.data && cs.data ? <Button small kind="plain" icon="cash-outline" label={t('Money received')} onPress={() => setSheet(receiptSheet(t, lang, o.data, cs.data, String(c.id), today))} /> : null}
                 <Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => setSheet(custSheet(t, cs.data?.find((x) => x.id === c.id) ?? c))} />
-              </> : null}
+              </> : user?.role === 'CFO' ? <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push({ pathname: '/books/cust-invoice-new', params: { customer_id: String(c.id) } })} /> : null}
               <ShareCsv name={`statement-${c.name}`} make={csv} />
             </View>
             <DateRange from={from || s.from || ''} to={to || s.to} onChange={(a, b) => { setFrom(a); setTo(b); }} />

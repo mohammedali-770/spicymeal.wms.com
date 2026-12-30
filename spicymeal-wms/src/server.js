@@ -171,7 +171,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read', 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
-const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
   '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/hr/payroll/:id/bank-file', '/api/hr/payroll/bank-test', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
@@ -422,8 +422,8 @@ route('GET', '/api/po/suggestions', [MGR], ({ db, user }) => P.reorderSuggestion
 route('POST', '/api/po', [MGR], ({ db, user, body }) => P.savePO(db, user, { ...body, po_id: undefined }));
 route('GET', '/api/po/:id', PO_SEE, ({ db, user, params }) => P.getPO(db, user, params.id));
 route('PUT', '/api/po/:id', [MGR], ({ db, user, params, body }) => P.savePO(db, user, { ...body, po_id: params.id }));
-route('POST', '/api/po/:id/approve', [ADM], ({ db, user, params }) => P.approvePO(db, user, params.id));
-route('POST', '/api/po/:id/reject', [ADM], ({ db, user, params, body }) => P.rejectPO(db, user, params.id, body));
+route('POST', '/api/po/:id/approve', [CFO, ADM], ({ db, user, params }) => P.approvePO(db, user, params.id));
+route('POST', '/api/po/:id/reject', [CFO, ADM], ({ db, user, params, body }) => P.rejectPO(db, user, params.id, body));
 route('POST', '/api/po/:id/sent', [MGR], ({ db, user, params }) => P.markSent(db, user, params.id));
 route('POST', '/api/po/:id/close', [MGR], ({ db, user, params, body }) => P.closePO(db, user, params.id, body));
 route('POST', '/api/po/:id/receive', [MGR], ({ db, user, params, body }) => P.receivePO(db, user, params.id, body));
@@ -658,7 +658,9 @@ route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, 
 route('PUT', '/api/petty/boxes/:id', [ACC], ({ db, user, params, body }) => PC.saveBox(db, user, params.id, body));
 route('GET', '/api/petty/moves', BOOKS, ({ db, user, query }) => PC.listMoves(db, user, query));
 route('POST', '/api/petty/moves', [ACC], ({ db, user, body }) => PC.addMove(db, user, body));
-route('POST', '/api/petty/moves/:id/decide', [ACC], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('POST', '/api/petty/moves/:id/decide', [ACC, CFO], ({ db, user, params, body }) => PC.decideMove(db, user, params.id, { approve: !!body.approve, note: body.note }));
+route('GET', '/api/petty/settings', BOOKS, ({ db, user }) => PC.getSettings(db, user));
+route('PUT', '/api/petty/settings', [CFO], ({ db, user, body }) => PC.setSettings(db, user, body));
 route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) => PC.listPhotos(db, user, params.id));
 route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
 route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
@@ -673,7 +675,7 @@ route('GET', '/api/ar/invoices', BOOKS, ({ db, user, query }) => AR.listInvoices
 // an invoice or credit note goes to ZATCA as soon as it is saved (nothing until the ERP is linked); the minute job sends what is left
 const toZatca = async (db) => { try { await EI.clearPending(db, { limit: 5, budget: 8000 }); } catch (e) { console.error('ZATCA clearance:', e.message); } };
 const cleared = async (db, user, inv) => { await toZatca(db); return AR.getInvoice(db, user, inv.id); };
-route('POST', '/api/ar/invoices', [ACC], ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
+route('POST', '/api/ar/invoices', FIN, ({ db, user, body }) => cleared(db, user, AR.createInvoice(db, user, body)));
 route('POST', '/api/ar/invoices/:id/zatca', [ACC], ({ db, user, params }) => { EI.sendAgain(db, user, params.id); return cleared(db, user, { id: params.id }); });
 route('GET', '/api/ar/invoices/:id/zatca.xml', BOOKS, ({ db, params }) => EI.xmlFile(db, params.id));
 route('GET', '/api/ar/invoices/:id', BOOKS, ({ db, user, params }) => AR.getInvoice(db, user, params.id));
@@ -697,7 +699,7 @@ route('GET', '/api/direct-sales/options', [MGR], ({ db, user }) => DS.options(db
 route('GET', '/api/direct-sales/:id', SELLERS, ({ db, user, params }) => DS.getSale(db, user, params.id));
 route('POST', '/api/direct-sales/:id/price', [CFO], ({ db, user, params, body }) => DS.decidePrice(db, user, params.id, { approve: !!body.approve, note: body.note }));
 route('POST', '/api/direct-sales/:id/stop', [MGR, ACC], ({ db, user, params, body }) => DS.stopSale(db, user, params.id, body));
-route('POST', '/api/direct-sales/:id/invoice', [ACC], async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
+route('POST', '/api/direct-sales/:id/invoice', FIN, async ({ db, user, params, body }) => { const r = DS.invoiceSale(db, user, params.id, body); await toZatca(db); return r; });
 // Company Sales: leads, quotes, and the order an accepted quote becomes
 const B2B = [...CS.READERS], B2BW = [...CS.WRITERS];
 route('GET', '/api/company-sales', B2B, ({ db, user, query }) => CS.list(db, user, query));
@@ -900,16 +902,13 @@ route('POST', '/api/sma/coupons/:id/active', SMA_SEE, ({ db, user, params, body 
 route('POST', '/api/sma/orders/:id/status', SMA_SEE, ({ db, user, params, body }) => SME.setOrderStatus(db, user, params.id, body));
 route('POST', '/api/sma/orders/:id/pos-retry', SMA_SEE, ({ db, user, params }) => SME.retryPos(db, user, params.id));
 route('POST', '/api/sma/orders/:id/pos-handled', SMA_SEE, ({ db, user, params, body }) => SME.posHandled(db, user, params.id, body));
+route('POST', '/api/sma/orders/:id/payment-check', SMA_SEE, ({ db, user, params }) => SME.checkPayment(db, user, params.id));
+route('GET', '/api/sma/delivery-map', SMA_SEE, () => SMA.deliveryMap());
 route('GET', '/api/sma/branches/:id', SMA_SEE, ({ params }) => SMB.detail(params.id));
 route('PUT', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editBranch(db, user, params.id, body));
 route('DELETE', '/api/sma/branches/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteBranch(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/hours', SMA_SEE, ({ db, user, params, body }) => SMB.saveHours(db, user, params.id, body));
-route('POST', '/api/sma/branches/:id/areas', SMA_SEE, ({ db, user, params, body }) => SMB.addArea(db, user, params.id, body));
-route('PUT', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params, body }) => SMB.editArea(db, user, params.id, body));
-route('POST', '/api/sma/areas/:id/move', SMA_SEE, ({ db, user, params, body }) => SMB.moveArea(db, user, params.id, body));
-route('DELETE', '/api/sma/areas/:id', SMA_SEE, ({ db, user, params }) => SMB.deleteArea(db, user, params.id));
 route('PUT', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params, body }) => SMB.setZone(db, user, params.id, body), { maxBody: 4e5 });
-route('DELETE', '/api/sma/branches/:id/zone', SMA_SEE, ({ db, user, params }) => SMB.clearZone(db, user, params.id));
 route('GET', '/api/sma/delivery-requests', SMA_SEE, () => SMD.requests());
 route('POST', '/api/sma/delivery-requests/:id/answer', SMA_SEE, ({ db, user, params, body }) => SMD.answerRequest(db, user, params.id, body));
 route('GET', '/api/sma/branches/:id/references', SMA_SEE, ({ params }) => SMD.references(params.id));
@@ -1358,6 +1357,7 @@ route('PUT', '/api/due-payments/:id', FIN, ({ db, user, params, body }) => RC.up
 route('POST', '/api/due-payments/:id/cancel', FIN, ({ db, user, params, body }) => RC.cancelOccurrence(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/payments', FIN, ({ db, user, params, body }) => RC.recordPayment(db, user, params.id, body));
 route('POST', '/api/due-payment-entries/:id/reverse', [CFO], ({ db, user, params, body }) => RC.reversePayment(db, user, params.id, body));
+route('POST', '/api/due-payment-entries/:id/confirm', [CFO], ({ db, user, params }) => RC.confirmPayment(db, user, params.id));
 route('PUT', '/api/due-payments/:id/invoice', FIN, ({ db, user, params, body }) => RC.saveInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/invoice/void', FIN, ({ db, user, params, body }) => RC.voidInvoice(db, user, params.id, body));
 route('POST', '/api/due-payments/:id/adjustments', [CFO], ({ db, user, params, body }) => RC.addAdjustment(db, user, params.id, body));
@@ -1379,7 +1379,7 @@ route('GET', '/api/pay/reminders', RSEE, ({ db, user }) => PR.reminders(db, user
 route('POST', '/api/pay/reminders/read', RSEE, ({ db, user, body }) => PR.markReminders(db, user, body));
 // Messages, requests, the bell, the calendar — every signed-in person; each only ever sees their own
 route('GET', '/api/people', [], ({ db, user }) => IB.people(db, user));
-// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; the administrator sees all
+// E-signatures (src/esign.js): anyone who signs in uploads a document, signs it and asks others to sign; only the people on a document see it
 route('GET', '/api/sign/docs', [], ({ db, user }) => ES.list(db, user));
 route('POST', '/api/sign/docs', [], ({ db, user, body }) => ES.upload(db, user, body), { maxBody: 4.5e6 });
 // Teaching videos in the Help panel (src/helpvideos.js): head-office logins watch them, the administrator uploads them
@@ -1588,6 +1588,7 @@ route('POST', '/api/hr/payroll/:id/items', ['HR_MANAGER'], ({ db, user, params, 
 route('POST', '/api/hr/payroll/:id/items/paste', ['HR_MANAGER'], ({ db, user, params, body }) => HP.addItems(db, user, params.id, body));
 route('POST', '/api/hr/payroll/:id/late', ['HR_MANAGER'], ({ db, user, params, body }) => HP.setLate(db, user, params.id, body));
 route('DELETE', '/api/hr/payroll/:id/items/:item', ['HR_MANAGER'], ({ db, user, params }) => HP.removeItem(db, user, params.id, params.item));
+route('GET', '/api/hr/pay-sources', PAYR, ({ db }) => require('./paysource').paySources(db));
 route('POST', '/api/hr/payroll/:id/step', PAYR, ({ db, user, params, body }) => HP.stepRun(db, user, params.id, body));
 route('GET', '/api/hr/payroll/:id/bank-file', PAYR, ({ db, user, params, query }) => HP.bankFile(db, user, params.id, query));
 route('GET', '/api/hr/reports/payroll', PAYR, ({ db, user, query }) => HP.payrollCost(db, user, query));
@@ -1746,7 +1747,10 @@ function readBody(req, max = 1e6) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // pages anyone may open without signing in; the App Store listing and the phone app link to them
-const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html' };
+const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html', '/tv': '/tv.html' };
+// /tv.apk: the install file for branch TVs, too big for this server, so it sits on its GitHub release (mobile/TV.md).
+// For a new version, attach its file to its release and change this line.
+const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-1/application-6eeb06c1-35ce-417b-9dd0-8bc60d139672.apk';
 const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
 function fileTag(file) {
   const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);
@@ -1927,7 +1931,7 @@ function createServer({ dbFile, timers = true }) {
     res.setHeader('Permissions-Policy', PERMISSIONS);
     if (process.env.COOKIE_SECURE === '1') res.setHeader('Strict-Transport-Security', 'max-age=63072000');
     // Only the app's own files may run; inline style attributes are used by the screens.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://maps.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleapis.com https://maps.gstatic.com; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://maps.gstatic.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
     if (!url.pathname.startsWith('/api/')) {
@@ -1972,7 +1976,9 @@ function createServer({ dbFile, timers = true }) {
           return res.end(visit.head || out.location ? undefined : out.html);
         } catch (e) { console.error('Short link failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
       }
-      try { return serveStatic(req, res, url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
+      // typed with a TV remote, whose keyboard may start with a capital letter
+      if (/^\/tv\.apk$/i.test(url.pathname)) { res.writeHead(302, { Location: TV_APK, 'Cache-Control': 'no-store' }); return res.end(); }
+      try { return serveStatic(req, res, /^\/tv\/?$/i.test(url.pathname) ? '/tv' : url.pathname); } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500); return res.end(); }
     }
     const send = (status, data) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

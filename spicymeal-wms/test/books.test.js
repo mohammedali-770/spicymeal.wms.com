@@ -290,7 +290,7 @@ test('books: budgets by account, the books check, export and who may open what',
     assert.equal(await call(a, 'PUT', '/api/gl/budgets', { year: y, rows: [] }), 403);
     assert.equal(await call(a, 'POST', '/api/gl/journals/1/decide', { approve: true }), 403);
     assert.equal(await call(a, 'POST', '/api/vat/returns', {}), 403);
-    assert.equal(await call(cf, 'POST', '/api/ar/invoices', {}), 403);
+    assert.equal(await call(cf, 'POST', '/api/ar/invoices', {}), 400, 'the CFO may issue an invoice (over the credit limit only the CFO does, audit MO-6)');
     assert.equal(await call(a, 'POST', '/api/gl/refresh'), 200);
     // the lists behind the forms: books roles only (branches have no petty cash, so they need none of it)
     const opts = (c) => fetch(base + '/api/gl/options', { headers: { cookie: c } }).then((r) => r.json());
