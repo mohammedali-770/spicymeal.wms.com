@@ -12,6 +12,7 @@
    ["#/orders", "My Orders", "list"],
    ["#/phone-orders", "Phone Orders", "phone"],
    ["#/stock", "Stock & Waste", "box"],
+   ["#/supplier-invoices", "Invoice Photos", "camera"],
    ["#/complaints", "Complaints", "chat"],
    ["#/loyalty-cards", "Loyalty Cards", "star"],
    ["#/checklists", "Checklists", "check"],
@@ -94,6 +95,7 @@
    ["#/cost-centers", "Cost Centers", "grid"],
    ["#/budgets", "Budgets", "report"],
    ["#/statement-check", "Statement Check", "file"],
+   ["#/branch-invoices", "Branch Invoices", "camera"],
    ["#/po", "Purchase Orders", "order"],
    ["#/summary", "All Branches", "grid"],
    ["#/report", "Accepted Quantities", "report"],
@@ -170,6 +172,7 @@
    ["#/cost-centers", "Cost Centers", "grid"],
    ["#/budgets", "Budgets", "report"],
    ["#/statement-check", "Statement Check", "file"],
+   ["#/branch-invoices", "Branch Invoices", "camera"],
    ["#/summary", "All Branches", "grid"],
    ["#/report", "Accepted Quantities", "report"],
    ["#/invoices", "Supplier Invoices", "file"],
@@ -229,6 +232,7 @@
    ["#/sign", "Signatures", "pen"],
    ["#/staff", "Staff List", "user"],
    ["#/staff/schedules", "Schedules", "cal"],
+   ["#/branch-invoices", "Branch Invoices", "camera"],
    ["#/my-purchases", "My Purchases", "money"]
   ],
   "EMPLOYEE": [
@@ -302,6 +306,7 @@
    ["#/profit-plan", "Profit Plan", "cal"],
    ["#/parties", "Supplier & Customer Balances", "users"],
    ["#/supplier-accounts", "Supplier Accounts", "users"],
+   ["#/branch-invoices", "Branch Invoices", "camera"],
    ["#/gl-journal", "General Journal", "list"],
    ["#/journals", "Manual Journals", "file"],
    ["#/petty", "Petty Cash", "money"],
@@ -408,6 +413,7 @@
     "orders",
     "receiving",
     "phone-orders",
+    "supplier-invoices",
     "picking",
     "drivers",
     "tasks"
@@ -445,7 +451,8 @@
     "item-suppliers",
     "supplier",
     "invoices",
-    "statement-check"
+    "statement-check",
+    "branch-invoices"
    ]
   },
   {
@@ -763,6 +770,7 @@
   "Books Dashboard": "لوحة الدفاتر",
   "Books Settings": "إعدادات الدفاتر",
   "Branch Checklists": "قوائم تحقق الفروع",
+  "Branch Invoices": "فواتير الفروع",
   "Branch POS": "نقاط البيع في الفروع",
   "Branch Results": "نتائج الفروع",
   "Branch Scorecard": "تقييم الفروع",
@@ -823,6 +831,7 @@
   "HR Reports": "تقارير الموارد البشرية",
   "HR Settings": "إعدادات الموارد البشرية",
   "Inventory": "المخزون",
+  "Invoice Photos": "صور الفواتير",
   "Iqamas, licences and vehicle papers that expire, GR tasks and government fees.": "الإقامات والرخص ووثائق المركبات التي تنتهي، ومهام العلاقات الحكومية والرسوم الحكومية.",
   "Item Costs": "تكاليف الأصناف",
   "Item Suppliers": "موردو الأصناف",

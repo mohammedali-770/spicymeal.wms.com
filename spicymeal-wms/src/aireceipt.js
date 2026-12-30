@@ -134,4 +134,49 @@ async function readInvoice(db, user, receiptId, { data }, env) {
   };
 }
 
-module.exports = { readPetty, readClaim, readInvoice };
+// ───────────────────────── a branch's supplier invoice photo ─────────────────────────
+// The branch photographs the invoice a supplier left (bread, buns, drinks: a fixed printed template). Claude reads
+// the header and the totals box so the manager only confirms: invoice number, date, the branch named on it and the
+// total with VAT. The item rows are not needed. Nothing is saved here.
+const BRANCH_INV_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['is_invoice', 'supplier_name', 'invoice_number', 'date', 'buyer_branch', 'total_with_vat', 'vat', 'doubts'],
+  properties: {
+    is_invoice: { type: 'boolean', description: 'false if this is not an invoice or delivery note' },
+    supplier_name: { type: 'string', description: 'the seller, as printed (English if both languages are printed)' },
+    invoice_number: { type: 'string', description: 'the invoice number as printed, digits and letters only' },
+    date: { type: 'string', description: 'the invoice date, YYYY-MM-DD' },
+    buyer_branch: { type: 'string', description: 'the branch or location named in the buyer address, if any' },
+    total_with_vat: { type: 'number', description: 'the final total the buyer owes, VAT included (net amount / grand total)' },
+    vat: { type: 'number', description: 'the VAT amount in the total, 0 if none is shown' },
+    doubts: { type: 'array', items: { type: 'string' }, description: 'short English notes on anything unclear or overlapping the lines, at most 3' },
+  },
+};
+const branchOnly = (u) => { if (u.role !== 'BRANCH') throw new AppError(403, 'Only a branch reads its invoice photos with AI'); };
+const alike = (a, b) => { const n = (x) => String(x || '').toLowerCase().replace(/[^a-z\u0600-\u06ff0-9]/g, ''); const x = n(a), y = n(b); return !!x && !!y && (x.includes(y) || y.includes(x) || x.split(' ')[0] === y.split(' ')[0]); };
+
+async function readBranchInvoice(db, user, { data, supplier_id }, env) {
+  branchOnly(user);
+  const doc = AI.readDocument(data);
+  const sup = supplier_id ? db.prepare('SELECT supplier_name FROM suppliers WHERE id=?').get(Number(supplier_id)) : null;
+  const r = await AI.ask(db, {
+    feature: 'branch_invoices', user, effort: 'low', maxTokens: 2000, schema: BRANCH_INV_SCHEMA,
+    system: `You read supplier invoices left at the branches of a Saudi restaurant company. ${NOTE} The print may sit off its boxes so digits overlap the lines; read the header and the totals box carefully and say in doubts when a digit is uncertain.`,
+    prompt: [doc, { type: 'text', text: `Read this supplier invoice: the invoice number, date, which branch it was delivered to (buyer address) and the final total with VAT.${sup ? ` The branch says it is from ${sup.supplier_name}.` : ''}` }],
+  }, env);
+  const d = r.data;
+  if (!d.is_invoice) throw bad('This does not look like an invoice');
+  const total = num(d.total_with_vat), vat = num(d.vat);
+  const doubts = (d.doubts || []).map((x) => txt(x, 200)).filter(Boolean).slice(0, 3);
+  if (sup && txt(d.supplier_name, 80) && !alike(d.supplier_name, sup.supplier_name)) doubts.unshift(`The invoice seems to be from ${txt(d.supplier_name, 80)}, not ${sup.supplier_name}`);
+  if (total != null && vat != null && vat > total) doubts.push('The VAT read is more than the total');
+  const branchName = user.branch_id ? db.prepare('SELECT branch_name, branch_code FROM branches WHERE id=?').get(user.branch_id) : null;
+  const buyer = txt(d.buyer_branch, 80);
+  if (buyer && branchName && !alike(buyer, branchName.branch_name) && !alike(buyer, branchName.branch_code)) doubts.push(`The invoice names "${buyer}" as the branch`);
+  return {
+    fields: { total: total ? total.toFixed(2) : '', invoice_no: txt(d.invoice_number, 60).replace(/\s+/g, '') },
+    date: day(d.date) || '', supplier_name: txt(d.supplier_name, 80), buyer_branch: buyer, vat: vat != null ? vat.toFixed(2) : '', doubts, model: r.model,
+  };
+}
+
+module.exports = { readPetty, readClaim, readInvoice, readBranchInvoice };

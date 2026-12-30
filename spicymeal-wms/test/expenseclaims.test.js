@@ -244,17 +244,20 @@ test('the AI reading of a receipt is open to head-office logins and uses the rec
   assert.equal(AI.available(x.db, x.saraLogin).claims, false, 'the same switch as receipts for accounts');
 });
 
-test('a bank line pays a person back once: it cannot be taken out of the books and booked again', () => {
-  const x = setup();
+test('a bank line pays a person back once: not booked again, and never a transfer between our own accounts', () => {
+  const x = setup(), BL = require('../src/banklinks');
   const c = EC.createClaim(x.db, x.saraLogin, x.body({ amount: '250' }));
   EC.acceptClaim(x.db, x.acc, c.id);
   const s = EC.createSettlement(x.db, x.acc, { staff_id: x.sara });
   EC.approveSettlement(x.db, x.cfo, s.id);
-  const acct = (name, last4) => BK.saveAccount(x.db, x.cfo, null, { name, bank_name: 'TEST Bank', last4 }).id, a = acct('TEST Main', '1234');
+  const acct = (name, last4) => BK.saveAccount(x.db, x.cfo, null, { name, bank_name: 'TEST Bank', last4 }).id, a = acct('TEST Main', '1234'), b = acct('TEST Other', '5678');
   let n = 0; const add = (account_id, direction) => BK.addLine(x.db, x.acc, { account_id, txn_date: T, amount: '250', description: `TEST ${direction}`, reference: `TESTREF${++n}`, direction }).id;
-  const paid = add(a, 'DEBIT');
+  const moved = add(a, 'DEBIT'), arrived = add(b, 'CREDIT'), paid = add(a, 'DEBIT');
+  BL.pairByHand(x.db, x.acc, { out_line_id: moved, in_line_id: arrived });
+  assert.deepEqual(EC.getSettlement(x.db, x.cfo, s.id).bank_candidates.map((l) => l.id), [paid], 'the transfer is not offered');
+  assert.throws(() => EC.matchBankLine(x.db, x.cfo, s.id, { line_id: moved }), /transfer between our own accounts/);
   EC.matchBankLine(x.db, x.cfo, s.id, { line_id: paid });
-  assert.equal(x.bal(`BANK:${a}`), -25000);
+  assert.equal(x.bal(`BANK:${a}`), -50000, 'the transfer and the settlement, once each');
   assert.throws(() => GL.unbookLine(x.db, x.acc, paid), (e) => e.status === 409 && /Undo the match on the settlement/.test(e.message));
-  assert.equal(x.bal(`BANK:${a}`), -25000);
+  assert.equal(x.bal(`BANK:${a}`), -50000);
 });

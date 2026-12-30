@@ -2,11 +2,13 @@
 // the import history, the month's reconciliation and the bank accounts. Pure functions only, so they can be tested.
 import type { Tone } from './me-core';
 
-export const BK_STATUS: Record<string, [string, Tone]> = { UNMATCHED: ['To match', 'gold'], PARTLY: ['Partly matched', 'info'], MATCHED: ['Matched', 'ok'], ASIDE: ['Set aside', 'plain'], MONEY_IN: ['Money in', 'plain'], VOID: ['Voided', 'bad'] };
-export const BK_VIEWS: [string, string][] = [['TO_MATCH', 'Still to match'], ['MATCHED', 'Matched'], ['ASIDE', 'Set aside'], ['MONEY_IN', 'Money in'], ['VOID', 'Voided'], ['ALL', 'All']];
+export const BK_STATUS: Record<string, [string, Tone]> = { UNMATCHED: ['To match', 'gold'], PARTLY: ['Partly matched', 'info'], MATCHED: ['Matched', 'ok'], ASIDE: ['Set aside', 'plain'], MONEY_IN: ['Money in', 'plain'], TRANSFER: ['Between our accounts', 'ok'], VOID: ['Voided', 'bad'] };
+export const BK_VIEWS: [string, string][] = [['TO_MATCH', 'Still to match'], ['MATCHED', 'Matched'], ['ASIDE', 'Set aside'], ['MONEY_IN', 'Money in'], ['TRANSFER', 'Between our accounts'], ['VOID', 'Voided'], ['ALL', 'All']];
 export const BK_KIND: Record<string, [string, Tone]> = { PAYMENT: ['Payment already recorded', 'ok'], DUE: ['Due payment', 'gold'], NEEDS_INVOICE: ['Invoice not recorded yet', 'plain'],
   REQUEST: ['Payment request — approved', 'gold'], REQUEST_PAID: ['Payment request — already paid', 'ok'],
-  INVOICE: ['Customer invoice', 'gold'], CUSTOMER: ['All a customer owes', 'gold'], RECEIPT: ['Money received already recorded', 'ok'] };
+  INVOICE: ['Customer invoice', 'gold'], CUSTOMER: ['All a customer owes', 'gold'], RECEIPT: ['Money received already recorded', 'ok'],
+  TRANSFER: ['Transfer between our accounts', 'ok'], GOV_FEE: ['Government fee (GR)', 'gold'] };
+export const BK_HOW: Record<string, string> = { REFERENCE: 'Paired by the bank’s reference', AMOUNT: 'Paired by amount and day: the bank calls both lines a transfer', HAND: 'Paired by hand' };
 export const BK_FIELDS: Record<string, string[]> = {
   date: ['transaction date', 'txn date', 'trans date', 'posting date', 'booking date', 'date', 'value date', 'تاريخ العملية', 'تاريخ الحركة', 'التاريخ', 'تاريخ'],
   description: ['description', 'transaction description', 'details', 'transaction details', 'narration', 'narrative', 'particulars', 'remarks', 'البيان', 'الوصف', 'التفاصيل', 'تفاصيل العملية', 'الشرح'],
@@ -31,12 +33,14 @@ export interface BankLines { can_edit: boolean; can_manage: boolean; accounts: B
   totals: { to_match: number; to_match_h: number; matched_h: number; aside_h: number; credit_h: number } }
 export interface Suggestion { kind: string; amount_h: number; date: string | null; reasons: string[]; matchable: boolean; why?: string; occurrence_id?: number; payment_id?: number; code?: string; name?: string; payee?: string;
   outstanding_h?: number; paid_date?: string; pr_id?: number; number?: string; supplier_name?: string; total_h?: number; customer_id?: number; customer_name?: string; invoice_ids?: number[]; open_h?: number;
-  einvoice_no?: string; receipt_id?: number; receipt_date?: string; reference?: string }
+  einvoice_no?: string; receipt_id?: number; receipt_date?: string; reference?: string;
+  line_id?: number; account_name?: string; description?: string; direction?: 'DEBIT' | 'CREDIT'; fee_id?: number; category?: string; branch_name?: string | null }
 export interface BankMatch { id: number; occurrence_id: number; occ_code: string; name: string; payee: string | null; paid_date: string; amount_h: number; by_name: string; matched_at: string; created_payment: number; undone_at: string | null; undone_by_name?: string; undo_reason?: string }
 export interface BankLine extends BankRow { account_id: number; account_name: string; source: string; import_id: number | null; import_file?: string; import_row: number | null; created_by_name?: string;
   kept_duplicate: number; dup_reason: string | null; aside_at: string | null; aside_by_name?: string; void_at: string | null; void_by_name?: string; void_reason: string | null; booked_kind: string | null;
   closed: boolean; can_edit: boolean; can_void: boolean; search: string; suggestions: Suggestion[]; matches: BankMatch[];
   request: { id: number; number: string; supplier_id: number; payee: string; paid_date: string; payment_ref: string | null; total_h: number; by_name: string | null; at: string } | null;
+  transfer?: { id: number; how: string; made_at: string; made_by_name: string | null; side: 'OUT' | 'IN'; other: { id: number; code: string; txn_date: string; account_name: string; description: string } } | null;
   receipts: { id: number; number: string; customer_id: number; customer_name: string; receipt_date: string; amount_h: number; by_name: string; bank_made: number }[] }
 export interface CheckRow { row_number: number; txn_date: string | null; raw_date: string; description: string | null; reference: string | null; amount_h: number; direction: string; outcome: string; errors: string[]; duplicate: { kind: 'EXISTING' | 'FILE'; code?: string; row_number?: number } | null }
 export interface BankCheck { saved?: boolean; import_id?: number; rows: CheckRow[];
@@ -54,6 +58,8 @@ export function sugText(s: Suggestion): { code: string; what: string; who: strin
   if (s.kind === 'INVOICE') return { code: s.number ?? '', what: s.einvoice_no ? `e-invoice ${s.einvoice_no}` : 'Customer invoice', who: s.customer_name ?? '', when: 'due' };
   if (s.kind === 'CUSTOMER') return { code: s.number ?? '', what: 'Oldest first', who: s.customer_name ?? '', when: '' };
   if (s.kind === 'RECEIPT') return { code: s.number ?? '', what: s.reference || 'Money received', who: s.customer_name ?? '', when: 'received' };
+  if (s.kind === 'TRANSFER') return { code: s.code ?? '', what: (s.description ?? '').slice(0, 60), who: s.account_name ?? '', when: s.direction === 'CREDIT' ? 'arrived' : 'left' };
+  if (s.kind === 'GOV_FEE') return { code: s.code ?? '', what: `${s.category ?? ''}: ${s.description ?? ''}`, who: s.branch_name ?? '', when: 'paid' };
   return { code: s.code ?? '', what: s.name ?? '', who: s.payee ?? '', when: s.kind === 'PAYMENT' ? 'paid' : 'due' };
 }
 // What the file's amounts look like, from the columns that were found.

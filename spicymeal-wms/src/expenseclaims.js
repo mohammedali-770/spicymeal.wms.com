@@ -432,6 +432,7 @@ function bankCandidates(db, st) {
   return db.prepare(`SELECT l.id, l.code, l.txn_date, l.description, l.reference, l.amount_h, a.name AS account_name, a.bank_name AS account_bank
     FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id
     WHERE l.direction='DEBIT' AND l.amount_h=? AND l.void_at IS NULL AND l.aside_at IS NULL AND l.txn_date BETWEEN ? AND ?
+      AND NOT ${require('./banklinks').TRANSFER_SQL}
       AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)
       AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')
@@ -539,6 +540,7 @@ function matchBankLine(db, user, stId, { line_id }) {
     if (!l) throw notFound('Bank line not found');
     if (l.direction !== 'DEBIT') throw conflict('Paying someone back is money going out');
     if (l.void_at || l.aside_at) throw conflict('This bank line is set aside or voided');
+    if (require('./banklinks').transferOf(db, l.id)) throw conflict('This bank line is one side of a transfer between our own accounts. Undo that pairing first.');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This bank line is already matched or booked');
     if (db.prepare('SELECT 1 FROM bank_matches WHERE line_id=? AND undone_at IS NULL').get(l.id) || db.prepare("SELECT 1 FROM cust_receipts WHERE bank_line_id=? AND status='POSTED'").get(l.id)) throw conflict('Something is already matched on this bank line');
     if (l.amount_h !== st.total_h) throw conflict(`${st.code} is SAR ${sar(st.total_h)} but the bank line is SAR ${sar(l.amount_h)}. A settlement is matched only to a line of exactly its amount.`);
