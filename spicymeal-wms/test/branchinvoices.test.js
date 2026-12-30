@@ -143,7 +143,7 @@ test('the statement: matched by number, else by amount + branch + date; differen
   assert.equal(st.lines[3].diff_h, 3000);
   assert.equal(db.prepare('SELECT invoice_no FROM branch_invoices WHERE id=?').get(b).invoice_no, 'A-2', 'the statement gave us the number the branch could not read');
   assert.deepEqual(st.not_on_statement.map((i) => i.id), [e]);
-  assert.deepEqual(st.counts, { match: 3, differs: 1, no_photo: 1, duplicate: 1, not_on: 1, open: 3 });
+  assert.deepEqual(st.counts, { match: 3, differs: 1, no_photo: 1, duplicate: 1, credit: 0, not_on: 1, open: 3 });
   assert.equal(st.problem_count, 3);
   assert.equal(BI.getInvoice(db, acc, d).statement_result, 'AMOUNT_DIFFERS');
   const hrBell = bell(hr.id);
@@ -156,9 +156,9 @@ test('the statement: matched by number, else by amount + branch + date; differen
   BI.resolveLine(db, hr, st.lines[3].id, { note: 'Supplier agreed to credit SAR 30' });
   assert.equal(BI.getStatement(db, hr, st.id).counts.open, 2);
   assert.equal(BI.listStatements(db, hr)[0].open_count, 2);
-  // a second import of the same period finds nothing left to match
+  // an invoice number that was on an earlier statement is billed twice, not a missing photo
   const again = BI.importStatement(db, acc, { supplier_id: milk, from: d1, to: T, lines: [{ invoice_no: 'A-1', amount: '100' }] });
-  assert.equal(again.lines[0].result, 'NO_PHOTO');
+  assert.equal(again.lines[0].result, 'DUPLICATE');
   BI.removeStatement(db, acc, again.id);
   BI.removeStatement(db, acc, st.id);
   assert.equal(BI.importStatement(db, acc, { supplier_id: milk, from: d1, to: T, lines: [{ invoice_no: 'A-1', amount: '100' }] }).lines[0].result, 'MATCH');
@@ -244,4 +244,25 @@ test('over HTTP: the branch uploads and is stopped at the order until the photos
     const today = await (await branch('GET', '/api/branch-invoices/today')).json();
     assert.equal(today.rows.length, 1);
   } finally { server.close(); }
+});
+
+test('statement: credit notes are kept, the same file is not taken twice, and accounts can cancel a wrong photo that is on it', () => {
+  const { db, acc, hr, jish, milk, photo, bell } = setup();
+  const p = photo(jish, milk, '100', { invoice_no: 'A-1' });
+  const L = [{ invoice_no: 'A-1', amount: '100', date: T }, { invoice_no: 'CN-1', amount: '-20' }, { invoice_no: 'CN-2', amount: '(1,000.50)' }, { invoice_no: 'CN-3', amount: '5-' }];
+  const im = (lines, more = {}) => BI.importStatement(db, acc, { supplier_id: milk, from: Y, to: T, lines, ...more });
+  assert.throws(() => im([{ amount: '-abc' }]), /Invalid amount on row 1/);
+  const st = im(L);
+  assert.deepEqual(st.lines.map((l) => [l.result, l.amount_h]), [['MATCH', 10000], ['CREDIT', -2000], ['CREDIT', -100050], ['CREDIT', -500]]);
+  assert.deepEqual([st.counts.open, st.counts.credit, st.problem_count, st.totals.statement_h], [0, 3, 0, -92550]);
+  assert.equal(BI.listStatements(db, acc)[0].open_count, 0);
+  assert.equal(bell(hr.id).length, 0, 'a credit note is nobody’s problem');
+  // the same file again, in another order: refused, and nobody is told that photos are missing
+  assert.throws(() => im([...L].reverse()), (e) => e.status === 409 && /already imported/.test(e.message));
+  assert.equal(bell(hr.id).length, 0);
+  // the branch cannot cancel an invoice on a statement; accounts can, and its line is open again
+  assert.throws(() => BI.cancelInvoice(db, jish, p, { reason: 'TEST' }), /ask the accountant/);
+  BI.cancelInvoice(db, acc, p, { reason: 'TEST wrong photo' });
+  const after = BI.getStatement(db, acc, st.id);
+  assert.deepEqual([after.lines[0].result, after.lines[0].invoice_id, after.counts.open, after.problem_count], ['NO_PHOTO', null, 1, 1]);
 });

@@ -2,7 +2,8 @@
 // given at signing and handed back on leaving. It is not sales cash and is not taken from pay. HR records it; a
 // record made by mistake is cancelled with a reason and stays in the file.
 import { View } from 'react-native';
-import type { SheetSpec } from '@/components/FormSheet';
+import type { SheetField, SheetSpec } from '@/components/FormSheet';
+import { withPaySource } from '@/components/PaySource';
 import { Badge, Button, Card, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -14,18 +15,22 @@ import { color } from '@/lib/theme';
 type Who = { id: number; staff_no: string; name: string };
 type Translate = ReturnType<typeof useSession>['t'];
 
-export function custodySheet(t: Translate, kind: 'GIVEN' | 'RETURNED', s: Who, held_h: number, today: string, startDate?: string | null): SheetSpec {
+export function custodySheet(t: Translate, kind: 'GIVEN' | 'RETURNED', s: Who, held_h: number, today: string, startDate: string | null | undefined, from: SheetField[]): SheetSpec {
   const v = custodyStart(kind, held_h, today, startDate);
   const give = kind === 'GIVEN';
   return {
     title: t(give ? 'Custody given' : 'Custody returned'), ok: t('Save'), done: 'Saved', intro: `${s.staff_no} · ${s.name}`,
     fields: [
       { name: 'amount', label: t('Amount (SAR)'), kind: 'decimal', required: true, value: v.amount },
-      { name: 'day', label: t(give ? 'Date given' : 'Date returned'), kind: 'date', required: true, value: v.day },
+      { name: 'day', label: t(give ? 'Date given' : 'Date returned'), kind: 'date', required: true, value: v.day }, ...from,
       { name: 'note', label: t('Note (optional)'), max: 300 },
     ],
     save: async (x) => { await api('POST', `/api/hr/people/${s.id}/custody`, { ...x, kind }); },
   };
+}
+// Opens the form once the petty cash boxes are known.
+export function openCustody(open: (s: SheetSpec) => void, t: Translate, kind: 'GIVEN' | 'RETURNED', s: Who, held_h: number, today: string, startDate?: string | null) {
+  withPaySource(t, ['CASH'], open, (from) => custodySheet(t, kind, s, held_h, today, startDate, from), kind === 'RETURNED');
 }
 export const cancelCustodySheet = (t: Translate, recordId: number): SheetSpec => ({
   title: t('Cancel this custody record?'), ok: t('Cancel the record'), done: 'Cancelled', danger: true, intro: t('For a mistake. The record stays in the file, marked as cancelled.'),
@@ -58,8 +63,8 @@ export function CustodyCard({ c, edit }: { c: Custody | undefined; edit?: { pers
           </View>
         ))}
         {edit ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {c.held_h > 0 ? <Button small kind="plain" icon="return-down-back-outline" label={t('Record return')} onPress={() => edit.open(custodySheet(t, 'RETURNED', edit.person, c.held_h, today))} /> : null}
-          {edit.person.status === 'ACTIVE' ? <Button small icon="cash-outline" label={t('Record custody given')} onPress={() => edit.open(custodySheet(t, 'GIVEN', edit.person, c.held_h, today, c.held_h ? null : edit.startDate))} /> : null}
+          {c.held_h > 0 ? <Button small kind="plain" icon="return-down-back-outline" label={t('Record return')} onPress={() => openCustody(edit.open, t, 'RETURNED', edit.person, c.held_h, today)} /> : null}
+          {edit.person.status === 'ACTIVE' ? <Button small icon="cash-outline" label={t('Record custody given')} onPress={() => openCustody(edit.open, t, 'GIVEN', edit.person, c.held_h, today, c.held_h ? null : edit.startDate)} /> : null}
         </View> : null}
       </View>
     </Card>

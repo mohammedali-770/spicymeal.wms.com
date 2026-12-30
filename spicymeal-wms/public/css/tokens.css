@@ -12,7 +12,7 @@
    --s1…--s3), so those names are kept.
    Fonts are served by the system itself (SIL Open Font Licence, see /fonts): Inter for English and
    numbers (with its optical sizes, so large titles tighten the way a display cut does), IBM Plex Sans
-   Arabic for Arabic. No outside site is contacted. */
+   Arabic for Arabic. No outside site is contacted for them. */
 
 @font-face {
   font-family: "SM Inter"; font-style: normal; font-display: swap; font-weight: 100 900;

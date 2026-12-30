@@ -56,7 +56,7 @@ export default function CustomersScreen() {
             <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push('/books/cust-invoice-new')} />
             {o.data ? <Button small kind="plain" icon="cash-outline" label={t('Money received')} onPress={() => setSheet(receiptSheet(t, lang, o.data, customers, p.customer_id, today))} /> : null}
             <Button small kind="plain" icon="add" label={t('New customer')} onPress={() => setSheet(custSheet(t, null))} />
-          </> : null}
+          </> : cfo ? <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push('/books/cust-invoice-new')} /> : null}
           {cur.data ? <ShareCsv name={`customers-${tab}`} make={csv} /> : null}
         </View>
         <Chips<Tab> items={AR_TABS.map(([k, l]) => [k as Tab, t(l)])} value={tab} onChange={setTab} />

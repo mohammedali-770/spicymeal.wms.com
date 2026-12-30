@@ -118,6 +118,8 @@ export const ACTION_NAME: Record<string, string> = {
   DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
   DUE_PAYMENT_CHANGED: 'Due payment changed',
   DUE_PAYMENT_PAID: 'Due payment paid',
+  DUE_PAYMENT_CONFIRMED: 'Due payment confirmed',
+  DUE_PAYMENT_UNCONFIRMED: 'Due payment waits for the CFO again',
   DUE_PAYMENT_RESTORED: 'Due payment restored',
   DUE_PAYMENT_REVERSED: 'Due payment reversed',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again',

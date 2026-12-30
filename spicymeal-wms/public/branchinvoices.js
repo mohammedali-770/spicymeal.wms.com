@@ -5,7 +5,7 @@
    the month board and the rules (which supplier delivers to which branch, how many invoices a day). */
 
 const BI_STATE = { OK: ['All uploaded', 'b-RECEIVED'], NONE: ['No delivery', 'b-DRAFT'], MISSING: ['Nothing uploaded', 'b-REJECTED'], FEWER: ['Fewer than expected', 'b-SUBMITTED'], MORE: ['More than expected', 'b-SUBMITTED'] };
-const BI_RESULT = { MATCH: ['Agrees', 'b-RECEIVED'], AMOUNT_DIFFERS: ['Amount differs', 'b-REJECTED'], NO_PHOTO: ['No photo', 'b-REJECTED'], DUPLICATE: ['Listed twice', 'b-SUBMITTED'], NOT_ON_STATEMENT: ['Not on the statement', 'b-SUBMITTED'] };
+const BI_RESULT = { MATCH: ['Agrees', 'b-RECEIVED'], AMOUNT_DIFFERS: ['Amount differs', 'b-REJECTED'], NO_PHOTO: ['No photo', 'b-REJECTED'], DUPLICATE: ['Listed twice', 'b-SUBMITTED'], CREDIT: ['Credit note', 'b-DRAFT'], NOT_ON_STATEMENT: ['Not on the statement', 'b-SUBMITTED'] };
 const BI_DAYS = [['0', 'Sun'], ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat']];
 const biBadge = (map, k) => `<span class="badge ${map[k]?.[1] || ''}">${map[k]?.[0] || esc(k)}</span>`;
 const biThumb = (id) => `<a class="thumb" href="/api/branch-invoices/${id}/photo" target="_blank" rel="noopener" aria-label="Open the photo"><img src="/api/branch-invoices/${id}/photo" alt="" loading="lazy"></a>`;
@@ -113,13 +113,19 @@ async function biInvoicesTab(box, query) {
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Branch</th><th>Supplier</th><th>Invoice no.</th><th class="num">Total (SAR)</th><th>Photo</th><th>Status</th><th>By</th>${biFin() ? '<th></th>' : ''}</tr></thead><tbody>
       ${r.rows.map((i) => `<tr class="${i.cancelled_at ? 'row-bad' : ''}"><td>${fmtDate(i.invoice_date)}</td><td data-noi18n>${esc(i.branch_name)}</td><td data-noi18n>${esc(i.supplier_name)}</td><td data-noi18n>${esc(i.invoice_no || '—')}</td><td class="num">${sar(i.total_h)}</td><td>${biThumb(i.id)}</td>
         <td>${i.cancelled_at ? `<span class="badge b-REJECTED">Cancelled</span> <span class="muted" data-noi18n>${esc(i.cancel_reason || '')}</span>` : i.statement_result ? biBadge(BI_RESULT, i.statement_result) : i.checked_at ? '<span class="badge b-RECEIVED">Checked</span>' : '<span class="badge b-DRAFT">Not checked</span>'}${i.note ? `<div class="muted" data-noi18n>${esc(i.note)}</div>` : ''}</td>
-        <td class="muted" data-noi18n>${esc(i.created_by_name)}</td>${biFin() ? `<td>${i.cancelled_at ? '' : `<button class="btn sm" data-edit="${i.id}">Check / edit</button>`}</td>` : ''}</tr>`).join('') || emptyRow(9, 'No invoice photos in these dates. The branches add them on their Invoice Photos screen.')}
+        <td class="muted" data-noi18n>${esc(i.created_by_name)}</td>${biFin() ? `<td>${i.cancelled_at ? '' : `<button class="btn sm" data-edit="${i.id}">Check / edit</button> <button class="btn sm" data-cancel="${i.id}">Cancel</button>`}</td>` : ''}</tr>`).join('') || emptyRow(9, 'No invoice photos in these dates. The branches add them on their Invoice Photos screen.')}
     </tbody></table></div></div>
     <div class="muted">Excel gives the list for the VAT schedule: date, branch, supplier, invoice number and total.</div>`;
   $('#bif', box).onsubmit = (e) => { e.preventDefault(); location.hash = '#/branch-invoices?' + qs({ tab: 'invoices', ...Object.fromEntries(new FormData(e.target)) }); };
   wireExport(box, `branch-invoices-${q.from}-${q.to}`, () => [{ name: 'Branch invoices', title: `${tr('Branch Invoices')} ${q.from} – ${q.to}`, header: ['Date', 'Branch', 'Supplier', 'Invoice no.', 'Total SAR', 'Status', 'Note', 'By'].map(tr),
     rows: r.rows.map((i) => [i.invoice_date, i.branch_name, i.supplier_name, i.invoice_no || '', sarNum(i.total_h), i.cancelled_at ? tr('Cancelled') : i.statement_result ? tr(BI_RESULT[i.statement_result][0]) : i.checked_at ? tr('Checked') : tr('Not checked'), i.note || '', i.created_by_name]) }]);
   box.addEventListener('click', async (e) => {
+    const c = e.target.closest('[data-cancel]');
+    if (c) {
+      const why = await modal({ title: 'Cancel this invoice photo?', body: `<p>Use this for a wrong photo or one uploaded twice.</p>${r.rows.find((x) => x.id === Number(c.dataset.cancel)).statement_result ? '<p>Its line on the supplier statement shows No photo again.</p>' : ''}`, ok: 'Cancel invoice', okClass: 'danger', input: 'Why?' });
+      if (why) await busy(c, async () => { await api('POST', `/api/branch-invoices/${c.dataset.cancel}/cancel`, { reason: why }); toast('Invoice cancelled'); router(); });
+      return;
+    }
     const b = e.target.closest('[data-edit]'); if (!b) return;
     const i = r.rows.find((x) => x.id === Number(b.dataset.edit));
     const ok = await dialog({ title: 'Check the invoice', wide: true, ok: 'Save', body: `<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">
@@ -182,7 +188,7 @@ async function biStatementsTab(box, query, { statements }) {
   if (!biFin()) return;
   const form = $('#bisf', box), prev = $('#bisprev', box), go = $('#bisgo', box);
   const has = (k) => st.map[k] !== '' && st.map[k] != null;
-  const lines = () => st.rows.slice(st.header + 1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => ({ date: biDate(r[st.map.date]), branch: has('branch') ? r[st.map.branch] : '', invoice_no: has('invoice_no') ? r[st.map.invoice_no] : '', amount: String(r[st.map.amount] ?? '').replace(/[^\d.\-]/g, '') }));
+  const lines = () => st.rows.slice(st.header + 1).filter((r) => r.some((c) => String(c ?? '').trim())).map((r) => ({ date: biDate(r[st.map.date]), branch: has('branch') ? r[st.map.branch] : '', invoice_no: has('invoice_no') ? r[st.map.invoice_no] : '', amount: String(r[st.map.amount] ?? '').replace(/−/g, '-').replace(/[^\d.\-()]/g, '') }));
   const draw = () => {
     if (!st.rows) { prev.innerHTML = ''; go.disabled = true; return; }
     const heads = st.rows[st.header] || [];
@@ -232,11 +238,11 @@ function biDate(v) {
 async function biStatementView(box, id) {
   const r = await GET('/api/branch-invoices/statements/' + id);
   const c = r.counts;
-  const line = (l) => `<tr class="${l.result === 'MATCH' ? '' : l.resolved_at ? '' : 'row-bad'}"><td class="muted">${l.row_no}</td><td>${l.line_date ? fmtDate(l.line_date) : '—'}</td><td data-noi18n>${esc(l.branch_name || l.branch_text || '—')}</td><td data-noi18n>${esc(l.invoice_no || '—')}</td><td class="num">${sar(l.amount_h)}</td>
+  const line = (l) => `<tr class="${['MATCH', 'CREDIT'].includes(l.result) ? '' : l.resolved_at ? '' : 'row-bad'}"><td class="muted">${l.row_no}</td><td>${l.line_date ? fmtDate(l.line_date) : '—'}</td><td data-noi18n>${esc(l.branch_name || l.branch_text || '—')}</td><td data-noi18n>${esc(l.invoice_no || '—')}</td><td class="num">${sar(l.amount_h)}</td>
       <td>${biBadge(BI_RESULT, l.result)}${l.resolved_at ? `<div class="muted">${say('Settled', 'سُوّي')}: <span data-noi18n>${esc(l.resolve_note)}</span> · <span data-noi18n>${esc(l.resolved_by_name || '')}</span></div>` : ''}</td>
       <td>${l.invoice_id ? `${biThumb(l.invoice_id)} <span class="muted"><span data-noi18n>${esc(l.our_branch_name)}</span> · ${fmtDate(l.invoice_date)}${l.our_invoice_no && l.our_invoice_no !== l.invoice_no ? ` · <span data-noi18n>${esc(l.our_invoice_no)}</span>` : ''}</span>` : '—'}</td>
       <td class="num">${l.invoice_id ? sar(l.ours_h) : '—'}</td><td class="num ${l.diff_h ? 'neg' : ''}">${l.diff_h ? sar(l.diff_h) : '—'}</td>
-      <td>${biWork() && l.result !== 'MATCH' ? (l.resolved_at ? `<button class="btn sm" data-line="${l.id}" data-undo="1">Reopen</button>` : `<button class="btn sm" data-line="${l.id}">Settle</button>`) : ''}</td></tr>`;
+      <td>${biWork() && !['MATCH', 'CREDIT'].includes(l.result) ? (l.resolved_at ? `<button class="btn sm" data-line="${l.id}" data-undo="1">Reopen</button>` : `<button class="btn sm" data-line="${l.id}">Settle</button>`) : ''}</td></tr>`;
   box.innerHTML = `<div class="row no-print" style="justify-content:space-between;flex-wrap:wrap"><a class="btn" href="#/branch-invoices?tab=statements">Back</a><span class="row">${exportBtns()}${biFin() ? '<button class="btn danger" id="bisrm">Remove this statement</button>' : ''}</span></div>
     <div class="note ${c.open || c.not_on ? 'bad' : 'ok'}"><b>${c.open || c.not_on ? `<span data-noi18n>${c.open + c.not_on}</span> line(s) need a look` : 'The statement agrees with the branch photos.'}</b> · <span data-noi18n>${esc(r.supplier_name)}</span> · ${fmtDate(r.from_date)} – ${fmtDate(r.to_date)} · <span class="muted">${fmtTime(r.created_at)} · <span data-noi18n>${esc(r.created_by_name)}</span></span></div>
     <div class="tiles"><div class="card tile money-t"><div class="v">${sar(r.totals.statement_h)}</div><div class="l">Statement total (SAR)</div></div>

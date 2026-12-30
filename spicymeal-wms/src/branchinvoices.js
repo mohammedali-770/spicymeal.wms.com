@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS branch_statement_lines (
   invoice_no TEXT,
   amount_h INTEGER NOT NULL,                       -- as on the statement, VAT included
   invoice_id INTEGER REFERENCES branch_invoices(id),
-  result TEXT NOT NULL CHECK (result IN ('MATCH','AMOUNT_DIFFERS','NO_PHOTO','DUPLICATE')),
+  result TEXT NOT NULL CHECK (result IN ('MATCH','AMOUNT_DIFFERS','NO_PHOTO','DUPLICATE','CREDIT')),
   diff_h INTEGER,
   resolved_by INTEGER REFERENCES users(id),
   resolved_at TEXT,
@@ -249,11 +249,19 @@ function cancelInvoice(db, user, invoiceId, { reason } = {}) {
   if (user.role !== 'BRANCH') only(user, FIN, 'Only the branch or the accountant can cancel an invoice');
   if (inv.cancelled_at) throw conflict('This invoice is already cancelled');
   if (user.role === 'BRANCH' && inv.invoice_date < addDays(today(), -BACK_DAYS)) throw conflict(`Older than ${BACK_DAYS} days: ask the accountant to cancel it`);
-  if (db.prepare('SELECT 1 FROM branch_statement_lines WHERE invoice_id=?').get(inv.id)) throw conflict('This invoice is on a supplier statement already; the accountant must settle it there first');
+  const onLine = db.prepare('SELECT id, statement_id, row_no, result FROM branch_statement_lines WHERE invoice_id=?').get(inv.id);
+  if (onLine && user.role === 'BRANCH') throw conflict('This invoice is on a supplier statement already: ask the accountant to cancel it');
   const why = text(reason, 200);
   if (!why) throw bad('Say why (for example: wrong photo, uploaded twice)');
-  db.prepare('UPDATE branch_invoices SET cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?').run(user.id, now(), why, inv.id);
-  audit(db, user, 'BRANCH_INVOICE', 'branch_invoice', inv.id, `Branch invoice cancelled: ${inv.supplier_name} ${inv.invoice_date} — ${why}`);
+  db.tx(() => {
+    db.prepare('UPDATE branch_invoices SET cancelled_by=?, cancelled_at=?, cancel_reason=? WHERE id=?').run(user.id, now(), why, inv.id);
+    audit(db, user, 'BRANCH_INVOICE', 'branch_invoice', inv.id, `Branch invoice cancelled: ${inv.supplier_name} ${inv.invoice_date} — ${why}`);
+    if (onLine) { // the statement line has no photo any more and is open again
+      db.prepare("UPDATE branch_statement_lines SET invoice_id=NULL, diff_h=NULL, result='NO_PHOTO', resolved_by=NULL, resolved_at=NULL, resolve_note=NULL WHERE id=?").run(onLine.id);
+      if (onLine.result === 'MATCH') db.prepare('UPDATE branch_statements SET problem_count=problem_count+1 WHERE id=?').run(onLine.statement_id);
+      audit(db, user, 'BRANCH_STATEMENT', 'branch_statement', onLine.statement_id, `Statement line ${onLine.row_no} has no photo any more: its invoice was cancelled`);
+    }
+  });
   return { ok: true };
 }
 /** The accountant corrects what the branch typed, or confirms it after reading the photo. */
@@ -348,6 +356,7 @@ function findBranch(db, textv, cache) {
   return part.length === 1 ? part[0].id : null;
 }
 /** Import a statement and match every line. lines: [{ date, branch, invoice_no, amount }]. Saved, so accounts and HR work on the results. */
+const FINE = ['MATCH', 'CREDIT'];   // statement lines nobody has to look at
 function importStatement(db, user, { supplier_id, from, to, lines, includes_vat = true, file_name }) {
   only(user, FIN, 'Only the accountant or the CFO imports a supplier statement');
   const sup = supplierOf(db, supplier_id);
@@ -359,7 +368,9 @@ function importStatement(db, user, { supplier_id, from, to, lines, includes_vat 
   const bp = includes_vat ? 0 : F.getCompany(db).vat_rate_bp; // a statement without VAT is lifted to compare with our totals (VAT included)
   const cache = {};
   const clean = lines.map((l, i) => {
-    const amount = money(l.amount, `amount on row ${i + 1}`);
+    // a credit note comes as −20, 20- or (20)
+    const raw = String(l.amount ?? '').replace(/[\s,]/g, '').replace(/−/g, '-'), credit = /^(-.+|.+-|\(.+\))$/.test(raw);
+    const size = money(credit ? raw.replace(/[-()]/g, '') : l.amount, `amount on row ${i + 1}`), amount = credit && size !== null ? -size : size;
     if (amount === null) throw bad(`Row ${i + 1} has no amount`);
     const date = l.date && S.isDate(String(l.date).slice(0, 10)) ? String(l.date).slice(0, 10) : null;
     return { row_no: i + 1, line_date: date, branch_text: text(l.branch, 80), branch_id: findBranch(db, l.branch, cache), invoice_no: text(l.invoice_no, 60), amount_h: withVat(amount, bp) };
@@ -369,11 +380,18 @@ function importStatement(db, user, { supplier_id, from, to, lines, includes_vat 
     const pool = db.prepare(`SELECT i.* FROM branch_invoices i WHERE i.supplier_id=? AND i.cancelled_at IS NULL AND i.invoice_date BETWEEN ? AND ?
       AND NOT EXISTS (SELECT 1 FROM branch_statement_lines l WHERE l.invoice_id=i.id)`).all(sup.id, addDays(f, -3), addDays(t, 3));
     const used = new Set(), seen = new Set();
+    // the same file again would find no free photo and call every good invoice a missing one
+    const key = (l) => [l.line_date || '', norm(l.invoice_no || ''), l.amount_h].join('|'), all = clean.map(key).sort().join('\n');
+    const past = db.prepare(`SELECT l.statement_id, l.line_date, l.invoice_no, l.amount_h, l.result, st.from_date, st.to_date FROM branch_statement_lines l JOIN branch_statements st ON st.id=l.statement_id WHERE st.supplier_id=?`).all(sup.id);
+    const byStatement = new Map(); for (const p of past) byStatement.set(p.statement_id, [...(byStatement.get(p.statement_id) || []), p]);
+    for (const ls of byStatement.values()) if (ls.length === clean.length && ls.map(key).sort().join('\n') === all) throw conflict(`This statement is already imported (${ls[0].from_date} to ${ls[0].to_date}). Remove that one first to import it again.`);
+    const billed = new Set(past.filter((p) => p.invoice_no && p.result !== 'CREDIT').map((p) => norm(p.invoice_no)));   // invoice numbers on an earlier statement
     const near = (a, b) => Math.abs(a - b) <= TOLERANCE_H;
     const dayDiff = (a, b) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400e3);
     const results = clean.map((l) => {
+      if (l.amount_h < 0) return { ...l, result: 'CREDIT', invoice_id: null, diff_h: null };   // money back from the supplier: no photo to look for
       const k = l.invoice_no ? norm(l.invoice_no) : null;
-      if (k) { if (seen.has(k)) return { ...l, result: 'DUPLICATE', invoice_id: null, diff_h: null }; seen.add(k); }
+      if (k) { if (seen.has(k) || billed.has(k)) return { ...l, result: 'DUPLICATE', invoice_id: null, diff_h: null }; seen.add(k); }
       let mine = k ? pool.find((i) => !used.has(i.id) && norm(i.invoice_no) === k) : null;
       if (!mine) { // no number, or a number we never typed: the same amount in the same branch on the same day (or a day off)
         const cands = pool.filter((i) => !used.has(i.id) && !(k && i.invoice_no && norm(i.invoice_no) !== k) && near(i.total_h, l.amount_h)
@@ -386,7 +404,7 @@ function importStatement(db, user, { supplier_id, from, to, lines, includes_vat 
       const diff = l.amount_h - mine.total_h;
       return { ...l, invoice_id: mine.id, diff_h: diff, result: near(diff, 0) ? 'MATCH' : 'AMOUNT_DIFFERS', branch_id: l.branch_id || mine.branch_id };
     });
-    const problems = results.filter((r) => r.result !== 'MATCH').length;
+    const problems = results.filter((r) => !FINE.includes(r.result)).length;
     const sid = Number(db.prepare(`INSERT INTO branch_statements (supplier_id, from_date, to_date, file_name, includes_vat, line_count, problem_count, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
       .run(sup.id, f, t, text(file_name, 120), includes_vat ? 1 : 0, results.length, problems, user.id, now()).lastInsertRowid);
     const ins = db.prepare(`INSERT INTO branch_statement_lines (statement_id, row_no, line_date, branch_text, branch_id, invoice_no, amount_h, invoice_id, result, diff_h) VALUES (?,?,?,?,?,?,?,?,?,?)`);
@@ -405,7 +423,7 @@ function importStatement(db, user, { supplier_id, from, to, lines, includes_vat 
 function listStatements(db, user, { supplier_id } = {}) {
   only(user, [...SEE, 'GENERAL_MANAGER'], 'You do not have access to this');
   return db.prepare(`SELECT st.*, s.supplier_name, u.name AS created_by_name,
-      (SELECT COUNT(*) FROM branch_statement_lines l WHERE l.statement_id=st.id AND l.result<>'MATCH' AND l.resolved_at IS NULL) AS open_count
+      (SELECT COUNT(*) FROM branch_statement_lines l WHERE l.statement_id=st.id AND l.result NOT IN ('MATCH','CREDIT') AND l.resolved_at IS NULL) AS open_count
     FROM branch_statements st JOIN suppliers s ON s.id=st.supplier_id JOIN users u ON u.id=st.created_by ${supplier_id ? 'WHERE st.supplier_id=?' : ''} ORDER BY st.id DESC LIMIT 200`).all(...(supplier_id ? [id(supplier_id, 'supplier')] : []));
 }
 function getStatement(db, user, statementId) {
@@ -420,7 +438,7 @@ function getStatement(db, user, statementId) {
   const count = (r) => lines.filter((x) => x.result === r).length;
   return { ...st, lines, not_on_statement: notOn,
     totals: { statement_h: lines.reduce((a, l) => a + l.amount_h, 0), matched_h: lines.filter((l) => l.invoice_id).reduce((a, l) => a + (l.ours_h || 0), 0), not_on_h: notOn.reduce((a, i) => a + i.total_h, 0) },
-    counts: { match: count('MATCH'), differs: count('AMOUNT_DIFFERS'), no_photo: count('NO_PHOTO'), duplicate: count('DUPLICATE'), not_on: notOn.length, open: lines.filter((l) => l.result !== 'MATCH' && !l.resolved_at).length } };
+    counts: { match: count('MATCH'), differs: count('AMOUNT_DIFFERS'), no_photo: count('NO_PHOTO'), duplicate: count('DUPLICATE'), credit: count('CREDIT'), not_on: notOn.length, open: lines.filter((l) => !FINE.includes(l.result) && !l.resolved_at).length } };
 }
 /** A wrong import (wrong file, wrong period) is taken out whole; the photos it matched are free to match again. */
 function removeStatement(db, user, statementId) {
@@ -515,7 +533,7 @@ function lists(db, user) {
 /** For the office home tiles: open problems. */
 function openCounts(db) {
   return { alerts: db.prepare('SELECT COUNT(*) n FROM branch_invoice_alerts WHERE resolved_at IS NULL').get().n,
-    lines: db.prepare("SELECT COUNT(*) n FROM branch_statement_lines WHERE result<>'MATCH' AND resolved_at IS NULL").get().n };
+    lines: db.prepare("SELECT COUNT(*) n FROM branch_statement_lines WHERE result NOT IN ('MATCH','CREDIT') AND resolved_at IS NULL").get().n };
 }
 
 module.exports = { SQL, FIN, SEE, WORK, GATE_FROM, BACK_DAYS, TOLERANCE_H, listRules, saveRule, removeRule, expectedFor, dayStatus, gateDay, gateMissing, assertGate,

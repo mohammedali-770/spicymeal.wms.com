@@ -30,7 +30,7 @@ export interface BiLine {
 }
 export interface BiStatement extends BiStatementRow {
   lines: BiLine[]; not_on_statement: { id: number; branch_id: number; branch_name: string; invoice_date: string; invoice_no: string | null; total_h: number }[];
-  totals: { statement_h: number; matched_h: number; not_on_h: number }; counts: { match: number; differs: number; no_photo: number; duplicate: number; not_on: number; open: number };
+  totals: { statement_h: number; matched_h: number; not_on_h: number }; counts: { match: number; differs: number; no_photo: number; duplicate: number; credit: number; not_on: number; open: number };
 }
 export interface BiBoardRow { branch_id: number; branch_name: string; expected: number; uploaded: number; missing_days: number; fewer: number; more: number; none: number }
 export interface BiLists { branches: { id: number; branch_name: string }[]; suppliers: { id: number; supplier_name: string }[] }
@@ -40,7 +40,7 @@ export const BI_STATE: Record<BiDayRow['state'], [string, Tone]> = {
   OK: ['Uploaded', 'ok'], NONE: ['No delivery', 'plain'], MISSING: ['Missing', 'bad'], FEWER: ['Fewer than expected', 'warn'], MORE: ['More than expected', 'info'],
 };
 export const BI_RESULT: Record<string, [string, Tone]> = {
-  MATCH: ['Agrees', 'ok'], AMOUNT_DIFFERS: ['Amount differs', 'warn'], NO_PHOTO: ['No photo', 'bad'], DUPLICATE: ['Listed twice', 'info'],
+  MATCH: ['Agrees', 'ok'], AMOUNT_DIFFERS: ['Amount differs', 'warn'], NO_PHOTO: ['No photo', 'bad'], DUPLICATE: ['Listed twice', 'info'], CREDIT: ['Credit note', 'plain'],
 };
 export const BI_ALERT_KIND: Record<string, string> = { FEWER: 'Fewer photos than expected', MORE: 'More photos than expected' };
 // The statement's columns the import recognises (BI_ST_FIELDS on the website).
@@ -72,7 +72,7 @@ export function biLines(rows: string[][], header: number, map: Record<string, nu
   const cell = (r: string[], k: string) => (map[k] === '' || map[k] == null ? '' : String(r[map[k] as number] ?? '').trim());
   const lines: BiImportLine[] = [];
   for (const r of rows.slice(header + 1)) {
-    const amount = cell(r, 'amount').replace(/[^\d.\-]/g, '');
+    const amount = cell(r, 'amount').replace(/−/g, '-').replace(/[^\d.\-()]/g, '');
     if (!amount || !/\d/.test(amount)) continue;
     lines.push({ date: biDate(cell(r, 'date')), branch: cell(r, 'branch'), invoice_no: cell(r, 'invoice_no'), amount });
   }

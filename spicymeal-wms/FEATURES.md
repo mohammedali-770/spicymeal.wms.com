@@ -90,7 +90,8 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
-  Each part can be changed until its manager accepts it.
+  Each part can be changed until its manager accepts it. One order per day per source: tomorrow's order can be sent
+  while today's is still waiting for the manager (assumption from the 28 Dec 2026 audit; before, a waiting order blocked the next day).
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **One open order per source.** While a source's order is still waiting for its manager, a new day's order can only go to
   the other source; the page says so ("Factory only") instead of refusing the lines afterwards. On the branch's screens a
@@ -184,7 +185,8 @@ Each person has their own login and sees only the applications and screens their
 ## Purchasing
 
 - **Purchase Orders.** Order from a supplier with quantities and prices, then print or share the order.
-- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the administrator. Splitting an
+- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the CFO (the administrator can also
+  approve them; assumption from the 28 Dec 2026 audit, since every other spend is the CFO's). Splitting an
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
@@ -243,8 +245,9 @@ Each person has their own login and sees only the applications and screens their
   - **Statements** (accountant or CFO): choose the supplier and period, upload the statement as Excel or CSV or paste its lines, check
     which column is the date, branch, invoice number and amount, then import. Each line is matched to a photo by invoice number, else by
     the same amount in the same branch on the same day (one day off allowed). Results: Agrees, Amount differs (over SAR 0.10), No photo,
-    Listed twice; our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
-    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole.
+    Listed twice (in this statement or an earlier one), Credit note (money back from the supplier, nothing to look at); our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
+    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole;
+    the same statement is not taken twice. Accounts can cancel a wrong photo that is on a statement: its line shows No photo again.
   - **Problems** (accountant, CFO, HR manager; the administrator and General Manager read): every morning at 9 Riyadh the day before is
     judged for every branch; fewer or more photos than expected (without a "No delivery" mark) become an alert, the branch is told to add
     the missing photo, and accounts and HR get one summary. Alerts and statement lines are settled with a note.
@@ -313,9 +316,13 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending or money taken back above the second-eye amount (SAR 500 unless the CFO changes it on the Petty Cash page) waits for
+  another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
-- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account. An invoice
+  (typed in, or from a direct sale) that takes the customer over their credit limit is issued only by the CFO: accounts are
+  stopped with the amounts, and the CFO is told (a rule chosen in the 28 December audit). An empty limit means no check.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
@@ -755,7 +762,8 @@ Marketing → Menu Screens.
 - **The app on Android TVs** (`mobile/TV.md`, `mobile/plugins/with-tv.js`, `mobile/modules/tv-boot`). The Android build
   shows in a TV's home row with its own banner and can be installed from the Play Store on the TV once Google has
   reviewed it for Android TV; `mobile/TV.md` lists the Play Console steps, with the banner, TV screenshots and texts
-  ready. Until then a release tagged `tvapk-…` builds an install file that is put on the TV with a USB stick. A linked
+  ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
+  address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts on Android 9 and older; newer Android only allows that for apps
   that may display over other apps, which this app does not ask for, so there someone opens the app once after a power
   cut. If drawing ever fails, the screen starts again after 5 seconds.
@@ -842,7 +850,10 @@ Marketing → Menu Screens.
 - **Budgets.** The CFO sets a monthly budget for warehouse purchases, factory purchases and maintenance. The
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
-  repeats: who is paid, how often, fixed or variable, amount and cost center.
+  repeats: who is paid, how often, fixed or variable, amount and cost center. A payment typed in by an accountant waits for
+  the CFO: the books post it only when the CFO confirms it on the due payment, or when a line of an imported bank
+  statement is matched to it; a bank line typed in by hand proves nothing (a rule chosen in the 28 December audit). When
+  accounts undo the match that proved a payment, it waits for the CFO again. A payment recorded from the bank statement, or by the CFO, is in the books at once.
 - **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
   or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
   name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
@@ -1101,8 +1112,8 @@ Marketing → Menu Screens.
   that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
   within 7 days.
 - **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
-- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
-  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+- **Each role sees its own.** Documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, purchase orders, quote prices and changes to recurring payments are the CFO's (purchase orders also the administrator's). A branch that uses far more stock than its sales explain is in the
   sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
 - **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
   read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
@@ -1283,15 +1294,35 @@ built in steps.
   `sma.reference_*`).
 - **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
   **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
-  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
-  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
-  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
-  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
-  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
-  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
-  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
-  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
-  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
+  shown, pickup, delivery; only what changed is written and logged, and a switch only when it was moved on the page, so
+  a page left open does not reopen a branch its hours closed), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app opens and
+  closes the branch by itself at these times, and a branch closed by a person stays closed), and the **Delivery zone**
+  (its size and last change, with a link to the delivery map). A branch with no orders can be deleted. Every change is
+  in the change log (`sma.branch_*`, `sma.zone_*`).
+- **29 Dec 2026, the seven gaps against the app's own console:**
+  - **Order page:** the add-ons chosen for each item with their prices; the full delivery address (label, description,
+    national short address, link to the map); and the latest card payment (state, card, payment number, why it
+    failed). **Check with Moyasar** runs the app's own `payment-test-config` check for that order
+    (`POST /api/sma/orders/:id/payment-check`): if Moyasar says it was paid, the app confirms the order. Shown only for
+    an unpaid Moyasar order; it never charges or refunds. Logged as `sma.payment_check`.
+  - **New-order sound:** a sound and a strip at the top when a new app order arrives while any Spicy Meal App screen is
+    open, also when the tab is in the background (checked every 20 seconds). Switched on or off per browser in App
+    Orders. Browsers play the sound only after the person has clicked somewhere on the site.
+  - **App Delivery Map** (`#/sma-map`, `public/smamap.js`): every branch's delivery areas on one map. Each tap adds a
+    pin, closing the shape gives an area, and the area is given to a branch; pins are dragged, added or deleted;
+    **Undo**; areas of one branch that overlap are joined into one (`public/vendor/polygon-clipping`); a search box goes
+    to any place Google Maps knows; **Try a customer** shows which branch gets the order (the nearest open one that covers the place); and the
+    residential streets with no delivery are coloured and listed by neighbourhood. Only branches that changed are saved
+    (`set_branch_delivery_zone`, `clear_branch_delivery_zone`), and a zone somebody else changed meanwhile is refused.
+    It replaces the GeoJSON upload and the typed list of area names. The map and the place search
+    are Google Maps (the Maps JavaScript API and Places API (New)), as in the app's own console. The browser key is the server
+    setting `GOOGLE_MAPS_KEY`; without it, or when Google refuses it, the page says so and draws nothing. The site's security
+    policy allows no other outside address. The street data for the coverage is `public/sma-streets.json` (OpenStreetMap and
+    Overture Maps, ODbL).
+    Areas are drawn on the website; the phone app's link opens its Branches tab.
+  - **First-order gift:** a promo code marked so is applied by the app itself for a customer who has never ordered, once
+    per phone number. One can be on at a time, and it cannot make an order free.
 - **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
   `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
   points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
@@ -1530,6 +1561,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
   the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Where HR money is paid from.** When a payroll is marked paid, an advance is paid out or a final settlement is paid,
+  the person says which bank account paid it, or for cash which petty cash box it came from (rules chosen in the
+  28 December audit). The books post to that account instead of the clearing account; cash paid from a box is a record of
+  that box, so the box's balance and the books agree. Cashier custody given or returned goes through a box the same way.
+  The choice is required once the company has a bank account (or a box); what was recorded before is unchanged.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
@@ -1599,16 +1635,18 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
   signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
   document can also be cancelled with a reason; the file and the signatures stay on record.
-- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
-  signatures.
+- **Who sees it.** The uploader and the people asked. Nobody else can open the file or the signatures, the
+  administrator included: a contract or letter uploaded for signing stays between the people on it (assumption from
+  the 28 Dec 2026 audit; before, the administrator saw every document). The administrator can still cancel a
+  document by its link, with a reason, when someone asks.
 - **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
   fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
   never changed or deleted (database triggers). Each step is in the Change Log.
 - **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
   signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
-- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
-  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
+  Manager login too: each sees only documents of their own or that they were asked to sign.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
   signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).

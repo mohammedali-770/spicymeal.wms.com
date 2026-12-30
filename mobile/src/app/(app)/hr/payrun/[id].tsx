@@ -9,6 +9,7 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
+import { withPaySource } from '@/components/PaySource';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -51,11 +52,11 @@ export default function HrPayrun() {
     fields: [{ name: 'note', label: t('What needs changing'), kind: 'long', required: true }],
     save: async (v) => { await step({ action: 'send_back', note: v.note }); },
   });
-  const paid = () => setSheet({
+  const paid = () => withPaySource(t, ['BANK'], setSheet, (from) => ({
     title: t('Mark paid'), ok: t('Mark paid'), done: 'Marked paid',
-    fields: [{ name: 'paid_date', label: t('Date the bank paid'), kind: 'date', required: true, value: user?.today }],
+    fields: [{ name: 'paid_date', label: t('Date the bank paid'), kind: 'date', required: true, value: user?.today }, ...from],
     save: async (v) => { await step({ action: 'paid', ...v }); },
-  });
+  }));
   // the server keeps the reason with the cancelled payroll
   const cancel = () => setSheet({
     title: t('Cancel payroll {m}?', { m: month }), ok: t('Cancel payroll'), done: 'Cancelled', danger: true,

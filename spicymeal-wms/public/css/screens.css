@@ -753,3 +753,36 @@ mark.si-ws { background: var(--warn-soft); color: var(--warn); border-radius: 3p
 .lc-qr img, .lc-poster img { max-width: 100%; height: auto; background: #fff; border-radius: var(--r-md); }
 .lc-poster > div { margin-block: 12px; }
 .form-grid.lc-grid { align-items: start; }
+
+/* ── Spicy Meal App: the new-order strip and the delivery map (sma.js, smamap.js) ── */
+.sma-new { position: sticky; top: calc(var(--hud-h) + 8px); z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-3) var(--sp-4) 0; padding: 10px 14px; border-radius: var(--r-lg); border-inline-start: 4px solid var(--accent); background: var(--panel); box-shadow: var(--sh-lg); }
+.sma-new svg { width: 20px; height: 20px; color: var(--accent); }
+.smap { display: grid; grid-template-columns: 320px minmax(0, 1fr); overflow: hidden; }
+.smap-side { max-height: 74vh; overflow-y: auto; border-inline-end: 1px solid var(--line); }
+.smap-side h2 { margin: 0 0 6px; }
+.smap-tools { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); padding: 10px 12px; }
+.smap-box { height: 66vh; min-height: 340px; background: #e9e3da; }
+.smap-box[hidden] { display: none; }
+.smap-box img { max-width: none; }
+.smap-name { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; }
+.smap-find { position: relative; flex: 1 1 200px; min-width: 180px; margin: 0; }
+.smap-found { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.smap-found .smap-row:first-child { border-top: 0; }
+.smap-found p { margin: 0; padding: 12px 14px; }
+.smap-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; }
+button.smap-row, label.smap-row { cursor: pointer; }
+button.smap-row:hover, label.smap-row:hover, label.smap-row:has(:checked) { background: var(--p-stone-50); }
+.smap-row .grow { min-width: 0; }
+.smap-dot { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.smap-acts { display: grid; gap: 8px; margin-top: 12px; }
+.smap-acts .btn { justify-content: center; }
+.smap-bar { height: 8px; margin: 6px 0; border-radius: 4px; background: var(--p-stone-150); overflow: hidden; }
+.smap-bar i { display: block; height: 100%; background: var(--ok); }
+.smap-tabs { gap: 6px; padding: 0 14px 10px; }
+@media (max-width: 1000px) {
+  .smap { grid-template-columns: minmax(0, 1fr); }
+  .smap-main { order: -1; }
+  .smap.drawing .smap-tools { display: none; }
+  .smap-side { max-height: none; border-inline-end: 0; border-top: 1px solid var(--line); }
+  .smap-box { height: 52vh; }
+}

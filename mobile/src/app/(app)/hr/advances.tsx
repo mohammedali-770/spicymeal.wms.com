@@ -7,6 +7,7 @@ import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Line } from '@/components/MaintRegUi';
 import { Empty, Failed, os } from '@/components/OrdersUi';
+import { withPaySource } from '@/components/PaySource';
 import { Badge, Button, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
@@ -21,14 +22,15 @@ export default function HrAdvances() {
   useFocusEffect(useCallback(() => { void r.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const canPay = ['HR_MANAGER', 'ACCOUNTANT'].includes(user?.role ?? '');
-  const pay = (a: Advance) => setSheet({
+  const pay = (a: Advance) => withPaySource(t, ['BANK', 'CASH'], setSheet, (from) => ({
     title: t('Advance paid out'), ok: t('Save'), done: 'Saved',
     fields: [
       { name: 'paid_date', label: t('Date paid'), kind: 'date', required: true, value: user?.today },
       { name: 'method', label: t('How'), kind: 'choose', value: 'BANK', options: [{ value: 'BANK', label: t('Bank transfer') }, { value: 'CASH', label: t('Cash') }] },
+      ...from,
     ],
     save: async (v) => { await api('POST', `/api/hr/advances/${a.id}/pay`, v); },
-  });
+  }));
   const pause = (a: Advance) => setSheet({
     title: t('Pause repayment for a month'), ok: t('Save'), done: 'Saved',
     fields: [

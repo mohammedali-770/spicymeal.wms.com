@@ -32,3 +32,25 @@ test('the privacy page names every use of location and the customer and supplier
     assert.ok(html.includes(words), words);
   }
 });
+
+test('the TV app page has a short address, one download button in each language, and sends the TV to the install file', async () => {
+  const { server } = createServer({ dbFile: ':memory:' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const url of ['/tv', '/tv/', '/TV', '/Tv']) {
+      const r = await fetch(base + url), html = await r.text();
+      assert.equal(r.status, 200);
+      assert.ok(html.includes('Download the app') && html.includes('تحميل التطبيق'), `${url} has both languages`);
+      assert.equal(html.match(/href="\/tv\.apk"/g).length, 2);
+      assert.equal(html.match(/autofocus/g).length, 1, 'the remote starts on the first button');
+      assert.ok(!html.includes('<script'), 'no code on the page');
+    }
+    for (const url of ['/tv.apk', '/Tv.apk']) {
+      const r = await fetch(base + url, { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.match(r.headers.get('location'), /^https:\/\/github\.com\/mohammedali-770\/spicymeal\.wms\.com\/releases\/download\/tvapk-[\w.-]+\/[\w.-]+\.apk$/);
+    }
+    assert.equal((await fetch(`${base}/tv.apk`, { method: 'POST', redirect: 'manual' })).status, 405);
+  } finally { server.close(); }
+});

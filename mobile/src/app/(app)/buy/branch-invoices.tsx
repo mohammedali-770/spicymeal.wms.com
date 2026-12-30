@@ -115,7 +115,7 @@ function InvoicesTab({ L, fin, setSheet }: { L: BiLists; fin: boolean; setSheet:
                   <View style={[os.row, { flexWrap: 'wrap' }]}>
                     {res ? <Badge label={t(res[0])} tone={res[1]} /> : i.cancelled_at ? <Badge label={t('Cancelled')} tone="bad" /> : <Badge label={t('Not on a statement yet')} tone="plain" dot={false} />}
                     {fin && !i.cancelled_at ? <Pressable onPress={() => edit(i)} accessibilityRole="button" hitSlop={8}><T size="sm" color={color.accent}>{t('Check / edit')}</T></Pressable> : null}
-                    {fin && !i.cancelled_at && !i.statement_result ? <Pressable onPress={() => cancel(i)} accessibilityRole="button" hitSlop={8}><T size="sm" color={color.bad}>{t('Cancel')}</T></Pressable> : null}
+                    {fin && !i.cancelled_at ? <Pressable onPress={() => cancel(i)} accessibilityRole="button" hitSlop={8}><T size="sm" color={color.bad}>{t('Cancel')}</T></Pressable> : null}
                   </View>
                 </View>
               </View>
@@ -305,7 +305,7 @@ function StatementView({ id, fin, work, setSheet, back }: { id: number; fin: boo
                 <T size="sm">{[l.line_date ? fmtDate(l.line_date) : null, l.branch_name ?? l.branch_text, t('Statement {v}', { v: sar(l.amount_h) }), l.invoice_id ? t('Ours {v}', { v: sar(l.ours_h ?? 0) }) : null, l.diff_h ? t('Difference {v}', { v: sar(l.diff_h) }) : null].filter(Boolean).join(' · ')}</T>
                 {l.invoice_id && (l.our_branch_name !== l.branch_name || (l.invoice_date && l.invoice_date !== l.line_date)) ? <T size="xs" muted>{`${t('Our photo')}: ${l.our_branch_name ?? ''} · ${l.invoice_date ? fmtDate(l.invoice_date) : ''}`}</T> : null}
                 {l.resolved_at ? <T size="xs" color={color.ok}>{`${t('Settled')} · ${l.resolved_by_name ?? ''} · ${l.resolve_note ?? ''}`}</T> : null}
-                {work && l.result !== 'MATCH' ? <View style={os.row}>{l.resolved_at ? <Button small kind="plain" icon="arrow-undo" label={t('Reopen')} onPress={() => { void reopen(l.id); }} /> : <Button small icon="checkmark-done" label={t('Settle')} onPress={() => settle(l)} />}</View> : null}
+                {work && !['MATCH', 'CREDIT'].includes(l.result) ? <View style={os.row}>{l.resolved_at ? <Button small kind="plain" icon="arrow-undo" label={t('Reopen')} onPress={() => { void reopen(l.id); }} /> : <Button small icon="checkmark-done" label={t('Settle')} onPress={() => settle(l)} />}</View> : null}
               </View>
             </View>
           </View>
