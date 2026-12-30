@@ -654,7 +654,9 @@ function matchLine(db, user, lineId, body) {
     if (l.aside_at) throw conflict('This bank line is set aside. Bring it back first.');
     if (l.booked_kind && l.booked_kind !== 'REQUEST') throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
     if (l.available_h <= 0) throw conflict('This bank line is already fully matched');
-    let payId, amount, created = 0, o;
+    // only a line of an imported statement proves a payment; one typed in by hand does not, unless the CFO matches it
+    const cfo = user.role === CFO, proof = cfo || l.source === 'IMPORT';
+    let payId, amount, created = 0, proved = 0, o;
     if (body.payment_id) {
       const p = db.prepare('SELECT * FROM occurrence_payments WHERE id=?').get(id(body.payment_id, 'payment'));
       if (!p) throw notFound('Payment not found');
@@ -662,20 +664,23 @@ function matchLine(db, user, lineId, body) {
       if (db.prepare('SELECT 1 FROM bank_matches WHERE payment_id=? AND undone_at IS NULL').get(p.id)) throw conflict('This payment is already matched to a bank line');
       if (p.amount_h > l.available_h) throw conflict(`The payment (SAR ${sar(p.amount_h)}) is more than what is left on this bank line (SAR ${sar(l.available_h)})`);
       payId = p.id; amount = p.amount_h; o = getOcc(db, p.occurrence_id);
+      if (proof && RC.internal.doConfirm(db, user, p, `by bank line ${l.code}`) && !cfo) proved = 1;
     } else {
       o = getOcc(db, body.occurrence_id);
       amount = body.amount === undefined || body.amount === '' || body.amount === null ? Math.min(o.outstanding_h, l.available_h) : money(body.amount, 'amount');
       if (!amount) throw bad('Enter the amount');
       if (amount > l.available_h) throw conflict(`Only SAR ${sar(l.available_h)} is left on this bank line`);
-      payId = payInto(db, user, o, { paid_date: l.txn_date, reference: l.reference ? l.reference.slice(0, 100) : null, note: `From bank line ${l.code}`, override_reason: body.override_reason }, amount).id;
-      created = 1;
+      payId = payInto(db, user, o, { paid_date: l.txn_date, reference: l.reference ? l.reference.slice(0, 100) : null, note: `From bank line ${l.code}`, override_reason: body.override_reason }, amount, proof).id;
+      created = 1; proved = proof && !cfo ? 1 : 0;
     }
-    const mid = lastId(db.prepare('INSERT INTO bank_matches (line_id, payment_id, amount_h, created_payment, matched_by, matched_at) VALUES (?,?,?,?,?,?)').run(l.id, payId, amount, created, user.id, now()));
+    const mid = lastId(db.prepare('INSERT INTO bank_matches (line_id, payment_id, amount_h, created_payment, proved, matched_by, matched_at) VALUES (?,?,?,?,?,?,?)').run(l.id, payId, amount, created, proved, user.id, now()));
     audit(db, user, 'BANK_LINE_MATCHED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)}, ${l.txn_date}): SAR ${sar(amount)} matched to ${o.code} (${o.name})${created ? ' — payment recorded' : ''}`);
-    return { id: mid, payment_id: payId, left_h: l.available_h - amount };
+    const waiting = db.prepare('SELECT confirm_state FROM occurrence_payments WHERE id=?').get(payId).confirm_state === 'WAITING';
+    return { id: mid, payment_id: payId, left_h: l.available_h - amount, waiting };
   });
 }
-// Undoing a match only removes the link. The payment itself stays recorded; reversing it is a separate step.
+// Undoing a match only removes the link. The payment itself stays recorded; reversing it is a separate step. When this
+// match was the only proof of the payment and accounts undo it, the payment waits for the CFO again.
 function undoMatch(db, user, matchId, body) {
   return db.tx(() => {
     const m = db.prepare('SELECT * FROM bank_matches WHERE id=?').get(id(matchId, 'match'));
@@ -686,7 +691,8 @@ function undoMatch(db, user, matchId, body) {
     const reason = text(body.reason, 'Reason', 300, true);
     db.prepare('UPDATE bank_matches SET undone_at=?, undone_by=?, undo_reason=? WHERE id=?').run(now(), user.id, reason, m.id);
     audit(db, user, 'BANK_MATCH_UNDONE', 'bank_line', l.id, `${l.code}: match of SAR ${sar(m.amount_h)} undone: ${reason}`);
-    return { id: m.id, payment_stays: true };
+    const waiting = !!m.proved && user.role !== CFO && RC.internal.waitAgain(db, user, m.payment_id, `match to ${l.code} undone`);
+    return { id: m.id, payment_stays: true, waiting };
   });
 }
 // "Set aside" = this money (or what is left of the line) is not one of the recurring payments: bank fees, supplier purchases, transfers between accounts…

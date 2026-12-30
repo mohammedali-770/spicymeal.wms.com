@@ -55,14 +55,15 @@ test('signatures: upload a PDF or a picture, not anything else; the file comes b
   E.setPages(c.db, c.hr, pdf.id, { pages: 9 });
   assert.equal(E.get(c.db, c.hr, pdf.id).pages, 3, 'counted once');
   assert.throws(() => E.setPages(c.db, c.hr, jpg.id, { pages: 0 }), /Invalid page count/);
-  // only the uploader (and the administrator) can see it
+  // only the uploader and the people asked can see it: not the CFO, and not the administrator either (audit PA-12)
   assert.throws(() => E.get(c.db, c.cfo, pdf.id), (e) => e.status === 404);
   assert.throws(() => E.file(c.db, c.cfo, pdf.id), (e) => e.status === 404);
-  assert.equal(E.get(c.db, c.admin, pdf.id).can_sign, false, 'the administrator reads but was not asked to sign');
+  assert.throws(() => E.get(c.db, c.admin, pdf.id), (e) => e.status === 404, 'the administrator is not on the document');
+  assert.throws(() => E.file(c.db, c.admin, pdf.id), (e) => e.status === 404);
   assert.equal(E.list(c.db, c.hr).docs.length, 3);
   assert.equal(E.list(c.db, c.cfo).docs.length, 0);
-  assert.equal(E.list(c.db, c.admin).docs.length, 3);
-  // the General Manager login (PR 179) is an ADMIN that only looks: it is not an administrator here
+  assert.equal(E.list(c.db, c.admin).docs.length, 0, 'the administrator sees only documents of their own or that they were asked to sign');
+  // the General Manager login (PR 179) is an ADMIN that only looks: the same, and it cannot cancel either
   const gm = { ...c.admin, look_only: 1 };
   assert.equal(E.list(c.db, gm).docs.length, 0, 'the look-only login sees no one else\'s documents');
   assert.throws(() => E.get(c.db, gm, pdf.id), (e) => e.status === 404);
@@ -98,7 +99,7 @@ test('signatures: ask people, they are told, they sign (or decline), the uploade
   assert.throws(() => E.sign(c.db, c.cfo, id, { marks: [mark({ page: 0 })] }), /Invalid page/);
   assert.throws(() => E.sign(c.db, c.cfo, id, { marks: [mark({ image: dataUrl(JPEG) })] }), /PNG/);
   assert.throws(() => E.sign(c.db, c.cfo, id, { marks: [mark({ kind: 'TEXT', text: '' })] }), /Text is required/);
-  assert.throws(() => E.sign(c.db, c.admin, id, { marks: [mark()] }), (e) => e.status === 403, 'the administrator was not asked');
+  assert.throws(() => E.sign(c.db, c.admin, id, { marks: [mark()] }), (e) => e.status === 404, 'the administrator was not asked and cannot see it');
   d = E.sign(c.db, c.cfo, id, { marks: [mark(), mark({ kind: 'TEXT', text: '24/12/2026', y: 0.85, h: 0.03 })] }, { ip: '10.0.0.7', agent: 'TEST browser' });
   assert.equal(d.marks.length, 2);
   assert.equal(d.marks[0].kind, 'SIGNATURE');
@@ -159,8 +160,10 @@ test('signatures: finishing needs a signature; cancelling keeps the record and t
   assert.match(c.notes(c.acc.id).at(-1).title, /No longer needs your signature/);
   assert.equal(E.list(c.db, c.acc).to_sign, 0);
   assert.ok(E.file(c.db, c.acc, id), 'the file stays on record');
-  // the administrator can finish or cancel someone else's document
+  // the administrator cannot read or finish someone else's document, but can still cancel it by its id when asked (audit PA-12)
   const other = E.upload(c.db, c.wh, { title: 'TEST two', data: dataUrl(PNG) });
+  assert.throws(() => E.get(c.db, c.admin, other.id), (e) => e.status === 404);
+  assert.throws(() => E.finish(c.db, c.admin, other.id), (e) => e.status === 404);
   assert.equal(E.cancel(c.db, c.admin, other.id, { reason: 'TEST admin' }).status, 'CANCELLED');
 });
 

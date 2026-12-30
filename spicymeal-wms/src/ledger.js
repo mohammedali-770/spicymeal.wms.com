@@ -557,6 +557,7 @@ function buildRecurring(ctx) {
   const banked = new Map(db.prepare(`SELECT m.payment_id, l.account_id FROM bank_matches m JOIN bank_lines l ON l.id=m.line_id WHERE m.undone_at IS NULL`).all().map((r) => [r.payment_id, r.account_id]));
   for (const p of db.prepare(`SELECT p.*, o.code, o.recurring_payment_id, rp.name, rp.supplier_id FROM occurrence_payments p JOIN payment_occurrences o ON o.id=p.occurrence_id
       JOIN recurring_payments rp ON rp.id=o.recurring_payment_id`).all()) {
+    if (p.confirm_state === 'WAITING') continue;   // typed in by an accountant: in the books once the CFO confirms it or a bank line proves it
     const party = p.supplier_id ? `S:${p.supplier_id}` : `R:${p.recurring_payment_id}`;
     const bank = banked.has(p.id) ? ctx.acc(`BANK:${banked.get(p.id)}`) : p.method === 'CASH' ? ctx.acc('CASH_HQ') : ctx.acc('CLEARING');
     const lines = [{ a: ctx.acc('AP_BILLS'), v: p.amount_h, p: party }, { a: bank, v: -p.amount_h }];
@@ -1011,6 +1012,8 @@ function unbookLine(db, user, lineId) {
   return db.tx(() => {
     const g = db.prepare('SELECT g.*, l.txn_date, l.code, l.account_id, l.direction, l.aside_at FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
     if (!g) throw notFound('This line is not booked');
+    // the settlement keeps its line: taken out here, the line could be booked again and the money would leave the books twice
+    if (g.settlement_id) throw conflict('This bank line paid a staff settlement. Undo the match on the settlement instead.');
     S.assertOpen(db, g.txn_date);
     // the bank month was closed with this line finished: without its booking it would be open again
     if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))

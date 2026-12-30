@@ -111,7 +111,7 @@ const SOURCES = [
     const late = oldest(rows.map((x) => (x.due_date && x.due_date < r.t ? x.due_date : null)));
     return some(rows, { level: late ? 'NOW' : undefined, date: late, amount_h: sum(rows, 'total_h'), names: uniq(rows.map((x) => x.supplier_name)), href: `#/requests?status=${user.role === ADM ? 'APPROVED' : 'SUBMITTED'}` });
   } },
-  { key: 'PO_APPROVE', level: 'TODAY', roles: [ADM], at: '#/po', find: (db) => {
+  { key: 'PO_APPROVE', level: 'TODAY', roles: [CFO, ADM], at: '#/po', find: (db) => {
     const rows = db.prepare("SELECT s.supplier_name FROM purchase_orders p JOIN suppliers s ON s.id=p.supplier_id WHERE p.status='PENDING_APPROVAL' ORDER BY p.id").all();
     return some(rows, { names: uniq(rows.map((x) => x.supplier_name)) });
   } },

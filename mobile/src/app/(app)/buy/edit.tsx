@@ -95,7 +95,7 @@ export default function POEditor() {
     } catch (e) { Alert.alert(t('Not saved'), t((e as Error).message)); } finally { setBusy(''); }
   };
   const place = () => Alert.alert(t('Place this order with {s}?', { s: supplier.trim() }),
-    t('Total SAR {v}.', { v: sar(r.total) }) + ' ' + t(over ? 'It goes to the administrator for approval first.' : 'It is approved straight away and ready to send to the supplier.'),
+    t('Total SAR {v}.', { v: sar(r.total) }) + ' ' + t(over ? 'It goes to the CFO for approval first.' : 'It is approved straight away and ready to send to the supplier.'),
     [{ text: t('Cancel'), style: 'cancel' }, { text: t('Place order'), onPress: () => { void send(true); } }]);
 
   const loading = hints.isPending || (!!p.id && po.isPending) || (p.suggest !== undefined && !p.id && sug.isPending) || (!!p.quote && !p.id && quote.isPending);
@@ -142,7 +142,7 @@ export default function POEditor() {
           <ActionBar summary={r.bad ? <T size="sm" weight="600" color={color.bad}>{t('Complete or remove incomplete lines')}</T> : (
             <View style={{ gap: 2 }}>
               <T size="sm" weight="600">{t('{n} line(s) · Total SAR {v}', { n: r.lines.length, v: sar(r.total) })}</T>
-              <T size="xs" color={over ? color.bad : color.ink3}>{t(over ? 'Above SAR {limit}: the administrator must approve it' : 'Within SAR {limit}: approved as soon as you place it', { limit: sar(limit) })}</T>
+              <T size="xs" color={over ? color.bad : color.ink3}>{t(over ? 'Above SAR {limit}: the CFO must approve it' : 'Within SAR {limit}: approved as soon as you place it', { limit: sar(limit) })}</T>
             </View>
           )}>
             <Button kind="plain" label={t('Save draft')} onPress={() => { void send(false); }} busy={busy === 'save'} disabled={!ok || !!busy} />

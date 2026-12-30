@@ -165,7 +165,7 @@ const NAV = {
   GR_OFFICER: [['#/home', 'Overview', 'home'], ['#/my-purchases', 'My Purchases', 'money']],
   CALL_CENTER: [['#/calls', 'Call Centre', 'phone'], ['#/my-purchases', 'My Purchases', 'money']],
   ADMIN: [['#/home', 'Overview', 'home'], ['#/dashboard', 'Dashboard', 'report'], ['#/scorecard', 'Branch Scorecard', 'grid'], ['#/report-mail', 'Scheduled Reports', 'mail'], ['#/checklists', 'Checklists', 'check'], ['#/books', 'Books Dashboard', 'report'], ['#/balance-sheet', 'Balance Sheet', 'file'], ['#/profit-loss', 'Profit & Loss', 'report'], ['#/cash-flow', 'Cash Flow', 'money'], ['#/trial-balance', 'Trial Balance', 'list'], ['#/branch-results', 'Branch Results', 'grid'], ['#/profit-plan', 'Profit Plan', 'cal'], ['#/parties', 'Supplier & Customer Balances', 'users'], ['#/supplier-accounts', 'Supplier Accounts', 'users'], ['#/gl-journal', 'General Journal', 'list'], ['#/journals', 'Manual Journals', 'file'], ['#/petty', 'Petty Cash', 'money'], ['#/receivables', 'Customers', 'users'], ['#/direct-sales', 'Direct Sales', 'tag'], ['#/company-sales', 'Company Sales', 'send'], ['#/selling-prices', 'Selling Prices', 'tag'], ['#/fixed-assets', 'Fixed Assets', 'car'], ['#/asset-register', 'Asset Register', 'car'], ['#/vat', 'VAT Return', 'file'], ['#/lazywait', 'Till Sales (LazyWait)', 'money'], ['#/locate', 'Locate Invoices', 'file'], ['#/money-received', 'Money Received', 'money'], ['#/sales-intel', 'Sales Intelligence', 'report'], ['#/customers', 'Customers & Campaigns', 'users'], ['#/loyalty-cards', 'Loyalty Cards', 'star'], ['#/instagram', 'Marketing', 'cal'], ['#/social', 'Customer Inbox', 'chat'], ['#/price-check', 'Price Check', 'tag'], ['#/delivery-drivers', 'Delivery Drivers (LazyWait)', 'car'], ['#/till-watch', 'Tills & Licences', 'tool'], ['#/calls', 'Call Centre', 'phone'], ['#/cash', 'Cash Collection', 'money'], ['#/pos', 'Branch POS', 'money'], ['#/books-check', 'Books Check', 'check'], ['#/chart', 'Chart of Accounts', 'list'], ['#/po', 'Purchase Orders', 'file'], ['#/quotes', 'Quotation Requests', 'send'], ['#/item-suppliers', 'Item Suppliers', 'users'], ['#/requests', 'Payment Approvals', 'money'], ['#/staff-claims', 'Staff Purchases', 'money'], ['#/recurring', 'Recurring Payments', 'money'], ['#/due-payments', 'Due Payments', 'clock'], ['#/change-requests', 'Change Requests', 'lock'], ['#/bank', 'Bank Statement', 'file'], ['#/pay-dashboard', 'Payments Dashboard', 'report'], ['#/pay-reports', 'Payment Reports', 'grid'], ['#/cost-centers', 'Cost Centers', 'grid'], ['#/expense-categories', 'Expense Categories', 'tag'], ['#/losses', 'Losses', 'cut'], ['#/branch-stock', 'Branch Stock', 'grid'], ['#/yield-check', 'Yield Check', 'report'], ['#/recipes', 'Recipes', 'list'], ['#/staff', 'Staff', 'user'], ['#/users', 'Users', 'user'], ['#/branches', 'Branches', 'grid'], ['#/items', 'Items', 'box'], ['#/settings', 'Settings', 'gear'],
-    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-pos', 'App POS Link', 'send'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe'], ['#/sma-push', 'App Notifications', 'bell'], ['#/sma-loyalty', 'App Loyalty', 'star'], ['#/sma-staff', 'App Staff', 'users'], ['#/sma-health', 'App Health', 'check'], ['#/sma-settings', 'App Settings', 'gear'], ['#/sma-payment', 'App Card Payment', 'money'], ['#/sma-messages', 'App Messages', 'chat'], ['#/sma-legal', 'App Legal Pages', 'file'], ['#/my-purchases', 'My Purchases', 'money']],
+    ['#/sma', 'App Overview', 'phone'], ['#/sma-orders', 'App Orders', 'order'], ['#/sma-menu', 'App Menu', 'list'], ['#/sma-pos', 'App POS Link', 'send'], ['#/sma-branches', 'App Branches', 'grid'], ['#/sma-map', 'App Delivery Map', 'globe'], ['#/sma-reports', 'App Sales Report', 'report'], ['#/sma-coupons', 'App Promo Codes', 'tag'], ['#/sma-comps', 'Comped Customers', 'star'], ['#/sma-banners', 'App Banners', 'globe'], ['#/sma-push', 'App Notifications', 'bell'], ['#/sma-loyalty', 'App Loyalty', 'star'], ['#/sma-staff', 'App Staff', 'users'], ['#/sma-health', 'App Health', 'check'], ['#/sma-settings', 'App Settings', 'gear'], ['#/sma-payment', 'App Card Payment', 'money'], ['#/sma-messages', 'App Messages', 'chat'], ['#/sma-legal', 'App Legal Pages', 'file'], ['#/my-purchases', 'My Purchases', 'money']],
 };
 
 const ROUTES = {
@@ -230,7 +230,7 @@ Object.assign(ROUTES.ADMIN, { calls: CallCentre, 'calls/order': CallOrder });
 // Sales Intelligence: the CFO, the administrator and the accountants (Ahmed, 27 Dec 2026)
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['sales-intel'] = SalesIntel;
 // The Spicy Meal App (sma.js): the customer app's console, for the administrator only.
-Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
+Object.assign(ROUTES.ADMIN, { sma: SmaOverview, 'sma-orders': SmaOrders, 'sma-orders/:id': SmaOrder, 'sma-menu': SmaMenu, 'sma-pos': SmaPos, 'sma-branches': SmaBranches, 'sma-branches/:id': SmaBranch, 'sma-map': SmaMap, 'sma-reports': SmaReports, 'sma-coupons': SmaCoupons, 'sma-comps': SmaComps, 'sma-banners': SmaBanners, 'sma-push': SmaPush, 'sma-loyalty': SmaLoyalty, 'sma-staff': SmaStaff, 'sma-health': SmaHealth, 'sma-settings': SmaSettings, 'sma-payment': SmaPayment, 'sma-messages': SmaMessaging, 'sma-legal': SmaLegal, 'sma-legal/:id': SmaLegalPage });
 ROUTES.ACCOUNTANT.lazywait = TillSales;
 // Money Received (moneyin.js): each way customers pay, from the sale to the bank
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r]['money-received'] = MoneyReceived;
@@ -544,15 +544,15 @@ const live = { seq: 0, shown: null, sending: 0, touched: Date.now() };
 const SMA_LIVE = /^sma(-orders(\/[^/]+)?)?$/;
 const smaLive = { path: null, mark: null, hold: false };
 async function smaMark() {
-  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); return r.ok ? (await r.json()).v : null; } catch { return null; }
+  try { const r = await fetch('/api/sma/live', { credentials: 'same-origin' }); if (!r.ok) return null; const j = await r.json(); if (state.me) smaNotice(j.newest); return j.v; } catch { return null; }
 }
 /** Called by a Spicy Meal App order screen once it is drawn: remembers what it shows. */
 async function smaFollow() { if (smaLive.hold) return; const path = parseHash().path; const v = await smaMark(); if (!smaLive.hold && parseHash().path === path) { smaLive.path = path; smaLive.mark = v; } }
 async function smaLiveCheck() {
   const path = parseHash().path;
-  if (!state.me || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path) return;
-  const v = await smaMark();
-  if (!v || parseHash().path !== path) return;
+  if (!state.me || !/^sma/.test(path)) return;
+  const v = await smaMark(); // every screen of the app section asks, in the background too, so a new order rings (smaNotice in sma.js)
+  if (!v || document.hidden || !SMA_LIVE.test(path) || smaLive.path !== path || parseHash().path !== path) return;
   if (!smaLive.mark) { smaLive.mark = v; return; } // the first ask failed when the screen was drawn: follow from now on
   if (v === smaLive.mark || !canAutoRefresh()) return;
   // move the mark only once the new screen is really shown; a redraw given up keeps the old one, so the next tick tries again
@@ -888,7 +888,7 @@ function renderShell(path) {
       <nav class="rail" id="nav" aria-label="Screens of this application" hidden></nav>
       <main class="main" id="main" tabindex="-1"></main>
     </div>`;
-    const out = async () => { clearInterval(cm.timer); await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; state.items = null; state.sources = null; state.mmeta = null; cm.reorder = null; location.hash = ''; window.fxIntroReset?.(); renderLogin(); };
+    const out = async () => { clearInterval(cm.timer); await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; smaNew.known = null; smaNew.list = []; state.items = null; state.sources = null; state.mmeta = null; cm.reorder = null; location.hash = ''; window.fxIntroReset?.(); renderLogin(); };
     $('#logout').onclick = out;
     document.body.classList.toggle('viewing', !!me.viewing);
     if (me.viewing) $('#view-stop').onclick = (e) => busy(e.target, async () => { try { await api('POST', '/api/view-as/stop', {}); switchView('#/users'); } catch (err) { toast(err.message, true); } });
@@ -1348,7 +1348,7 @@ async function DayOrderEditor(main, params, query) {
     // one source's earlier order is still waiting: a new order on these days can only go to the other source
     if (info.partial && info.open_sources?.length) onlyTo = `<div class="note warn"><b>${esc(srcLabel(info.open_sources[0].code, info.open_sources[0].name))} only</b> <span>The other part is still waiting for its manager: change that order instead.</span></div>`;
     if (!free.length) {
-      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order, or an order is still waiting for approval. Change that order instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
+      main.innerHTML = head('Start new order', '', '<a class="btn" href="#/order">Back</a>') + '<div class="note warn">There is no day you can start a new order for: every day in the next 7 days already has an order. Change one of them instead.</div><div class="row" style="margin-top:12px"><a class="btn" href="#/orders">Open my orders</a></div>';
       return;
     }
     date = free.includes(query.date) ? query.date : info.suggested_date;
