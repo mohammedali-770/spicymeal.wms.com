@@ -390,7 +390,7 @@ const lkCopy = async (url) => { try { await navigator.clipboard.writeText(url); 
 
 function lkForm(x, r) {
   return `<div class="stack"><label class="f">Link name (only staff see it)<input class="input" name="name" dir="auto" value="${esc(x.name || '')}" maxlength="120" required></label>
-    <label class="f">Address it opens<input class="input" name="target" dir="ltr" value="${esc(x.target || '')}" maxlength="1000" placeholder="https://" required></label>
+    <label class="f">Address it opens<input class="input" name="target" dir="ltr" value="${esc(x.target || '')}" maxlength="1000" placeholder="https://" required><span class="muted small">A web address starting with https://, or a phone number.</span></label>
     ${r.pages.length ? `<label class="f">Or one of our information pages<select class="input" name="info" data-noi18n>${opt('', '—', x.target || '')}${r.pages.map((p) => opt(p.path, LANG === 'ar' ? p.title_ar : p.title_en, x.target || '')).join('')}</select></label>` : ''}
     <div class="form-grid">
       ${x.id ? `<div class="f"><span>Short name</span><b data-noi18n dir="ltr">${esc(x.code)}</b></div>` : '<label class="f">Short name (empty = made for you)<input class="input" name="code" dir="ltr" maxlength="30" autocapitalize="none" spellcheck="false"></label>'}
@@ -435,8 +435,11 @@ async function mkLinks(main, top, q) {
     <td class="num" data-noi18n>${igNum(l.week.visits)}</td><td class="num" data-noi18n>${igNum(l.month.visits)}</td><td class="num" data-noi18n>${igNum(l.month.scans)}</td>
     <td class="no-print"><div class="row"><button class="btn sm" data-copy="${l.id}">Copy link</button><button class="btn sm" data-qr="${l.id}">QR code</button><button class="btn sm" data-edit="${l.id}">Edit</button></div></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
-    <div class="row no-print"><a class="btn" href="/links" target="_blank" rel="noopener">Open the link page</a><button class="btn" id="lk-pagecopy">Copy the link page’s link</button><div class="grow"></div><button class="btn primary" id="lk-add">Add a link</button></div>
-    <div class="tiles">${tile(sum('week', 'visits'), 'Link visits, last 7 days')}${tile(sum('month', 'visits'), 'Link visits, last 30 days')}${tile(sum('month', 'scans'), 'Of these, from QR codes')}${tile(r.page.month.visits, 'Link page visits, last 30 days', '#/instagram?tab=links&link=page')}</div>
+    <div class="row no-print"><a class="btn" href="${esc(r.page_url)}" target="_blank" rel="noopener">Open the link page</a><button class="btn" id="lk-pagecopy">Copy the link page’s link</button><div class="grow"></div><button class="btn primary" id="lk-add">Add a link</button></div>
+    ${r.links.some((l) => l.on_page) ? '<div class="muted">A change shows on the link page within about a minute. Social accounts show as round icons at the top, the rest as buttons in their place order.</div>'
+    : `<div class="card card-b"><h2>Start with the usual links</h2><div class="muted">The link page now shows its built-in links. Load them here (apps, menu, branches, phone, website, social accounts), then change, add or switch off any of them.</div>
+      <div class="row"><div class="grow"></div><button class="btn primary" id="lk-starter">Load the usual links</button></div></div>`}
+    <div class="tiles">${tile(sum('week', 'visits'), 'Link visits, last 7 days')}${tile(sum('month', 'visits'), 'Link visits, last 30 days')}${tile(sum('month', 'scans'), 'Of these, from QR codes')}${tile(r.page.month.visits, 'Visits to the ERP’s own link page, last 30 days', '#/instagram?tab=links&link=page')}</div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Short link</th><th>Offer</th><th>Status</th><th class="num">Visits, 7 days</th><th class="num">Visits, 30 days</th><th class="num">QR visits, 30 days</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7" class="empty">No links yet. Add one for the Instagram profile, an offer or a printed QR code.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">A visit is one opening of the link. Nothing about the visitor is kept, so one person who opens a link twice counts twice.</div></div>
@@ -450,8 +453,9 @@ async function mkLinks(main, top, q) {
     toast('Saved'); const to = `#/instagram?tab=links&link=${ans.id}`; if (location.hash === to) router(); else location.hash = to;
   };
   const link = (b, k) => r.links.find((l) => String(l.id) === b.dataset[k]);
+  $('#lk-starter')?.addEventListener('click', (e) => busy(e.currentTarget, async () => { await api('POST', '/api/marketing/links/starter'); toast('Saved'); router(); }));
   $('#lk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
-  $('#lk-pagecopy').addEventListener('click', () => lkCopy(`${r.base}/links`));
+  $('#lk-pagecopy').addEventListener('click', () => lkCopy(r.page_url));
   main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => lkCopy(`${r.base}/go/${link(b, 'copy').code}`)));
   main.querySelectorAll('[data-qr]').forEach((b) => b.addEventListener('click', () => busy(b, () => lkQr(b.dataset.qr))));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(link(b, 'edit')))));
