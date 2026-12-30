@@ -237,3 +237,29 @@ test('checklists: a change of branches, days or on/off counts from the day it is
   assert.deepEqual(ro.runs.filter((x) => x.name === 'TEST days').map((x) => [x.date, x.status]), [[addDays(day, -7), 'MISSED']]);
   assert.ok(DB.branchScorecard(db, admin, { from: addDays(day, -13), to: day }).branches.find((x) => x.branch_id === b1.branch_id).checklists_due >= 1);
 });
+
+test('checklists: the ready-made municipality lists save as they are, and a freezer reading is judged', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  const ctx = vm.createContext({ say: (en) => en, LANG: 'en', esc: String, state: { me: {} } });
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '..', 'public', 'checklists.js'), 'utf8')}\n;globalThis.__R = CHK_READY.map((r) => chkReady(r.key));`, ctx);
+  const lists = JSON.parse(JSON.stringify(ctx.__R));
+  const { db, admin, b1 } = setup();
+  assert.equal(lists.length, 4);
+  for (const l of lists) {
+    const t = CK.saveTemplate(db, admin, null, l);
+    assert.deepEqual([t.name, t.name_ar, t.kind, t.days, t.items.length], [l.name, l.name_ar, l.kind, l.days, l.items.length]);
+    l.items.forEach((i, k) => {
+      assert.equal(t.items[k].text_en, i.text_en, 'no line is cut short');
+      assert.equal(t.items[k].text_ar, i.text_ar);
+      assert.match(i.text_ar, /[\u0600-\u06FF]/);
+    });
+  }
+  const open = CK.listTemplates(db, admin).templates.find((x) => x.kind === 'OPENING');
+  const cold = open.items.find((i) => i.max_value === -18);
+  const said = (value) => CK.saveAnswer(db, b1, open.id, { item_id: cold.id, value }).items.find((i) => i.id === cold.id);
+  assert.equal(said('-20').result, 'OK');
+  assert.equal(said('−٢٠').result, 'OK', 'Arabic digits and a long minus are read');
+  assert.equal(said('-19,5').value, -19.5);
+  assert.equal(said('-12').result, 'FAIL');
+  assert.throws(() => said('cold'), /number/);
+});

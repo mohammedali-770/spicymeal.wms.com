@@ -17,7 +17,7 @@ const dow = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
 const str = (v, max) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 const num = (v, field) => {
   if (v === undefined || v === null || String(v).trim() === '') return null;
-  const n = Number(v);
+  const n = Number(String(v).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.').replace(/[−–\u200e\u200f]/g, (c) => (c < '\u2010' ? '' : '-')));   // Arabic digits and a typed long minus
   if (!Number.isFinite(n) || Math.abs(n) > 1e6) throw bad(`${field} must be a number`);
   return Math.round(n * 100) / 100;
 };

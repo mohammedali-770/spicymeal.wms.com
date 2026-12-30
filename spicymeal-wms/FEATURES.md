@@ -1479,6 +1479,10 @@ built in steps.
     its earlier days in the results and in the score (table `chk_template_periods`). **A finished checklist is never
     rewritten**: changing a line that was already answered makes a new line and keeps the old one, with its question
     and its allowed range, on the days it was answered.
+  - **Ready-made lists for municipality inspections** (administrator, website): before opening, during work, weekly cleaning
+    and the branch file, in English and Arabic, with temperatures and photos. "Review" opens one in the ordinary form; it
+    is due in the branches only once it is saved. One already added (same English name) is no longer offered. The weekdays
+    are the only schedule, so monthly duties are asked once a week as "not older than a month".
   - **The branch fills today's lists** (branch account, website or phone): OK, Problem or Not applicable on each
     line, or the measured value, which the server judges against the range. A problem takes a note and can open a
     maintenance request in one step (one request per line). Up to 3 photos on a line. "Finish checklist" needs every

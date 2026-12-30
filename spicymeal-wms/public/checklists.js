@@ -16,8 +16,9 @@ const chkResult = (r) => (r ? `<span class="badge ${CHK_RESULT[r]?.[1] || ''}">$
 const chkName = (o) => `<span data-noi18n dir="auto">${esc(LANG === 'ar' && o.name_ar ? o.name_ar : o.name)}</span>`;
 const chkText = (i) => (LANG === 'ar' && i.text_ar ? `<div data-noi18n dir="auto">${esc(i.text_ar)}</div>`
   : `<div data-noi18n dir="auto">${esc(i.text_en)}</div>${i.text_ar ? `<div class="ar" data-noi18n dir="auto">${esc(i.text_ar)}</div>` : ''}`);
-const chkRange = (i) => (i.min_value != null && i.max_value != null ? say(`${i.min_value} to ${i.max_value}`, `من ${i.min_value} إلى ${i.max_value}`)
-  : i.max_value != null ? say(`at most ${i.max_value}`, `${i.max_value} كحد أقصى`) : say(`at least ${i.min_value}`, `${i.min_value} كحد أدنى`));
+const chkNum = (v) => (v < 0 ? `\u200e${v}` : v);   // the mark keeps the minus on the left of the number in Arabic text
+const chkRange = (i) => (i.min_value != null && i.max_value != null ? say(`${i.min_value} to ${i.max_value}`, `من ${chkNum(i.min_value)} إلى ${chkNum(i.max_value)}`)
+  : i.max_value != null ? say(`at most ${i.max_value}`, `${chkNum(i.max_value)} كحد أقصى`) : say(`at least ${i.min_value}`, `${chkNum(i.min_value)} كحد أدنى`));
 const chkPhotos = (ids, canTakeOff) => (ids && ids.length ? `<span class="thumbs">${ids.map((p) => (canTakeOff ? `<span class="thumb"><a href="/api/checklists/photos/${p}" target="_blank" rel="noopener" style="display:block;height:100%"><img src="/api/checklists/photos/${p}" alt="Photo" loading="lazy"></a><button type="button" class="thumb-x" data-photo-off="${p}" aria-label="Remove photo">×</button></span>` : `<a class="thumb" href="/api/checklists/photos/${p}" target="_blank" rel="noopener"><img src="/api/checklists/photos/${p}" alt="Photo" loading="lazy"></a>`)).join('')}</span>` : '');
 const chkDaysText = (days) => (days.length === 7 ? 'Every day' : days.split('').map((d) => tr(CHK_DAYS[Number(d)])).join(say(', ', '، ')));
 const chkSaid = (i) => [i.value != null ? `<span data-noi18n>${esc(i.value)}</span>` : '', i.note ? `<span data-noi18n dir="auto">${esc(i.note)}</span>` : ''].filter(Boolean).join(' · ');
@@ -49,7 +50,7 @@ async function ChecklistFill(main, { id }) {
   const answerCell = (i) => {
     if (done) return `${chkResult(i.result)}${i.value != null ? ` <b data-noi18n>${esc(i.value)}</b>` : ''}`;
     const seg = (list) => `<div class="seg small">${list.map(([k, l]) => `<button type="button" data-ans="${k}" class="${i.result === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    if (i.answer === 'NUMBER') return `<div class="row" style="gap:8px;flex-wrap:wrap"><input class="input" data-val inputmode="decimal" style="width:100px" value="${i.value ?? ''}" aria-label="Measured value">
+    if (i.answer === 'NUMBER') return `<div class="row" style="gap:8px;flex-wrap:wrap"><input class="input" dir="ltr" data-val inputmode="${(i.min_value ?? 0) < 0 || (i.max_value ?? 0) < 0 ? 'text' : 'decimal'}" style="width:100px" value="${i.value ?? ''}" aria-label="Measured value">
       <button type="button" class="btn sm" data-num>Save</button>${seg([['NA', 'Not applicable']])}${i.result && i.result !== 'NA' ? chkResult(i.result) : ''}</div>`;
     return seg([['OK', 'OK'], ['FAIL', CHK_RESULT.FAIL[0]], ['NA', 'Not applicable']]);
   };
@@ -159,22 +160,82 @@ async function ChecklistResults(main, query) {
     { name: 'Day by day', title: 'Day by day', header: ['Date', 'Branch', 'Checklist', 'State', 'Problems', 'Finished by'], rows: r.runs.map((x) => [x.date, x.branch_name, x.name, CHK_STATE[x.status]?.[0] || x.status, x.problems, x.done_by_name || '']) }]);
 }
 
+/* Ready-made lists for the municipality's inspections (Ministry of Municipalities and Housing requirements for restaurants, and
+   its penalties table of March 2026). The administrator opens one, changes what they like and saves it: nothing is due in a
+   branch before that. A line is [English, Arabic, options]; options: photo, min, max. A line with min or max is a measured number. */
+const CHK_READY = [
+  { key: 'opening', name: 'Municipality: before opening', name_ar: 'البلدية: قبل الفتح', kind: 'OPENING', days: '0123456', lines: [
+    ['Every worker on this shift has a valid health certificate', 'كل عامل في هذه الوردية لديه شهادة صحية سارية'],
+    ['Workers wear a clean uniform, a hair cover, a mask and gloves', 'العاملون بزي نظيف وغطاء رأس وكمامة وقفازات', { photo: true }],
+    ['No rings, watches or long nails, and nobody works while sick or with an open wound', 'لا خواتم ولا ساعات ولا أظافر طويلة، ولا يعمل مريض أو من لديه جرح مكشوف'],
+    ['Warmest fridge: its temperature in °C (0 to 4)', 'أدفأ ثلاجة: درجة حرارتها المئوية (من 0 إلى 4)', { min: 0, max: 4, photo: true }],
+    ['Warmest freezer: its temperature in °C, with the minus sign (-18 or colder)', 'أدفأ مجمّد: درجة حرارته المئوية مع علامة السالب (18 تحت الصفر أو أبرد)', { max: -18, photo: true }],
+    ['Kitchen floor, walls, ceiling and work surfaces are clean and not broken', 'أرضية المطبخ وجدرانه وسقفه وأسطح العمل نظيفة وغير مكسورة', { photo: true }],
+    ['No insects, mice or their traces, and the insect traps work', 'لا حشرات ولا قوارض ولا آثار لها، ومصائد الحشرات تعمل'],
+    ['No water or sewage leak, and no smell of gas', 'لا تسرب ماء أو صرف صحي، ولا رائحة غاز'],
+    ['No food on the floor, food is covered, and raw food is kept below ready food', 'لا طعام على الأرض، والطعام مغطى، والنيء أسفل الجاهز'],
+    ['Every opened item carries its dates, and nothing is expired', 'كل صنف مفتوح عليه تواريخه، ولا يوجد صنف منتهي الصلاحية'],
+    ['The hand-wash sink has hot water, soap and paper towels, and its bin opens by foot', 'مغسلة الأيدي فيها ماء ساخن وصابون ومناديل ورقية، وسلتها تفتح بالقدم', { photo: true }],
+    ['The unified QR code is where customers see it, and there are no stickers without a permit', 'الرمز الإلكتروني الموحد ظاهر للعملاء، ولا توجد ملصقات بدون ترخيص', { photo: true }],
+    ['Prices, calories, allergens and the source of the meat are shown to customers', 'الأسعار والسعرات ومسببات الحساسية ومصدر اللحوم معروضة للعملاء'],
+    ['Card payment works and its sticker is shown', 'الدفع الإلكتروني يعمل وملصقه ظاهر'],
+  ] },
+  { key: 'work', name: 'Municipality: during work', name_ar: 'البلدية: أثناء العمل', kind: 'FOOD_SAFETY', days: '0123456', lines: [
+    ['Inside of a cooked piece of chicken or meat: its temperature in °C (75 or more)', 'داخل قطعة دجاج أو لحم مطبوخة: درجة حرارتها المئوية (75 أو أكثر)', { min: 75 }],
+    ['Food kept hot: the lowest temperature in °C (60 or more)', 'الطعام المحفوظ ساخنًا: أقل درجة حرارة مئوية (60 أو أكثر)', { min: 60 }],
+    ['Chilled goods received today: the warmest in °C (0 to 4)', 'البضاعة المبردة المستلمة اليوم: أدفأ درجة مئوية (من 0 إلى 4)', { min: 0, max: 4 }],
+    ['Frozen goods received today: the warmest in °C, with the minus sign (-18 or colder)', 'البضاعة المجمدة المستلمة اليوم: أدفأ درجة مئوية مع علامة السالب (18 تحت الصفر أو أبرد)', { max: -18 }],
+    ['Frozen food thaws in the fridge, and thawed food is never frozen again', 'المجمد يذوب داخل الثلاجة، وما ذاب لا يُجمد مرة أخرى'],
+    ['Hands are washed and gloves changed after raw food and after each break', 'تُغسل الأيدي وتُبدل القفازات بعد الطعام النيء وبعد كل استراحة'],
+    ['Raw and ready food have separate knives and cutting boards', 'للطعام النيء والجاهز سكاكين وألواح تقطيع منفصلة'],
+    ['Tables, toilets and bins are clean, and no waste is left outside a bin', 'الطاولات ودورات المياه وسلال النفايات نظيفة، ولا نفايات خارج السلال'],
+  ] },
+  { key: 'weekly', name: 'Municipality: weekly cleaning', name_ar: 'البلدية: النظافة الأسبوعية', kind: 'CLEANING', days: '0', lines: [
+    ['The kitchen hood and its filters are free of grease', 'شفاط المطبخ وفلاتره بدون دهون', { photo: true }],
+    ['Air conditioner filters and air vents are clean', 'فلاتر المكيفات وفتحات الهواء نظيفة'],
+    ['The ice machine is clean inside', 'آلة الثلج نظيفة من الداخل'],
+    ['Fridges and freezers are clean inside, and their door seals are whole', 'الثلاجات والمجمدات نظيفة من الداخل، وإطارات أبوابها سليمة'],
+    ['Behind and under the equipment is clean', 'خلف المعدات وتحتها نظيف'],
+    ['The shop front, its sign and its lights are clean and whole', 'واجهة المحل ولوحته وإضاءتها نظيفة وسليمة', { photo: true }],
+    ['The pavement in front of the branch is clean and nothing is stored on it', 'الرصيف أمام الفرع نظيف ولا شيء مخزن عليه', { photo: true }],
+  ] },
+  { key: 'file', name: 'Municipality: branch file', name_ar: 'البلدية: ملف الفرع', kind: 'OTHER', days: '1', lines: [
+    ['The municipality licence and the civil defence certificate are valid', 'رخصة البلدية وشهادة الدفاع المدني ساريتان'],
+    ['The pest-control contract is valid, and the last visit report is not older than a month', 'عقد مكافحة الحشرات سارٍ، وآخر تقرير زيارة لم يمض عليه أكثر من شهر', { photo: true }],
+    ['The used-oil collection contract and its last receipt are in the file', 'عقد جمع الزيت المستعمل وآخر إيصال له في الملف'],
+    ['The last water tank cleaning report is in the file', 'آخر تقرير لتنظيف خزان الماء في الملف'],
+    ['The fire extinguishers are in date and easy to reach, and the first-aid box is full', 'طفايات الحريق سارية ويسهل الوصول إليها، وصندوق الإسعافات مكتمل'],
+    ['The food thermometer was tested this month', 'ميزان حرارة الطعام تم اختباره هذا الشهر'],
+    ['The cameras work and keep their recordings', 'الكاميرات تعمل وتحفظ تسجيلاتها'],
+  ] },
+];
+const chkReady = (key) => {
+  const r = CHK_READY.find((x) => x.key === key);
+  return r && { name: r.name, name_ar: r.name_ar, kind: r.kind, days: r.days, all_branches: true, branch_ids: [], active: true,
+    items: r.lines.map(([text_en, text_ar, o = {}]) => ({ text_en, text_ar, answer: o.min == null && o.max == null ? 'CHECK' : 'NUMBER', min_value: o.min ?? null, max_value: o.max ?? null, needs_photo: !!o.photo })) };
+};
+
 async function ChecklistLists(main) {
   const d = await GET('/api/checklists/templates');
   const where = (t) => (t.all_branches ? 'All branches' : `<span data-noi18n dir="auto">${t.branch_ids.map((b) => esc(d.branches.find((x) => x.id === b)?.branch_name || '')).filter(Boolean).join(say(', ', '، '))}</span>`);
+  const left = d.can_edit ? CHK_READY.filter((r) => !d.templates.some((t) => t.name === r.name)) : [];   // one already added is in the table above
   main.innerHTML = head('Checklists', 'The lists each branch fills', d.can_edit ? '<a class="btn primary" href="#/checklists/list/new">New checklist</a>' : '') + chkTabs('lists') + `<div class="stack">
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Checklist</th><th>Kind</th><th>Days</th><th>Branches</th><th class="num">Lines</th><th>State</th><th></th></tr></thead><tbody>
       ${d.templates.map((t) => `<tr class="${t.active ? '' : 'dim'}"><td><b>${chkName(t)}</b></td><td>${chkKind(t.kind)}</td><td>${chkDaysText(t.days)}</td><td>${where(t)}</td><td class="num">${t.items.length}</td>
         <td>${t.active ? '<span class="badge b-RECEIVED">In use</span>' : '<span class="badge b-DRAFT">Switched off</span>'}</td><td>${d.can_edit ? `<a class="btn sm" href="#/checklists/list/${t.id}">Edit</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No checklist has been written yet.</td></tr>'}
     </tbody></table></div></div>
+    ${left.length ? `<div class="card"><div class="card-h"><h2>Ready-made lists for municipality inspections</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Checklist</th><th>Kind</th><th>Days</th><th class="num">Lines</th><th></th></tr></thead><tbody>
+      ${left.map((r) => `<tr><td><b>${chkName(r)}</b></td><td>${chkKind(r.kind)}</td><td>${chkDaysText(r.days)}</td><td class="num">${r.lines.length}</td><td><a class="btn sm" href="#/checklists/list/ready-${r.key}">Review</a></td></tr>`).join('')}
+    </tbody></table></div><div class="card-b muted">Open a list, change its lines, days or branches, then save it. No branch sees it before it is saved.</div></div>` : ''}
     <div class="card card-b muted">A checklist is due in its branches on its days, starting the day it is written. A line taken off a checklist stays on the days that were already filled.</div></div>`;
 }
 
 async function ChecklistEdit(main, { id }) {
   const d = await GET('/api/checklists/templates');
-  const t = id === 'new' ? { name: '', name_ar: '', kind: 'OPENING', days: '0123456', all_branches: true, branch_ids: [], active: true, items: [] } : d.templates.find((x) => x.id === Number(id));
+  const ready = String(id).startsWith('ready-') ? chkReady(id.slice(6)) : null, isNew = id === 'new' || !!ready;
+  const t = ready || (id === 'new' ? { name: '', name_ar: '', kind: 'OPENING', days: '0123456', all_branches: true, branch_ids: [], active: true, items: [] } : d.templates.find((x) => x.id === Number(id)));
   if (!t || !d.can_edit) { location.replace('#/checklists?tab=lists'); return; }
-  main.innerHTML = head(id === 'new' ? 'New checklist' : 'Edit checklist', '', '<a class="btn" href="#/checklists?tab=lists">Back</a>') + `<div class="stack">
+  main.innerHTML = head(isNew ? 'New checklist' : 'Edit checklist', ready ? 'Ready-made list: read it, change what you need, then save it' : '', '<a class="btn" href="#/checklists?tab=lists">Back</a>') + `<div class="stack">
     <div class="card"><div class="card-b form-grid">
       <label class="f">Name<input class="input" id="ck-name" maxlength="80" value="${esc(t.name)}" dir="auto" required></label>
       <label class="f">Arabic name<input class="input" id="ck-name-ar" maxlength="80" value="${esc(t.name_ar || '')}" dir="auto"></label>
@@ -190,11 +251,11 @@ async function ChecklistEdit(main, { id }) {
   const addLine = (l) => {
     const row = document.createElement('tr');
     if (l?.id) row.dataset.id = l.id;
-    row.innerHTML = `<td><input class="input en" style="width:100%" maxlength="200" value="${esc(l?.text_en || '')}" dir="auto" aria-label="What to check"></td>
-      <td><input class="input ar-in" style="width:100%" maxlength="200" value="${esc(l?.text_ar || '')}" dir="auto" aria-label="In Arabic"></td>
+    row.innerHTML = `<td><textarea class="input en" rows="2" style="width:100%" maxlength="200" dir="auto" aria-label="What to check">${esc(l?.text_en || '')}</textarea></td>
+      <td><textarea class="input ar-in" rows="2" style="width:100%" maxlength="200" dir="auto" aria-label="In Arabic">${esc(l?.text_ar || '')}</textarea></td>
       <td><select class="input kind">${opt('CHECK', 'Tick', l?.answer)}${opt('NUMBER', say('Number', 'قيمة رقمية'), l?.answer)}</select></td>
-      <td class="num"><input class="input lo" inputmode="decimal" style="width:80px" value="${l?.min_value ?? ''}" aria-label="Lowest"></td>
-      <td class="num"><input class="input hi" inputmode="decimal" style="width:80px" value="${l?.max_value ?? ''}" aria-label="Highest"></td>
+      <td class="num"><input class="input lo" dir="ltr" style="width:80px" value="${l?.min_value ?? ''}" aria-label="Lowest"></td>
+      <td class="num"><input class="input hi" dir="ltr" style="width:80px" value="${l?.max_value ?? ''}" aria-label="Highest"></td>
       <td><input type="checkbox" class="ph" ${l?.needs_photo ? 'checked' : ''} aria-label="Photo needed"></td><td><button type="button" class="btn sm ghost rm">Remove</button></td>`;
     $('#ck-lines', main).appendChild(row); return row;
   };
@@ -228,7 +289,7 @@ async function ChecklistEdit(main, { id }) {
     const body = { name: $('#ck-name', main).value, name_ar: $('#ck-name-ar', main).value, kind: $('#ck-kind', main).value, active: $('#ck-active', main).value === '1',
       days: $$('[data-day]', main).filter((c) => c.checked).map((c) => c.dataset.day).join(''), all_branches: $('#ck-all', main).checked,
       branch_ids: $$('[data-branch]', main).filter((c) => c.checked).map((c) => Number(c.dataset.branch)), items: read() };
-    if (id === 'new') await api('POST', '/api/checklists/templates', body); else await api('PUT', '/api/checklists/templates/' + id, body);
+    if (isNew) await api('POST', '/api/checklists/templates', body); else await api('PUT', '/api/checklists/templates/' + id, body);
     state.dirty = false; toast('Checklist saved'); location.hash = '#/checklists?tab=lists';
   });
   read();

@@ -593,6 +593,8 @@ const AR = {
   'What was checked': 'ما تم التحقق منه', 'What the branch reported': 'ما أبلغ به الفرع', 'Maintenance request': 'طلب الصيانة', 'No problems reported.': 'لم يُبلّغ عن مشاكل.',
   'Day by day': 'يومًا بيوم', 'Finished by': 'أنهاها',
   'A checklist is finished when the branch presses “Finish checklist” before the day ends at 4:00 in the morning. A checklist that is still due today is not counted until it is finished. Missed checklists lower the branch’s score on the Branch Scorecard.': 'تُعد القائمة منتهية عندما يضغط الفرع على «إنهاء القائمة» قبل نهاية اليوم الساعة 4:00 فجرًا. القائمة المستحقة اليوم لا تُحتسب حتى تُنهى. القوائم الفائتة تخفض تقييم الفرع في بطاقة أداء الفروع.',
+  'Ready-made lists for municipality inspections': 'قوائم جاهزة لزيارات البلدية', 'Ready-made list: read it, change what you need, then save it': 'قائمة جاهزة: اقرأها وعدّل ما تحتاجه ثم احفظها',
+  'Open a list, change its lines, days or branches, then save it. No branch sees it before it is saved.': 'افتح القائمة وعدّل بنودها أو أيامها أو فروعها ثم احفظها. لا يراها أي فرع قبل حفظها.',
   'New checklist': 'قائمة جديدة', 'Edit checklist': 'تعديل القائمة', 'No checklist has been written yet.': 'لم تُكتب أي قائمة بعد.',
   'Write the first one under “The lists”.': 'اكتب الأولى من تبويب «القوائم».', 'The administrator writes them under “The lists”.': 'يكتبها مدير النظام من تبويب «القوائم».',
   'A checklist is due in its branches on its days, starting the day it is written. A line taken off a checklist stays on the days that were already filled.': 'تُستحق القائمة في فروعها وأيامها ابتداءً من يوم كتابتها. البند المحذوف من القائمة يبقى في الأيام التي سبق تعبئتها.',
