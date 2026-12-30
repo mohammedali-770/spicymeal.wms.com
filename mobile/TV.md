@@ -71,10 +71,10 @@ A TV with the install file does not update by itself. Each new version is a new 
 1. Open the app on the TV. It shows an 8-digit code.
 2. On the website: Menu Screens > Screens > "Link a TV" beside the screen, type the code.
 3. Within a minute the TV shows the screen's name and starts downloading its pictures and videos.
-
-4. On Android 10 and newer, once per TV: press **Open by itself after a power cut** on the code screen (or press Back on
-   a linked screen and choose it there), switch on First Taste Co in the settings page that opens, and press Back until
-   the app is in front again. It answers "Done"; the button is gone. Android 9 and older do not show the button.
+4. On Android 10 and newer, once per TV: press OK on **Open by itself after a power cut**. It is the first button of the
+   code screen and the remote already stands on it (on a linked screen, press Back to see it). Switch on First Taste Co
+   in the settings page that opens and press Back until the app is in front again. It answers "Done" and the button is
+   gone. Android 9 and older do not show the button.
 5. Try it: restart the TV from its own settings (the remote's power button only puts it to sleep) and wait a minute.
 
 To take a TV out of use: "Unlink TV" on the website, or Back on the remote and "Unlink this TV".
