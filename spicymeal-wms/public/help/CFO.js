@@ -188,16 +188,17 @@ H("po", "ACCOUNTANT CFO", {
     ["Tap an order to see its lines, deliveries and supplier receipts.","اضغط على الطلب لرؤية بنوده وتوريداته واستلاماته."]
   ],
   tips: [
-    ["The managers create the orders and the administrator approves the large ones. Drafts are not shown.","المدراء ينشئون الطلبات ومدير النظام يوافق على الكبيرة منها. المسودات لا تظهر."]
+    ["The managers create the orders and the CFO approves the large ones (the administrator can too). Drafts are not shown.","المدراء ينشئون الطلبات والمدير المالي يوافق على الكبيرة منها (ويستطيع مدير النظام ذلك أيضًا). المسودات لا تظهر."]
   ],
 });
 H("po/:id", "ACCOUNTANT CFO", {
   title: ["Purchase order","أمر شراء"],
-  what: ["A read-only view of one purchase order and its deliveries.","عرض للاطلاع فقط على أمر شراء واحد وتوريداته."],
+  what: ["One purchase order and its deliveries. When an order above the limit waits for approval, the CFO approves or rejects it here.","أمر شراء واحد وتوريداته. عندما ينتظر أمر يتجاوز الحد الموافقة، يوافق عليه المدير المالي أو يرفضه من هنا."],
   steps: [
     ["Check the lines: ordered, unit price, amount, delivered and still to come.","راجع البنود: المطلوب، وسعر الوحدة، والمبلغ، والمسلَّم، والمتبقي."],
     ["In **Supplier deliveries**, tap a receipt to open its supplier invoice.","في **التوريدات** اضغط على الاستلام لفتح فاتورة المورد الخاصة به."],
-    ["Tap **Print / PDF** to print the order.","اضغط **طباعة / PDF** لطباعة الطلب.","[data-a=\"print\"]"]
+    ["Tap **Print / PDF** to print the order.","اضغط **طباعة / PDF** لطباعة الطلب.","[data-a=\"print\"]"],
+    ["CFO: on an order marked **Waiting for approval**, check the supplier, the items and the total, then tap **Approve** and confirm, or **Reject** with a reason.","المدير المالي: على أمر عليه **بانتظار الموافقة**، راجع المورد والأصناف والإجمالي، ثم اضغط **موافقة** وأكّد، أو **رفض** مع ذكر السبب."]
   ],
   tips: [
     ["The supplier invoice shows where the order, the delivery and the invoice differ.","تُظهر فاتورة المورد مواضع الاختلاف بين الطلب والتوريد والفاتورة."]
@@ -677,6 +678,7 @@ H("due-payments/:id", "CFO", {
   what: ["One period of a recurring payment: record, correct or reverse its money, and decide on requests.","فترة واحدة من دفعة متكررة: سجّل أموالها أو صحّحها أو اعكسها، وقرّر في الطلبات."],
   steps: [
     ["Press **Record the invoice** (needed first for a variable bill), then **Record a payment**.","اضغط **تسجيل الفاتورة** (مطلوبة أولًا للفاتورة المتغيرة)، ثم **تسجيل دفعة**.","#pay"],
+    ["On a payment the accountant typed in, marked **Waiting for the CFO**, press **Confirm**: it enters the books with the date it was paid. A payment you record, or one matched to a line of the uploaded bank statement, is in the books at once.","على الدفعة التي سجلها المحاسب وعليها **بانتظار المدير المالي**، اضغط **تأكيد**: تدخل الدفاتر بتاريخ دفعها. أما الدفعة التي تسجلها أنت، أو المطابقة بسطر من كشف البنك المرفوع، فتدخل الدفاتر فورًا."],
     ["To correct it: before the invoice, **Change the expected amount or due date**; after the invoice, **Change the due date** for the date, and **Adjust the amount** for what is owed.","للتصحيح: قبل الفاتورة، **تغيير المبلغ المتوقع أو تاريخ الاستحقاق**؛ وبعد الفاتورة، **تغيير تاريخ الاستحقاق** للتاريخ، و**تعديل المبلغ** لما هو مستحق.","#chg"],
     ["Press **Cancel this due payment** when nothing is paid, or **Restore** to bring it back.","اضغط **إلغاء هذه الدفعة المستحقة** إذا لم يُدفع شيء، أو **استعادة** لإرجاعها.","#cx"],
     ["Press **Reverse** on a wrong payment; the amount becomes owed again.","اضغط **عكس** على الدفعة الخاطئة؛ ويعود المبلغ مستحقًا."],
@@ -1204,7 +1206,8 @@ H("petty", "CFO ADMIN", {
   what: ["The cash boxes at head office, what is in them and what was spent.","صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها."],
   steps: [
     ["Press a box to see only its records.","اضغط صندوقًا لرؤية سجلاته فقط."],
-    ["Use **Waiting for accounts** to see spending that is not posted yet.","استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد."]
+    ["Use **Waiting for a second person** to see spending above the second-person amount that another accountant or the CFO must post; the person who recorded it cannot.","استخدم **بانتظار شخص ثانٍ** لرؤية الصرف الذي يتجاوز مبلغ الشخص الثاني ويجب أن يرحّله محاسب آخر أو المدير المالي؛ ولا يستطيع من سجّله ترحيله."],
+    ["CFO: open a waiting record and press **Post** (or **Return** with a reason). **Change the amount** sets the amount above which a second person must post (SAR 500 to start).","المدير المالي: افتح السجل المنتظر واضغط **ترحيل** (أو **إعادة** مع ذكر السبب). و**تغيير المبلغ** يحدد المبلغ الذي يلزم فوقه شخص ثانٍ للترحيل (500 ريال في البداية)."]
   ],
   tips: [
     ["The CFO can cancel a posted record with a reason; the books are corrected by themselves.","يمكن للمدير المالي إلغاء سجل مرحّل مع ذكر السبب؛ وتُصحَّح الدفاتر تلقائيًا."]
@@ -1218,7 +1221,8 @@ H("receivables", "CFO ADMIN", {
     ["Press a customer to see its statement of account.","اضغط عميلًا لرؤية كشف حسابه."]
   ],
   tips: [
-    ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."]
+    ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."],
+    ["An invoice that takes a customer over their credit limit is issued only by the CFO: accounts are stopped and the CFO is told. A customer with no limit is not checked.","الفاتورة التي تتجاوز بالعميل حد ائتمانه لا يصدرها إلا المدير المالي: تُوقف الحسابات ويُبلَّغ المدير المالي. والعميل بلا حد لا يُفحص."]
   ],
 });
 H("direct-sales", "ACCOUNTANT CFO ADMIN", {
@@ -1237,7 +1241,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
   what: ["What is sold, the price against the list price and the cost, and what the customer already owes.","ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا."],
   steps: [
     ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
-    ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
+    ["Accounts press **Issue invoice** (over the customer’s credit limit, only the CFO can). The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة** (وإن تجاوز حد ائتمان العميل فالمدير المالي وحده). يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
@@ -1510,6 +1514,7 @@ H("hr/requests", "*", {
   ],
   tips: [
     ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When an advance is paid out, HR says whether by bank transfer or cash, and from which bank account or petty cash box; the books and the box follow.","عند صرف السلفة تحدد الموارد البشرية هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة؛ وتتبعها الدفاتر والصندوق."],
     ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
   ],
 });
@@ -1700,7 +1705,7 @@ H("sign", "*", {
     ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
   ],
   tips: [
-    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
+    ["Only the person who uploaded a document and the people asked to sign it can open it; nobody else, the administrator included. The administrator can still cancel a document by its link, with a reason, when asked.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ولا أحد غيرهم، ولا مدير النظام. ويستطيع مدير النظام إلغاء مستند من رابطه مع ذكر السبب عند الطلب."],
     ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."],
     ["The administrator keeps the **Company stamps**: a PNG picture with a see-through background, and the list of people who may place it. Each placing is recorded like a signature.","يحتفظ المدير بـ**أختام الشركة**: صورة PNG بخلفية شفافة وقائمة من يحق لهم وضعها. ويُسجَّل كل وضع للختم كما يُسجَّل التوقيع."]
   ],
@@ -1728,7 +1733,7 @@ H("panel", "*", {
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
     ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
-    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
+    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance, Payments) has pages: the buttons at the start of the row change page.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية، المدفوعات) له صفحات: الأزرار في أول الصف تنتقل بين الصفحات.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
     ["**Search** in the top bar (or Ctrl K on a keyboard) finds any screen from anywhere. Before you type, it lists your favourites and the screens you opened recently.","**بحث** في الشريط العلوي (أو Ctrl K في لوحة المفاتيح) يجد أي شاشة من أي مكان. وقبل أن تكتب، يعرض مفضلتك والشاشات التي فتحتها مؤخرًا.","#quick1"],
     ["To keep a screen under **Favourites** here, open it and tap the **star** next to its name in the top bar. Tap the star again to remove it.","لتبقى شاشة تحت **المفضلة** هنا، افتحها واضغط **النجمة** بجانب اسمها في الشريط العلوي. اضغط النجمة مرة أخرى لإزالتها."],
