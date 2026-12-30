@@ -11,7 +11,7 @@ import { sendDupAware } from '@/components/PayUi';
 import { SearchBox } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
-import { BK_KIND, BK_STATUS, sugText, type BankLine, type Suggestion } from '@/lib/bank-core';
+import { BK_HOW, BK_KIND, BK_STATUS, sugText, type BankLine, type Suggestion } from '@/lib/bank-core';
 import { sarIn } from '@/lib/buy-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { sar } from '@/lib/me-core';
@@ -45,6 +45,11 @@ export default function BankLineScreen() {
     if (s.kind === 'REQUEST' || s.kind === 'REQUEST_PAID') {
       const more = s.kind === 'REQUEST' ? `${t('The request will be marked paid on')} ${fmtDate(l.txn_date)}${t(', from this bank account, with the bank\'s reference. Its invoices show as paid.')}` : t('The request is already marked paid. This only ties it to the bank line.');
       confirm('Match to this payment request?', `${s.number} · ${s.payee} · SAR ${sar(s.total_h ?? 0)}\n\n${more}`, 'Match', s.kind === 'REQUEST' ? 'Matched — request marked paid' : 'Matched', `/api/bank/lines/${l.id}/match-request`, { pr_id: s.pr_id });
+    } else if (s.kind === 'TRANSFER') {
+      confirm('The same money, moved between our accounts?', `${s.code} · ${s.account_name} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date ?? '')}\n\n${t('Both lines are finished, and the books get one entry: from the one bank account to the other.')}`, 'Pair them', 'Paired', '/api/bank/transfers',
+        out ? { out_line_id: l.id, in_line_id: s.line_id } : { out_line_id: s.line_id, in_line_id: l.id });
+    } else if (s.kind === 'GOV_FEE') {
+      confirm('This line paid this government fee?', `${s.code} · ${s.category} · ${s.description} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date ?? '')}\n\n${t('The fee is posted to the books as paid from this bank account, and the line is finished.')}`, 'Match', 'Matched — fee posted', `/api/bank/lines/${l.id}/match-fee`, { fee_id: s.fee_id });
     } else if (s.kind === 'RECEIPT') {
       confirm('Match to this money received?', `${s.number} · ${s.customer_name} · SAR ${sar(s.amount_h)} · ${fmtDate(s.receipt_date ?? '')}\n\n${t('It is already recorded. It moves into this bank account in the books.')}`, 'Match', 'Matched', `/api/bank/lines/${l.id}/match-customer`, { receipt_id: s.receipt_id });
     } else if (s.kind === 'INVOICE' || s.kind === 'CUSTOMER') {
@@ -87,6 +92,13 @@ export default function BankLineScreen() {
           <Info k={t('Description')}>{l.description}</Info>
         </Card>
         {l.source === 'IMPORT' && l.import_id ? <Button small kind="plain" icon="document-text-outline" label={t('Open the import')} onPress={() => router.push({ pathname: '/bank/imports', params: { id: String(l.import_id) } })} /> : null}
+        {l.transfer ? (
+          <Card title={t('Transfer between our accounts')} bodyStyle={{ paddingVertical: 0 }}>
+            <Line onPress={() => router.push({ pathname: '/bank/line/[id]', params: { id: String(l.transfer!.other.id) } })} title={`${l.transfer.other.code} · ${l.transfer.other.account_name}`}
+              sub={[`${t(l.transfer.side === 'OUT' ? 'This money arrived in' : 'This money left')} ${l.transfer.other.account_name} · ${fmtDate(l.transfer.other.txn_date)}`, l.transfer.other.description.slice(0, 80), `${t(BK_HOW[l.transfer.how] ?? l.transfer.how)} · ${l.transfer.made_by_name ?? ''} ${fmtDateTime(l.transfer.made_at)}`].join('\n')}
+              right={l.can_edit ? <Button small kind="plain" label={t('Undo')} onPress={() => reasonSheet('Undo this pairing?', 'Both lines go back to waiting, and the entry in the books is removed.', 'Undo', 'Pairing undone', `/api/bank/transfers/${l.transfer!.id}/undo`)} /> : undefined} />
+          </Card>
+        ) : null}
         {live.length ? (
           <Card title={t('Matched to')} bodyStyle={{ paddingVertical: 0 }}>
             {live.map((m) => (
