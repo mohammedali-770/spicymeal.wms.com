@@ -210,3 +210,38 @@ test('instagram publishing: a big video arrives in parts, and its index is moved
   assert.equal(P.indexFirst(kept), kept, 'already in front: left alone');
   assert.match((await P.getFile(db, mkt, id, store)).redirect, /^https:\/\/erp-test\.supabase\.co\//);
 });
+
+test('instagram publishing: a carousel that runs out of time goes on where it stopped', async () => {
+  const { db, mkt, m, o, post, add, row, run } = setup();
+  const p = post('CAROUSEL');
+  for (let i = 0; i < 3; i += 1) await add(p, jpeg(1080, 1080));
+  await P.schedule(db, mkt, p.id, { now: true }, o);
+  // Instagram takes the first picture, then does not answer for the second
+  let asked = 0;
+  m.on = (name) => { if (name !== 'container') return null; asked += 1; if (asked === 2) throw new Error('TEST timeout'); return null; };
+  await run();
+  assert.equal(row(p).state, 'SCHEDULED'); assert.equal(JSON.parse(row(p).children).length, 1);
+  db.prepare('UPDATE ig_publish SET next_at=? WHERE post_id=?').run(new Date(Date.now() - 1000).toISOString(), p.id);
+  // almost no time left: nothing new is started
+  const before = m.calls.length;
+  await P.minute(db, { ...o, deadline: Date.now() + 10e3 });
+  assert.equal(m.calls.length, before); assert.equal(row(p).state, 'SCHEDULED');
+  for (let i = 0; i < 3; i += 1) { db.prepare("UPDATE ig_publish SET next_at=? WHERE post_id=? AND state<>'DONE'").run(new Date(Date.now() - 1000).toISOString(), p.id); await run(); }
+  assert.equal(row(p).state, 'DONE'); assert.equal(m.posted.length, 1);
+  const kids = m.calls.filter((c) => c.name === 'container' && c.body.is_carousel_item);
+  assert.equal(kids.length, 4, 'three pictures and the one that got no answer');
+  assert.equal(m.calls.find((c) => c.body?.media_type === 'CAROUSEL').body.children.split(',').length, 3);
+});
+
+test('instagram publishing: an upload that ends after the post was scheduled does not join it', async () => {
+  const { db, mkt, m, o, store, post, add, row, run } = setup();
+  const p = post('CAROUSEL'), late = jpeg(1080, 1080);
+  await add(p, jpeg(1080, 1080)); await add(p, jpeg(1080, 1080));
+  const u = await P.startFile(db, mkt, p.id, { mime: 'image/jpeg', size: late.length }, store);
+  await P.addPart(db, mkt, u.id, 0, { data: late.toString('base64') }, store);
+  await P.schedule(db, mkt, p.id, { now: true }, o);
+  await assert.rejects(P.finish(db, mkt, u.id, store), /This post is scheduled/);
+  for (let i = 0; i < 3; i += 1) { db.prepare("UPDATE ig_publish SET next_at=? WHERE post_id=? AND state<>'DONE'").run(new Date(Date.now() - 1000).toISOString(), p.id); await run(); }
+  assert.equal(row(p).state, 'DONE');
+  assert.equal(m.calls.find((c) => c.body?.media_type === 'CAROUSEL').body.children.split(',').length, 2);
+});

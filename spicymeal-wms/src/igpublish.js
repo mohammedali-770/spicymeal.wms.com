@@ -92,6 +92,8 @@ function indexFirst(buf) {
   return Buffer.concat([buf.subarray(0, mdat.at), idx, buf.subarray(mdat.at, moov.at), buf.subarray(moov.at + moov.size)]);
 }
 
+// Taken first by everything that changes the files or the schedule of a post, so that two of them wait for each other (Postgres).
+const hold = (db, pid) => { db.prepare('UPDATE ig_posts SET updated_at=updated_at WHERE id=?').run(pid); return postOf(db, pid); };
 const num = (v, max) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= max ? Math.round(n) : null; };
 /** Step 1 of an upload: what the file is. Then its parts in order (addPart), then finish(). */
 async function startFile(db, user, pid, body = {}, store = MSS.fromEnv()) {
@@ -144,6 +146,7 @@ async function finish(db, user, fileId, store = MSS.fromEnv()) {
   if (!store) throw NO_STORE();
   const f = fileRow(db, fileId);
   if (f.status === 'READY') return forPost(db, user, f.post_id);
+  free(db, postOf(db, f.post_id));
   if (f.parts_done < f.parts) throw conflict('The file did not arrive whole. Send it again.');
   const bufs = new Array(f.parts).fill(null);
   for (let i = 0; i < f.parts; i += 5) await Promise.all(bufs.slice(i, i + 5).map(async (_, k) => { bufs[i + k] = await store.get(partName(f.file_key, i + k)); }));
@@ -160,7 +163,8 @@ async function finish(db, user, fileId, store = MSS.fromEnv()) {
     }
   } else whole = indexFirst(whole);
   await store.put(fileName(f), whole, f.mime);
-  db.prepare("UPDATE ig_post_files SET status='READY', width=COALESCE(?, width), height=COALESCE(?, height) WHERE id=? AND status='UPLOADING'").run(wh?.width ?? null, wh?.height ?? null, f.id);
+  // a colleague can have scheduled the post meanwhile: what goes out is what was there then
+  db.tx(() => { free(db, hold(db, f.post_id)); db.prepare("UPDATE ig_post_files SET status='READY', width=COALESCE(?, width), height=COALESCE(?, height) WHERE id=? AND status='UPLOADING'").run(wh?.width ?? null, wh?.height ?? null, f.id); });
   try { await store.remove(bufs.map((_, n) => partName(f.file_key, n))); } catch { /* only space: the parts are not used again */ }
   return forPost(db, user, f.post_id);
 }
@@ -175,7 +179,7 @@ async function removeFile(db, user, fileId, store = MSS.fromEnv()) {
   must(user);
   if (!store) throw NO_STORE();
   const f = fileRow(db, fileId);
-  free(db, postOf(db, f.post_id));
+  db.tx(() => { free(db, hold(db, f.post_id)); db.prepare("UPDATE ig_post_files SET status='REMOVED' WHERE id=?").run(f.id); });
   await drop(db, f, store);
   return forPost(db, user, f.post_id);
 }
@@ -184,7 +188,7 @@ function orderFiles(db, user, pid, body = {}) {
   must(user);
   const post = postOf(db, pid), have = filesOf(db, post.id).map((f) => f.id), want = (Array.isArray(body.order) ? body.order : []).map(Number);
   if (want.length !== have.length || new Set(want).size !== want.length || want.some((x) => !have.includes(x))) throw conflict('The files changed meanwhile. Open the post again.');
-  db.tx(() => { free(db, post); want.forEach((id, i) => db.prepare('UPDATE ig_post_files SET sort=? WHERE id=?').run(i + 1, id)); });
+  db.tx(() => { free(db, hold(db, post.id)); want.forEach((id, i) => db.prepare('UPDATE ig_post_files SET sort=? WHERE id=?').run(i + 1, id)); });
   return forPost(db, user, post.id);
 }
 /** A picture as it is, or for a video a link of the storage that works for a while. */
@@ -255,7 +259,7 @@ async function schedule(db, user, pid, body = {}, { fetchImpl = globalThis.fetch
   const q = await NET.ig.quota(fetchImpl, token, a.external_id);
   if (!q.ok) throw q.unknown || !denied(q) ? new AppError(502, 'Instagram did not answer. Try again in a moment.') : conflict(NO_PERMISSION);
   return db.tx(() => {
-    const p = postOf(db, post.id);
+    const p = hold(db, post.id);
     free(db, p);
     check(p, filesOf(db, p.id), captionOf(p, english));
     const day = new Date(at.getTime() + 3 * 3600e3).toISOString().slice(0, 10);
@@ -331,8 +335,9 @@ async function turn(db, row, { fetchImpl, env, store, deadline }) {
     let links;
     try { links = await store.sign(files.map(fileName), LINK_SECONDS); } catch { if (r.tries >= 6) return fail('The file storage did not answer'); set({ tries: r.tries + 1 }); return wait(60e3); }
     if (!files.length || files.some((f) => !links[fileName(f)])) return fail('A file of this post is missing. Add it again.');
-    const caption = captionOf(post, !!r.english), made = [];
-    for (const f of files) {
+    const caption = captionOf(post, !!r.english), made = JSON.parse(r.children || '[]');
+    for (const f of files.slice(made.length)) {
+      if (Date.now() > deadline - 15e3) return wait(0);   // the rest at the next turn
       const video = f.kind === 'VIDEO', url = links[fileName(f)];
       const c = await NET.ig.container(fetchImpl, token, us, {
         [video ? 'video_url' : 'image_url']: url,
@@ -340,6 +345,7 @@ async function turn(db, row, { fetchImpl, env, store, deadline }) {
           : post.kind === 'STORY' ? { media_type: 'STORIES' } : { ...(video ? { media_type: 'REELS', share_to_feed: true } : {}), ...(caption ? { caption } : {}) }) });
       if (!c.ok || !c.body.id) return again(c);
       made.push(String(c.body.id));
+      if (!set({ children: JSON.stringify(made) })) return moved;   // kept one by one, so a turn that is cut off goes on from here
     }
     const single = post.kind !== 'CAROUSEL';
     if (!set({ state: 'PREPARING', children: single ? null : JSON.stringify(made), container_id: single ? made[0] : null, made_at: now(), tries: 0 })) return moved;
@@ -348,8 +354,7 @@ async function turn(db, row, { fetchImpl, env, store, deadline }) {
   if (r.state === 'PREPARING') {
     const ids = r.container_id ? [r.container_id] : JSON.parse(r.children);
     for (let i = 0; ; i += 1) {
-      const got = [];
-      for (const id of ids) got.push(await NET.ig.containerState(fetchImpl, token, id));
+      const got = await Promise.all(ids.map((id) => NET.ig.containerState(fetchImpl, token, id)));
       const wrong = got.find((x) => !x.ok);
       if (wrong) return again(wrong);
       if (got.some((x) => x.body.status_code === 'EXPIRED')) { set({ state: 'SCHEDULED', container_id: null, children: null }); return wait(0); }
