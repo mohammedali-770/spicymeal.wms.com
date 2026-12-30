@@ -1951,6 +1951,9 @@ const AR: Record<string, string> = {
   'Sample {n} of {total}': 'عيّنة {n} من {total}',
   'Link this TV to show your own pictures and videos here.': 'اربط هذا التلفاز لعرض صورك وفيديوهاتك هنا.',
   'Press Back to close the app.': 'اضغط «رجوع» لإغلاق التطبيق.',
+  'Open by itself after a power cut': 'فتح التطبيق وحده بعد انقطاع الكهرباء',
+  'Not allowed yet. On this device open Settings, Apps, Special app access, Display over other apps, and allow First Taste Co.': 'لم يُسمح بعد. افتح في هذا الجهاز: الإعدادات، ثم التطبيقات، ثم الوصول الخاص للتطبيقات، ثم العرض فوق التطبيقات الأخرى، واسمح لتطبيق First Taste Co.',
+  'Done. The app opens by itself after a power cut.': 'تم. سيفتح التطبيق وحده بعد انقطاع الكهرباء.',
   'Press Back to return to the code.': 'اضغط «رجوع» للعودة إلى الرمز.',
   // Menu Screens: how each screen is doing, the offline alert, and the branch's own list
   'Waiting for the TV': 'بانتظار التلفاز',

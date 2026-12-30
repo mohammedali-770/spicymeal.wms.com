@@ -7,14 +7,14 @@ import type { ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
-import { Animated, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { Note, T, Wordmark } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { color as brand, company, font, radius, space, text, TAP } from '@/lib/theme';
 import { TvEngine, noticeSize, screenLabel, showCode, wordsLang, type TvView } from '@/lib/tv-core';
 import { tvFiles } from '@/lib/tv-files';
-import { startAtBoot } from '@/lib/tv-boot';
+import { askToOpenItself, mayOpenItself, startAtBoot } from '@/lib/tv-boot';
 import { IS_TV, setTvMode } from '@/lib/tv-mode';
 import { tvLog, tvNet, tvStore } from '@/lib/tv-net';
 
@@ -131,6 +131,28 @@ export default function Tv() {
 
 type Tr = (p: string, v?: Record<string, string | number>) => string;
 
+// ── opening by itself after a power cut: newer Android wants it allowed once on the device ──
+// `missing` until it is allowed, looked at again each time the app comes back from the device's settings.
+function usePowerOn() {
+  const [missing, setMissing] = useState(false);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    let here = true;
+    const look = () => { void mayOpenItself().then((ok) => { if (here) setMissing(!ok); }); };
+    look();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => { here = false; sub.remove(); };
+  }, []);
+  return { missing, asked, ask: () => { setAsked(true); void askToOpenItself(); } };
+}
+type PowerOn = ReturnType<typeof usePowerOn>;
+function PowerOnNote({ power, t }: { power: PowerOn; t: Tr }) {
+  if (!power.asked) return null;
+  return power.missing
+    ? <Note tone="warn">{t('Not allowed yet. On this device open Settings, Apps, Special app access, Display over other apps, and allow First Taste Co.')}</Note>
+    : <Note tone="ok">{t('Done. The app opens by itself after a power cut.')}</Note>;
+}
+
 // ── a button a remote control can reach: it shows which one is chosen ──
 function Choice({ label, onPress, lang, danger, first }: { label: string; onPress: () => void; lang: 'en' | 'ar'; danger?: boolean; first?: boolean }) {
   const [on, setOn] = useState(false);
@@ -147,6 +169,7 @@ function Choice({ label, onPress, lang, danger, first }: { label: string; onPres
 function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<TvView, { kind: 'pairing' }>; t: Tr; lang: 'en' | 'ar'; onLang: () => void; onSample: () => void; onLeave: () => void }) {
   const { width, height } = useWindowDimensions();
   const wide = width > height && width >= 700; // a TV: the brand beside the card
+  const power = usePowerOn();
   return (
     <LinearGradient colors={grad.stage.colors} locations={grad.stage.locations} start={{ x: 0.1, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={[s.pair, wide && s.pairWide]}>
@@ -168,9 +191,11 @@ function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<T
         {view.problem === 'offline' ? <Note tone="bad">{t('No internet. The TV keeps trying.')}</Note> : null}
         {view.problem === 'busy' ? <Note tone="warn">{t('Too many codes were asked for from this network. The TV tries again in a few minutes.')}</Note> : null}
         {!view.problem ? <T muted size="sm">{t('The code is replaced every 15 minutes.')}</T> : null}
+        <PowerOnNote power={power} t={t} />
         <View style={s.choices}>
           <Choice first lang={lang === 'ar' ? 'en' : 'ar'} label={lang === 'ar' ? 'English' : 'العربية'} onPress={onLang} />
           <Choice lang={lang} label={t('Show a sample')} onPress={onSample} />
+          {power.missing ? <Choice lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
           {/* a TV has no keyboard to sign in with; a tablet or phone can go back to being a person's device */}
           {IS_TV ? null : <Choice lang={lang} label={t('Sign in instead')} onPress={onLeave} />}
         </View>
@@ -292,6 +317,7 @@ function Video({ uri, turn, engine }: { uri: string; turn: number; engine: TvEng
 function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; lang: 'en' | 'ar'; label: string; playing: string; version: string; onClose: () => void; onUnlink: () => void }) {
   const [sure, setSure] = useState(false);
   const askedAt = useRef(0);
+  const power = usePowerOn();
   const unlink = () => {
     if (!sure) { askedAt.current = Date.now(); setSure(true); return; }
     if (Date.now() - askedAt.current >= SURE_WAIT_MS) onUnlink();
@@ -306,8 +332,10 @@ function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; 
           {version ? <T muted size="sm">{t('App version {v}', { v: version })}</T> : null}
         </View>
         {sure ? <Note tone="warn">{t('This TV will stop playing and show a new code. Marketing has to link it again.')}</Note> : null}
+        <PowerOnNote power={power} t={t} />
         <View style={s.choices}>
           <Choice first lang={lang} label={t('Keep playing')} onPress={onClose} />
+          {power.missing ? <Choice lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
           <Choice danger lang={lang} label={t(sure ? 'Yes, unlink this TV' : 'Unlink this TV')} onPress={unlink} />
         </View>
         {Platform.OS === 'android' ? <T muted size="sm">{t('Press Back to close the app.')}</T> : null}

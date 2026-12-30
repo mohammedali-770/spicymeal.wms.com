@@ -21,8 +21,9 @@ and what a smart TV does and does not allow.
 - **Has a sample.** "Show a sample" on the code screen plays three sample pictures, so a TV can be tried before it is
   linked. Google's reviewers use it too, because they cannot link a TV.
 
-Nothing changes for the phone app, except one more line in its Android permission list: "run at startup". The app
-uses it only on a device that was linked as a menu screen.
+Nothing changes for the phone app, except two more lines in its Android permission list: "run at startup" and "display
+over other apps". Both are only for a device that is a menu screen; the app never draws over another app, and a phone
+is never asked.
 
 ## Getting the app onto a TV
 
@@ -71,6 +72,11 @@ A TV with the install file does not update by itself. Each new version is a new 
 2. On the website: Menu Screens > Screens > "Link a TV" beside the screen, type the code.
 3. Within a minute the TV shows the screen's name and starts downloading its pictures and videos.
 
+4. On Android 10 and newer, once per TV: press **Open by itself after a power cut** on the code screen (or press Back on
+   a linked screen and choose it there), switch on First Taste Co in the settings page that opens, and press Back until
+   the app is in front again. It answers "Done"; the button is gone. Android 9 and older do not show the button.
+5. Try it: restart the TV from its own settings (the remote's power button only puts it to sleep) and wait a minute.
+
 To take a TV out of use: "Unlink TV" on the website, or Back on the remote and "Unlink this TV".
 
 ## What a smart TV does not allow
@@ -78,9 +84,14 @@ To take a TV out of use: "Unlink TV" on the website, or Back on the remote and "
 A TV is not a locked kiosk. The app does what Android lets an ordinary app do.
 
 - **Opening by itself when the TV starts.** The app asks Android to open it after a restart, once the TV is linked.
-  Android 9 and older do it. Android 10 and newer only do it for an app that may "display over other apps", and this
-  app deliberately does not ask for that permission (`blockedPermissions` in `app.json`). On those TVs, after a power
+  Android 9 and older do it. Android 10 and newer only do it for an app that may "display over other apps", which a
+  person allows once on the TV ("Linking a TV", step 4). If the button opens nothing, the setting is under Settings >
+  Apps > Special app access > Display over other apps. Some small TV boxes do not have it at all; there, after a power
   cut, someone opens the app once with the remote.
+- **TCL and similar TVs may hold it back too.** If the TV still does not open the app after a restart, look for the
+  maker's own guard app (on TCL "Safety Guard" > Permission Shield > Auto Launch Permission) and allow First Taste Co.
+- **Coming back after the power returns.** The TV has to switch itself on. Where it stays dark, look for "power on
+  behaviour" in its settings.
 - **Staying in front.** Most TVs go to standby when switched off with the remote, and come back to the app that was in
   front. Switch branch TVs off and on with the remote, not at the wall socket.
 - **Settings on the TV that help** (names differ by maker):
