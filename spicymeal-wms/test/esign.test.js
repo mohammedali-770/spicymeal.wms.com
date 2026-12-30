@@ -18,6 +18,7 @@ const dataUrl = (buf, mime = 'application/octet-stream') => `data:${mime};base64
 // The file store answers {file} from disk (SQLite) and {data} from the file_store table (Postgres).
 const bytes = (f) => (f.data ? Buffer.from(f.data) : fs.readFileSync(f.file));
 const gone = (db, name) => (db.isPostgres ? !db.prepare('SELECT 1 FROM file_store WHERE name=?').get(name) : !fs.existsSync(path.join(db.uploadsDir, name)));
+const plain = (v) => JSON.parse(JSON.stringify(v)); // database rows have no prototype
 const mark = (over = {}) => ({ kind: 'SIGNATURE', page: 1, x: 0.5, y: 0.7, w: 0.3, h: 0.1, image: dataUrl(PNG, 'image/png'), ...over });
 
 function setup() {
@@ -219,4 +220,51 @@ test('signatures over HTTP: the file and the pdf.js module are served with the r
     assert.equal((await fetch(`${base}/vendor/pdfjs/pdf.worker.min.mjs`, { method: 'HEAD' })).status, 200);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action='SIGN'").get().n, 1);
   } finally { server.close(); }
+});
+
+test('company stamps: the administrator keeps them, the people chosen place them, each placing is recorded with its own copy', () => {
+  const c = setup();
+  // only the administrator adds a stamp; a PNG with a name
+  assert.throws(() => E.addStamp(c.db, c.cfo, { name: 'TEST', image: dataUrl(PNG, 'image/png') }), (e) => e.status === 403);
+  assert.throws(() => E.addStamp(c.db, c.admin, { name: 'TEST', image: dataUrl(JPEG) }), /PNG/);
+  assert.throws(() => E.addStamp(c.db, c.admin, { name: '', image: dataUrl(PNG) }), /Name is required/);
+  assert.throws(() => E.addStamp(c.db, c.admin, { name: 'TEST', image: dataUrl(Buffer.concat([PNG, Buffer.alloc(E.MAX_STAMP)])) }), (e) => e.status === 413);
+  const { id: sid } = E.addStamp(c.db, c.admin, { name: ' TEST company stamp ', image: dataUrl(PNG, 'image/png'), users: [c.cfo.id] });
+  // who sees what
+  const mine = E.stamps(c.db, c.admin);
+  assert.equal(mine.manage, true);
+  assert.deepEqual(mine.stamps.map((s) => [s.name, s.users.map((u) => u.id), s.used]), [['TEST company stamp', [c.cfo.id], 0]]);
+  assert.deepEqual(plain(E.stamps(c.db, c.cfo)), { stamps: [{ id: sid, name: 'TEST company stamp' }], manage: false });
+  assert.deepEqual(E.stamps(c.db, c.hr).stamps, [], 'HR was not given the stamp');
+  assert.equal(E.list(c.db, c.cfo).stamps, 1);
+  assert.equal(E.list(c.db, c.hr).stamps, 0);
+  assert.equal(E.list(c.db, c.admin).keeps_stamps, true);
+  assert.equal(E.list(c.db, { ...c.admin, look_only: 1 }).keeps_stamps, false, 'the look-only login keeps nothing');
+  assert.ok(bytes(E.stampImage(c.db, c.cfo, sid)).equals(PNG));
+  assert.throws(() => E.stampImage(c.db, c.hr, sid), (e) => e.status === 403);
+  // the CFO places it on a document they were asked to sign; the picture is sent by the server, not the browser
+  const { id } = E.upload(c.db, c.hr, { title: 'TEST contract', data: dataUrl(PDF) });
+  E.ask(c.db, c.hr, id, { users: [c.cfo.id] });
+  assert.throws(() => E.sign(c.db, c.hr, id, { marks: [{ ...mark(), image: undefined, stamp_id: sid }] }), (e) => e.status === 403, 'HR may not place the stamp');
+  assert.throws(() => E.sign(c.db, c.cfo, id, { marks: [{ ...mark(), image: undefined, stamp_id: 999 }] }), (e) => e.status === 404);
+  const d = E.sign(c.db, c.cfo, id, { marks: [{ ...mark(), image: undefined, stamp_id: sid }, mark({ x: 0.1 })] });
+  assert.deepEqual(d.marks.map((m) => [m.kind, m.stamp_id, m.stamp_name]), [['SIGNATURE', sid, 'TEST company stamp'], ['SIGNATURE', null, null]]);
+  assert.equal(d.stamps.length, 1, 'the document tells the CFO which stamps they may place');
+  assert.equal(E.get(c.db, c.hr, id).stamps.length, 0);
+  assert.ok(bytes(E.markImage(c.db, c.hr, d.marks[0].id)).equals(PNG), 'the uploader sees the stamp placed on the document');
+  assert.equal(E.stamps(c.db, c.admin).stamps[0].used, 1);
+  assert.match(c.db.prepare("SELECT summary FROM audit_log WHERE action='SIGN' ORDER BY id DESC LIMIT 1").get().summary, /1 signature and 1 company stamp/);
+  // who may use it is changed by the administrator only; the name too
+  assert.throws(() => E.setStamp(c.db, c.cfo, sid, { users: [] }), (e) => e.status === 403);
+  E.setStamp(c.db, c.admin, sid, { name: 'TEST stamp 2', users: [c.hr.id] });
+  assert.deepEqual(plain(E.stamps(c.db, c.hr).stamps), [{ id: sid, name: 'TEST stamp 2' }]);
+  assert.deepEqual(E.stamps(c.db, c.cfo).stamps, []);
+  assert.throws(() => E.sign(c.db, c.cfo, id, { marks: [{ ...mark(), image: undefined, stamp_id: sid }] }), (e) => e.status === 403, 'taken off the list');
+  // taken out of use: gone from the lists, the documents keep their copy
+  assert.throws(() => E.removeStamp(c.db, c.hr, sid), (e) => e.status === 403);
+  E.removeStamp(c.db, c.admin, sid);
+  assert.deepEqual(E.stamps(c.db, c.admin).stamps, []);
+  assert.throws(() => E.stampImage(c.db, c.admin, sid), (e) => e.status === 404);
+  assert.ok(bytes(E.markImage(c.db, c.hr, d.marks[0].id)).equals(PNG), 'the copy on the document stays');
+  assert.equal(E.get(c.db, c.hr, id).marks[0].stamp_name, 'TEST stamp 2', 'the record still names the stamp');
 });

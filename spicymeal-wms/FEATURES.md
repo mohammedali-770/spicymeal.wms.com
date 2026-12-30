@@ -399,6 +399,17 @@ Each person has their own login and sees only the applications and screens their
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
   The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
   the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
+  - **Bank statement view.** The bank pays each machine once a day: the settlements of the business day before (04:00 to
+    04:00) as one statement line ("POS MD_…"), and takes the fee (0.80% on Mada) and the VAT on the fee as two lines of their
+    own. The view puts the three lines of each machine day together, checks them (a fee with no settlement, a settlement
+    with no fee or VAT line, a fee above 1.2%, a repeated line that was let in) and sets each against the bank's machine
+    report: not in the report, another amount in the report, and settlements in the report whose money is not on the
+    statement. The fees of the period are summed by machine.
+  - **The bank's fee invoice.** ANB issues one tax invoice a month for its fees, with one line per day for the card
+    machines and its other charges. For a month, the invoice (PDF) is read in the browser and kept, or its totals are typed
+    in; each day is then compared with the fee and VAT lines taken from the account: taken but not invoiced, invoiced but
+    not taken, or different. An invoice without the buyer's VAT number is pointed out, because the VAT on it may not be
+    claimable. The invoice seen (December 2026) is the bank's, not Geidea's.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
@@ -894,6 +905,18 @@ Marketing → Menu Screens.
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
     matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
+  - **Between our accounts.** A transfer from one of our bank accounts to another (card machine account to main account,
+    main account to the government fees account…) is paired by itself when both statements are in: ANB writes the same
+    reference (TBC…) on both sides; failing that, two lines of the same amount within three days are paired when the bank
+    calls both a transfer and only one fits. The pairing runs after every import and from the "Find transfers" button; the
+    other side is also suggested on the line, to pair by hand. A pair is one entry in the books (from the one bank account
+    to the other) and both lines are finished: they cannot be matched, set aside or booked, Money Received does not offer
+    the credit as sales money, and they count as done when the month closes. A pairing is undone with a reason, never deleted.
+  - **Government fees.** A money-out line of the same amount as a fee GR recorded (SADAD) suggests it, with the SADAD
+    number when the line carries it. Accounts match them: the fee is posted as paid from that bank account and the line is
+    finished. Taken back out of the books, the fee waits to be posted again. On the phone too.
+  - **ANB card machine rules.** In Bank Lines to Book, one click adds the three rules for ANB's card machine lines: the
+    settlement to the card money the tills booked, the fee to bank charges, the VAT on the fee to input VAT.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
@@ -1647,8 +1670,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
 - **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
   Manager login too: each sees only documents of their own or that they were asked to sign.
+- **Company stamps.** The administrator keeps the company's stamps under **Company stamps** on the Signatures
+  screen: a PNG picture with a see-through background, a name, and the people who may place it (the administrator
+  always may; each change is in the Change Log). A person allowed presses **Add the company stamp** on a document and
+  places it like a signature. The server copies the stamp picture onto the document, so the browser never sends it,
+  and the record names the stamp beside who placed it, when and from where. A stamp taken out of use stays on every
+  document it was placed on. Tables `sign_stamps`, `sign_stamp_users`; column `sign_marks.stamp_id`.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
-  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  signatures and the company stamp, the record, asking others, decline, finish, cancel, and the signed PDF handed to the
+  share sheet. The stamps themselves are kept on the website.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
 
 ## Email

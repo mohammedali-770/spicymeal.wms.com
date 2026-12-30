@@ -217,6 +217,10 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
   await refuse(u2, 'POST', `/api/sign/docs/${sd}/cancel`, { reason: 'TEST' });
   const mk1 = ins('sign_marks', { doc_id: sd, user_id: u1.id, kind: 'SIGNATURE', page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1, image_name: 'test.png', sha256: 'TEST', signed_at: t });
   await refuse(u2, 'GET', `/api/sign/marks/${mk1}/image`);
+  // a company stamp is placed only by the people the administrator chose (the picture is fetched to place it)
+  const stp = ins('sign_stamps', { name: 'TEST stamp', image_name: 'test-stamp.png', sha256: 'TEST', created_by: admin.id, created_at: t });
+  ins('sign_stamp_users', { stamp_id: stp, user_id: u1.id, added_by: admin.id, added_at: t });
+  await refuse(u2, 'GET', `/api/sign/stamps/${stp}/image`);
   const box = ins('mail_accounts', { kind: 'PERSONAL', owner_user_id: u1.id, label: 'TEST', email: 'test@example.com', imap_host: 'imap.example.com', imap_port: 993, smtp_host: 'smtp.example.com', smtp_port: 465, username: 'test', secret: 'TEST', created_by: u1.id, created_at: t, updated_at: t });
   for (const [m, x] of [['PUT', `accounts/${box}`], ['POST', `accounts/${box}/test`], ['POST', `accounts/${box}/remove`], ['GET', `${box}/messages`], ['GET', `${box}/message?uid=1`], ['GET', `${box}/attachment?uid=1&part=1`],
     ['POST', `${box}/flags`], ['POST', `${box}/move`], ['POST', `${box}/send`], ['POST', `${box}/draft`]]) await refuse(u2, m, `/api/mail/${x}`, { to: 'x@example.com', subject: 'TEST', text: 'TEST', uids: [1] });

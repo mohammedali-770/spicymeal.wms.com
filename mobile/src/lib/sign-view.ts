@@ -111,15 +111,16 @@ function addPending(m) {
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 // a new mark lands in the middle of the page on the screen, 30% of the page wide (a stamp 22%)
-window.sgAdd = async (kind, imageOrText) => {
+// kind SIGNATURE with a stamp id is the company stamp: the picture is shown here, the server copies it from the stamp
+window.sgAdd = async (kind, imageOrText, stampId) => {
   if (!pages.length || !C.canSign) return;
   const p = visiblePage();
   const aspect = kind === 'TEXT' ? 0.2 : (await image(imageOrText).then((im) => im.naturalHeight / im.naturalWidth));
-  const w = kind === 'TEXT' ? 0.22 : 0.3, h = w * (p.pw / p.ph) * aspect;
-  addPending({ kind, page: p.n, x: 0.5 - w / 2, y: Math.min(1 - h, 0.5 - h / 2), w, h, image: kind === 'TEXT' ? undefined : imageOrText, text: kind === 'TEXT' ? imageOrText : undefined, aspect });
+  const w = kind === 'TEXT' ? 0.22 : stampId ? 0.26 : 0.3, h = w * (p.pw / p.ph) * aspect;
+  addPending({ kind, page: p.n, x: 0.5 - w / 2, y: Math.min(1 - h, 0.5 - h / 2), w, h, image: kind === 'TEXT' ? undefined : imageOrText, text: kind === 'TEXT' ? imageOrText : undefined, aspect, stamp_id: stampId || undefined });
   p.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 };
-window.sgSave = () => { send({ type: 'save', marks: pending.map((m) => ({ kind: m.kind, page: m.page, x: m.x, y: m.y, w: m.w, h: m.h, image: m.image, text: m.text })) }); };
+window.sgSave = () => { send({ type: 'save', marks: pending.map((m) => ({ kind: m.kind, page: m.page, x: m.x, y: m.y, w: m.w, h: m.h, stamp_id: m.stamp_id, image: m.stamp_id ? undefined : m.image, text: m.text })) }); };
 window.sgClearPending = () => { for (const m of pending) m.el.remove(); pending.length = 0; tell(); };
 
 // ── the signed copy: each page drawn with its signatures, as a PDF of page pictures (the website's sgFlatten) ──

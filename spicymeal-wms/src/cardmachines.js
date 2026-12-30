@@ -353,4 +353,4 @@ function compare(db, user, q = {}) {
     unplaced: [...unplaced.values()], disagreed, imports, can: { sales } };
 }
 
-module.exports = { importReport, machineList, saveMachines, compare, internal: { isMachine, readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace } };
+module.exports = { importReport, machineList, saveMachines, compare, internal: { isMachine, readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace, places, placeOn, branchList } };
