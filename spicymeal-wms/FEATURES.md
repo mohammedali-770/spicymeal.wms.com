@@ -519,8 +519,8 @@ Each person has their own login and sees only the applications and screens their
 
 The menu item is called **Marketing**.
 
-The plan for the @spicymeal Instagram account. The ERP never signs in to Instagram, never posts and never replies:
-marketing copies the text from here, does it on Instagram, and records what happened.
+The plan for the @spicymeal Instagram account. A post that is given its files and a time is published by the ERP. Any other
+post is put on Instagram by hand, and what happened is recorded here. Comments and chats are answered in the Customer Inbox.
 
 - **Overview.** Day of the last post and how many days ago, the next planned posts, planned posts past their day,
   comments waiting for a reply by subject, complaints waiting, and posts this week done against planned.
@@ -531,6 +531,14 @@ marketing copies the text from here, does it on Instagram, and records what happ
   Offer prices are left as [..] to fill in. It loads only once.
 - **Post plan.** Add or edit a post (day, type, theme, captions, what to shoot). Copy the caption with one press.
   After posting, mark it Posted with its Instagram link, likes, comments and views. Or mark it Skipped.
+- **Publish from here** (on a planned post, website only). Add the picture or video, choose a day and time (Riyadh) or Now, and the ERP
+  publishes it: a photo, a carousel of 2 to 10, a Reel (MP4 or MOV up to 50 MB) or a story. Pictures are turned into JPEG by the browser;
+  the feed takes 4:5 to 1.91:1. The Arabic caption and hashtags go with it, and the English caption if ticked. The files are handed to
+  Instagram up to an hour before the time, so a file it refuses is known early. Then the post is marked Posted with its link, and
+  Marketing is told in the bell; if it fails they are told why. A scheduled post cannot be changed until it is taken off the schedule.
+  An answer from Instagram that gets lost is looked up before anything is tried again, so a post does not go out twice, and a post more than
+  3 hours late waits for a person. Needs the Instagram connection with the publishing permission, and the file storage. Filters, music from
+  Instagram's library, stickers and shopping tags cannot be added this way.
 - **Comments.** Record a question or complaint (subject, branch if named, link) with our reply. Copy the reply, answer
   on Instagram, then mark it Replied, Moved to private message, Hidden or No reply needed. Who did it and when is kept.
 - **Weekly check.** The week (Sunday to Saturday) in numbers: posts made and their likes, comments by subject, and
