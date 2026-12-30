@@ -228,6 +228,35 @@ Each person has their own login and sees only the applications and screens their
   cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
+- **Branch supplier invoices by photo** (bread, buns and drinks delivered straight to a branch with a daily invoice; about 90 a month
+  per branch). Instead of typing each into the VAT schedule:
+  - **Rules** (accountant or CFO, Branch Invoices → Suppliers & rules): which supplier delivers to every branch or to one branch, how
+    many invoices a delivery day brings, and the delivery weekdays. A branch's own row wins over the general one (0 = not served).
+    With no rules nothing is expected and no order is held up.
+  - **The branch** (Invoice Photos, also under Orders & Delivery): one card per supplier expected that day. For each invoice: a photo,
+    the total as printed (VAT included) and, if readable, the invoice number. **No delivery today** when nothing came. An invoice from a
+    supplier that was not expected can still be added. Photos can be added or cancelled (with a reason) up to 7 days back; a cancelled
+    invoice that is already on a supplier statement is the accountant's to settle first.
+  - **The order gate.** The daily order to the warehouse and factory cannot be *sent* (drafts are fine) while an expected supplier of the
+    day has neither a photo nor a "No delivery" mark. From 15:00 Riyadh the day checked is today; before that it is yesterday, so an
+    early order is not stopped by bread that has not arrived yet, and a branch that skipped yesterday cannot order this morning either.
+    The branch home page, the order screen and the refusal itself name the suppliers and link to the photos. Also on the phone app
+    (same server rule).
+  - **Statements** (accountant or CFO): choose the supplier and period, upload the statement as Excel or CSV or paste its lines, check
+    which column is the date, branch, invoice number and amount, then import. Each line is matched to a photo by invoice number, else by
+    the same amount in the same branch on the same day (one day off allowed). Results: Agrees, Amount differs (over SAR 0.10), No photo,
+    Listed twice (in this statement or an earlier one), Credit note (money back from the supplier, nothing to look at); our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
+    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole;
+    the same statement is not taken twice. Accounts can cancel a wrong photo that is on a statement: its line shows No photo again.
+  - **Problems** (accountant, CFO, HR manager; the administrator and General Manager read): every morning at 9 Riyadh the day before is
+    judged for every branch; fewer or more photos than expected (without a "No delivery" mark) become an alert, the branch is told to add
+    the missing photo, and accounts and HR get one summary. Alerts and statement lines are settled with a note.
+  - **Month board**: expected against uploaded invoices per branch, days with nothing, fewer, more and "No delivery".
+  - **Invoices** (all head-office readers): filter by dates, branch, supplier and state; the accountant opens the photo to confirm or
+    correct the number and total; Excel gives the list for the VAT schedule. Nothing is posted to the books or to payables from here.
+  - Assumptions made while the supplier examples were awaited (Ahmed, 29 Dec 2026): one photo per supplier opens the gate (the full
+    count is only reported); the 15:00 switch; 7 days back; HR manager works the problems with accounts; statements as Excel/CSV/paste
+    with free column order; no QR or OCR reading of the invoice.
 
 ## Production (the factory)
 
@@ -370,6 +399,17 @@ Each person has their own login and sees only the applications and screens their
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
   The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
   the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
+  - **Bank statement view.** The bank pays each machine once a day: the settlements of the business day before (04:00 to
+    04:00) as one statement line ("POS MD_…"), and takes the fee (0.80% on Mada) and the VAT on the fee as two lines of their
+    own. The view puts the three lines of each machine day together, checks them (a fee with no settlement, a settlement
+    with no fee or VAT line, a fee above 1.2%, a repeated line that was let in) and sets each against the bank's machine
+    report: not in the report, another amount in the report, and settlements in the report whose money is not on the
+    statement. The fees of the period are summed by machine.
+  - **The bank's fee invoice.** ANB issues one tax invoice a month for its fees, with one line per day for the card
+    machines and its other charges. For a month, the invoice (PDF) is read in the browser and kept, or its totals are typed
+    in; each day is then compared with the fee and VAT lines taken from the account: taken but not invoiced, invoiced but
+    not taken, or different. An invoice without the buyer's VAT number is pointed out, because the VAT on it may not be
+    claimable. The invoice seen (December 2026) is the bank's, not Geidea's.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
@@ -877,6 +917,18 @@ Marketing → Menu Screens.
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
     matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
+  - **Between our accounts.** A transfer from one of our bank accounts to another (card machine account to main account,
+    main account to the government fees account…) is paired by itself when both statements are in: ANB writes the same
+    reference (TBC…) on both sides; failing that, two lines of the same amount within three days are paired when the bank
+    calls both a transfer and only one fits. The pairing runs after every import and from the "Find transfers" button; the
+    other side is also suggested on the line, to pair by hand. A pair is one entry in the books (from the one bank account
+    to the other) and both lines are finished: they cannot be matched, set aside or booked, Money Received does not offer
+    the credit as sales money, and they count as done when the month closes. A pairing is undone with a reason, never deleted.
+  - **Government fees.** A money-out line of the same amount as a fee GR recorded (SADAD) suggests it, with the SADAD
+    number when the line carries it. Accounts match them: the fee is posted as paid from that bank account and the line is
+    finished. Taken back out of the books, the fee waits to be posted again. On the phone too.
+  - **ANB card machine rules.** In Bank Lines to Book, one click adds the three rules for ANB's card machine lines: the
+    settlement to the card money the tills booked, the fee to bank charges, the VAT on the fee to input VAT.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR

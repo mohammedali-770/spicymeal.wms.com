@@ -976,6 +976,24 @@ CREATE INDEX IF NOT EXISTS ix_bankmatch_line ON bank_matches(line_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_bankmatch_pay ON bank_matches(payment_id) WHERE undone_at IS NULL;
 CREATE TRIGGER IF NOT EXISTS bankmatch_no_delete BEFORE DELETE ON bank_matches
 BEGIN SELECT RAISE(ABORT, 'bank matches are never deleted'); END;
+-- A transfer between two of our own bank accounts: the money out on one statement is the money in on another (banklinks.js).
+-- Paired by the bank's reference or by amount and day, or by hand; one entry in the books. Undone, never deleted.
+CREATE TABLE IF NOT EXISTS bank_transfers (
+  id INTEGER PRIMARY KEY,
+  out_line_id INTEGER NOT NULL REFERENCES bank_lines(id),
+  in_line_id INTEGER NOT NULL REFERENCES bank_lines(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  how TEXT NOT NULL CHECK (how IN ('REFERENCE','AMOUNT','HAND')),
+  made_by INTEGER REFERENCES users(id),
+  made_at TEXT NOT NULL,
+  undone_by INTEGER REFERENCES users(id),
+  undone_at TEXT,
+  undo_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_banktr_out ON bank_transfers(out_line_id) WHERE undone_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_banktr_in ON bank_transfers(in_line_id) WHERE undone_at IS NULL;
+CREATE TRIGGER IF NOT EXISTS banktr_no_delete BEFORE DELETE ON bank_transfers
+BEGIN SELECT RAISE(ABORT, 'bank transfers are never deleted'); END;
 -- A month the CFO has signed off as reconciled. Its lines are locked until it is reopened.
 CREATE TABLE IF NOT EXISTS bank_closings (
   id INTEGER PRIMARY KEY,
@@ -2991,7 +3009,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL + require('./branchinvoices').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -3286,6 +3304,7 @@ const LATE_COLUMNS = {
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
+  gl_bank_posts: ['fee_id INTEGER REFERENCES gr_fees(id)'],   // the government fee this bank line paid (src/banklinks.js)
 };
 function ensureLateColumns(db) {
   let changed = false;
