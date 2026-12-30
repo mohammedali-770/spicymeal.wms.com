@@ -132,9 +132,10 @@ export default function Tv() {
 type Tr = (p: string, v?: Record<string, string | number>) => string;
 
 // ── opening by itself after a power cut: newer Android wants it allowed once on the device ──
-// `missing` until it is allowed, looked at again each time the app comes back from the device's settings.
+// `missing` until it is allowed, looked at again each time the app comes back from the device's settings (null: not known
+// yet, a moment in which the buttons wait, so the remote starts on the right one).
 function usePowerOn() {
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<boolean | null>(null);
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     let here = true;
@@ -154,13 +155,15 @@ function PowerOnNote({ power, t }: { power: PowerOn; t: Tr }) {
 }
 
 // ── a button a remote control can reach: it shows which one is chosen ──
-function Choice({ label, onPress, lang, danger, first }: { label: string; onPress: () => void; lang: 'en' | 'ar'; danger?: boolean; first?: boolean }) {
+// (`first`: the remote starts on it; `main`: the one to press, filled with the company's colour)
+function Choice({ label, onPress, lang, danger, first, main }: { label: string; onPress: () => void; lang: 'en' | 'ar'; danger?: boolean; first?: boolean; main?: boolean }) {
   const [on, setOn] = useState(false);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress}
       onFocus={() => setOn(true)} onBlur={() => setOn(false)} hasTVPreferredFocus={first}
-      style={({ pressed }) => [s.choice, danger && { borderColor: brand.bad }, on && s.choiceOn, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-      <Text style={{ color: danger ? brand.bad : brand.ink, fontFamily: font(lang, '600'), fontSize: text.md }}>{label}</Text>
+      style={({ pressed }) => [s.choice, danger && { borderColor: brand.bad }, on && s.choiceOn, main && s.choiceMain, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+      {main ? <LinearGradient colors={grad.lacquer.colors} locations={grad.lacquer.locations} style={s.choiceFill} /> : null}
+      <Text style={{ color: main ? '#fff' : danger ? brand.bad : brand.ink, fontFamily: font(lang, '600'), fontSize: text.md }}>{label}</Text>
     </Pressable>
   );
 }
@@ -192,13 +195,13 @@ function Pairing({ view, t, lang, onLang, onSample, onLeave }: { view: Extract<T
         {view.problem === 'busy' ? <Note tone="warn">{t('Too many codes were asked for from this network. The TV tries again in a few minutes.')}</Note> : null}
         {!view.problem ? <T muted size="sm">{t('The code is replaced every 15 minutes.')}</T> : null}
         <PowerOnNote power={power} t={t} />
-        <View style={s.choices}>
-          <Choice first lang={lang === 'ar' ? 'en' : 'ar'} label={lang === 'ar' ? 'English' : 'العربية'} onPress={onLang} />
+        {power.missing === null ? null : <View style={s.choices}>
+          {power.missing ? <Choice first main lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
+          <Choice first={!power.missing} lang={lang === 'ar' ? 'en' : 'ar'} label={lang === 'ar' ? 'English' : 'العربية'} onPress={onLang} />
           <Choice lang={lang} label={t('Show a sample')} onPress={onSample} />
-          {power.missing ? <Choice lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
           {/* a TV has no keyboard to sign in with; a tablet or phone can go back to being a person's device */}
           {IS_TV ? null : <Choice lang={lang} label={t('Sign in instead')} onPress={onLeave} />}
-        </View>
+        </View>}
       </View>
       </ScrollView>
     </LinearGradient>
@@ -333,11 +336,11 @@ function Menu({ t, lang, label, playing, version, onClose, onUnlink }: { t: Tr; 
         </View>
         {sure ? <Note tone="warn">{t('This TV will stop playing and show a new code. Marketing has to link it again.')}</Note> : null}
         <PowerOnNote power={power} t={t} />
-        <View style={s.choices}>
-          <Choice first lang={lang} label={t('Keep playing')} onPress={onClose} />
-          {power.missing ? <Choice lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
+        {power.missing === null ? null : <View style={s.choices}>
+          {power.missing ? <Choice first main lang={lang} label={t('Open by itself after a power cut')} onPress={power.ask} /> : null}
+          <Choice first={!power.missing} lang={lang} label={t('Keep playing')} onPress={onClose} />
           <Choice danger lang={lang} label={t(sure ? 'Yes, unlink this TV' : 'Unlink this TV')} onPress={unlink} />
-        </View>
+        </View>}
         {Platform.OS === 'android' ? <T muted size="sm">{t('Press Back to close the app.')}</T> : null}
       </View>
     </View>
@@ -361,6 +364,8 @@ const s = StyleSheet.create({
   // the shared Button's plain kind, plus a ring that shows which one the remote has chosen
   choice: { minHeight: TAP, paddingHorizontal: 24, borderRadius: radius.lg, borderWidth: 1, borderColor: brand.line2, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   choiceOn: { borderColor: color.gold400, backgroundColor: color.goldTint, boxShadow: `0 0 0 3px ${color.gold400}` },
+  choiceMain: { borderColor: 'transparent' },
+  choiceFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.lg },
   idle: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl },
   closed: { flex: 1, backgroundColor: '#000' },
   idleMark: { width: 72, height: 72, opacity: 0.9 },

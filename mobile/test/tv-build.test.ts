@@ -108,6 +108,9 @@ test('Android 10 and later can be allowed to open the app after a restart, and o
   }
   const users = readdirSync(path('src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && text(`src/${f}`).includes('askToOpenItself'));
   assert.deepEqual(users.map((f) => f.replaceAll('\\', '/')).sort(), ['app/tv.tsx', 'lib/tv-boot.ts']);
+  // it is the main choice: first on the code screen and in the menu, and the remote starts on it
+  const tv = text('src/app/tv.tsx');
+  assert.equal(tv.match(/<View style=\{s\.choices\}>\s*\{power\.missing \? <Choice first main /g)?.length, 2);
   // nothing in the app draws over another app
   assert.ok(!/TYPE_APPLICATION_OVERLAY/.test(kt));
 });

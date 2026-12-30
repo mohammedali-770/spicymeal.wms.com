@@ -736,8 +736,8 @@ Marketing → Menu Screens.
   ready. Until then a release tagged `tvapk-…` builds an install file. The TV gets it from the short
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
-  screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** until it is
-  allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+  screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
+  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
 - **Watching the screens** (`src/mswatch.js`). A screen in a browser is offline after 3 silent minutes, a linked TV after
   two missed reports (12 minutes). With each report the TV app also says how it is doing: free room, how many files of
   its content it has, what last went wrong with a file (no room, damaged, missing, could not be downloaded, cannot be
