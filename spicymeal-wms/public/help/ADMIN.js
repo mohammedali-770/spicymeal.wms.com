@@ -1648,6 +1648,7 @@ H("menu-screens", "MARKETING ADMIN", {
     ["**Play log** says what the screens showed, how many times and for how long. Use it to check that an offer really ran.","**سجل العرض** يبيّن ما عرضته الشاشات، وكم مرة، ولأي مدة. استخدمه للتأكد من أن العرض ظهر فعلًا."]
   ],
   tips: [
+    ["A new version of the TV app: the administrator uploads its file once under **TV app**, and the TVs install it by themselves at night. To update one TV at once, press Back on its remote and choose **Search for updates**.","إصدار جديد من تطبيق الشاشات: يرفع المدير الملف مرة واحدة في **تطبيق الشاشات**، وتثبّته الشاشات وحدها ليلًا. لتحديث تلفاز واحد فورًا اضغط زر الرجوع في الريموت واختر **البحث عن تحديثات**."],
     ["What plays first: closed hours, then an urgent message, a campaign, a time slot, the usual playlist, and last the default playlist.","ترتيب الأولوية: ساعات الإغلاق، ثم الرسالة العاجلة، ثم الحملة، ثم الفترة الزمنية، ثم قائمة العرض المعتادة، وأخيرًا القائمة الافتراضية."],
     ["A TV that is switched off shows as offline too. Set the closed hours so that you hear only about real problems.","التلفاز المطفأ يظهر غير متصل أيضًا. حدّد ساعات الإغلاق حتى تصلك المشاكل الحقيقية فقط."],
     ["Moving a TV to another screen, or replacing it: press **Unlink TV**, then link it again with the new code.","عند نقل تلفاز إلى شاشة أخرى أو استبداله: اضغط **فك ربط التلفاز** ثم اربطه من جديد بالرمز الجديد."],

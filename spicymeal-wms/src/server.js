@@ -134,6 +134,7 @@ const MSP = require('./msplan');
 const MSU = require('./msurgent');
 const MSL = require('./msplays');
 const MSR = require('./msremote');
+const MSA = require('./msapp');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
@@ -1334,6 +1335,11 @@ route('POST', '/api/menu-screens/media/:id/swap', IGR, tvFeeds(({ db, user, para
 route('POST', '/api/menu-screens/media/:id/remove', IGR, ({ db, user, params }) => MS.removeMedia(db, user, params.id));
 route('POST', '/api/menu-screens/screens/:id/link', IGR, ({ db, user, params, body }) => TV.linkTv(db, user, params.id, body));
 route('POST', '/api/menu-screens/screens/:id/unlink', IGR, ({ db, user, params }) => TV.unlinkTv(db, user, params.id));
+// the app of the TVs: the administrator uploads a new version, and the TVs install it by themselves (src/msapp.js)
+route('GET', '/api/menu-screens/app', IGR, ({ db, user }) => MSA.overview(db, user));
+route('POST', '/api/menu-screens/app', [ADM], ({ db, user, body }) => MSA.start(db, user, body));
+route('POST', '/api/menu-screens/app/:id/parts/:n', [ADM], ({ db, user, params, body }) => MSA.part(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('POST', '/api/menu-screens/app/:id/withdraw', [ADM], ({ db, user, params }) => MSA.withdraw(db, user, params.id));
 // remote control of a linked TV: what was asked and how it went, a new request, and the last picture of the screen
 route('GET', '/api/menu-screens/screens/:id/remote', IGR, ({ db, user, params }) => MSR.remote(db, user, params.id));
 route('POST', '/api/menu-screens/screens/:id/commands', IGR, ({ db, user, params, body }) => MSR.ask(db, user, params.id, body));
@@ -1351,6 +1357,7 @@ route('GET', '/api/tv/beat', null, ({ db, token, query }) => TV.beat(db, token, 
 // the same report with what the TV played since it last said so
 route('POST', '/api/tv/beat', null, ({ db, token, query, body }) => TV.beat(db, token, query, undefined, body), { quiet: true });
 route('GET', '/api/tv/feed', null, ({ db, token, query }) => TV.feed(db, token, query));
+route('GET', '/api/tv/app', null, ({ db, token }) => TV.appFor(db, token));
 route('GET', '/api/tv/links', null, ({ db, token, query }) => TV.links(db, token, query));
 route('GET', '/api/tv/media/:key/:n', null, ({ db, token, params }) => TV.mediaPart(db, token, params.key, params.n));
 // the TV says how a request went; a picture of its screen comes with it
@@ -1810,7 +1817,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const PUBLIC_PAGES = { '/privacy': '/privacy.html', '/support': '/support.html', '/tv': '/tv.html' };
 // /tv.apk: the install file for branch TVs, too big for this server, so it sits on its GitHub release (mobile/TV.md).
 // For a new version, attach its file to its release and change this line.
-const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-1/application-6eeb06c1-35ce-417b-9dd0-8bc60d139672.apk';
+const TV_APK = 'https://github.com/mohammedali-770/spicymeal.wms.com/releases/download/tvapk-1.0.0-3/application-a0e106c1-073f-4f7a-aa32-aa316535f4c0.apk';
 const TAGS = new Map(); // file → { stamp, tag }: read once, again only when the file changes
 function fileTag(file) {
   const st = fs.statSync(file), stamp = `${st.mtimeMs}-${st.size}`, had = TAGS.get(file);

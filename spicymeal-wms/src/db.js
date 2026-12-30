@@ -2830,6 +2830,22 @@ CREATE TABLE IF NOT EXISTS ms_commands (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ms_commands_screen ON ms_commands(screen_id, id);
+-- The versions of the app the branch TVs run, uploaded by the administrator (src/msapp.js). Only the newest READY one is
+-- given to the TVs; OLD ones wait for their file to be deleted. sums: the fingerprint of each 3 MB part.
+CREATE TABLE IF NOT EXISTS ms_apps (
+  id INTEGER PRIMARY KEY,
+  version TEXT NOT NULL,
+  code INTEGER NOT NULL CHECK (code > 0),
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  sums TEXT,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','OLD','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  ready_at TEXT
+);
 -- Planning what the screens play (src/msplan.js). A group is a named set of screens. A campaign plays a playlist on the
 -- screens it reaches (everywhere, groups, single screens) in its dates and hours, ahead of a screen's own time slots;
 -- of two campaigns at the same moment the higher priority plays (1 low, 2 normal, 3 high). ended_at is set by the
@@ -3219,8 +3235,8 @@ const LATE_COLUMNS = {
   ms_playlists: ['is_default INTEGER NOT NULL DEFAULT 0'],   // 1 on the one playlist a screen without a usual playlist plays
   // what a linked TV says about itself with each report (src/mstv.js): free room in MB, how many files of its content are on
   // the TV, the last thing that went wrong with a file (a word the screens translate) and since when, since when the app is
-  // running, and when it last reported the version it should have
-  ms_devices: ['free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
+  // running, and when it last reported the version it should have; app_update: whether its app can update itself (src/msapp.js)
+  ms_devices: ['app_update TEXT', 'free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
   pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)', 'hr_ref TEXT'],   // hr_ref: the HR record this cash movement belongs to (HRA:id advance, HRS:id settlement, HC:id custody)
   // where HR money was paid from (audit rules MO-11 and PA-5): the bank account of a transfer, the petty cash box of cash
