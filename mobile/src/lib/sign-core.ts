@@ -10,14 +10,16 @@ export interface SignRow {
 }
 export interface SignList { docs: SignRow[]; to_sign: number; open: number; done: number; has_signature: boolean }
 export interface SignParty { id: number; user_id: number; name: string; role: string; asked_at: string; signed_at: string | null; declined_at: string | null; decline_reason: string | null }
-export interface SignMark { id: number; user_id: number; name: string; kind: 'SIGNATURE' | 'TEXT'; page: number; x: number; y: number; w: number; h: number; text: string | null; sha256: string; signed_at: string; ip: string | null }
+export interface SignMark { id: number; user_id: number; name: string; kind: 'SIGNATURE' | 'TEXT'; page: number; x: number; y: number; w: number; h: number; text: string | null; sha256: string; signed_at: string; ip: string | null; stamp_id?: number | null; stamp_name?: string | null }
+/** A company stamp this person may place (kept by the administrator on the website). */
+export interface SignStamp { id: number; name: string }
 export interface SignDoc {
   id: number; title: string; mime: string; size: number; sha256: string; pages: number | null; note: string | null; status: SignStatus;
   created_by: number; created_by_name: string; created_at: string; done_at: string | null; cancelled_at: string | null; cancel_reason: string | null;
-  parties: SignParty[]; marks: SignMark[]; can_sign: boolean; can_manage: boolean; mine: boolean; my_party: SignParty | null; has_signature: boolean;
+  parties: SignParty[]; marks: SignMark[]; can_sign: boolean; can_manage: boolean; mine: boolean; my_party: SignParty | null; has_signature: boolean; stamps?: SignStamp[];
 }
 /** A signature or stamp placed on the page but not saved yet (what the viewer sends back to be saved). */
-export interface NewMark { kind: 'SIGNATURE' | 'TEXT'; page: number; x: number; y: number; w: number; h: number; image?: string; text?: string }
+export interface NewMark { kind: 'SIGNATURE' | 'TEXT'; page: number; x: number; y: number; w: number; h: number; image?: string; text?: string; stamp_id?: number }
 
 export const SG_MAX_FILE = 3 * 1024 * 1024;   // the server's limit (src/esign.js MAX_DOC)
 export const SG_STATUS: Record<SignStatus, [string, 'info' | 'ok' | 'plain']> = { OPEN: ['Open', 'info'], DONE: ['Finished', 'ok'], CANCELLED: ['Cancelled', 'plain'] };
@@ -68,6 +70,9 @@ export function signActions(d: Pick<SignDoc, 'status' | 'can_sign' | 'can_manage
 
 /** The file name of the signed copy handed to the share sheet. */
 export const signedPdfName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'document'} - signed.pdf`;
+
+/** What a mark is called in the record: a company stamp, a date or name stamp, or a signature. */
+export const markKind = (m: Pick<SignMark, 'kind' | 'stamp_id'>) => (m.stamp_id ? 'company stamp' : m.kind === 'TEXT' ? 'stamp' : 'signature');
 
 /** The first 12 characters of a fingerprint, as the website shows it. */
 export const shortHash = (hash: string) => `${String(hash).slice(0, 12)}…`;

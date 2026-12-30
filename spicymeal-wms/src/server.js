@@ -13,6 +13,7 @@ const PY = require('./payables');
 const RC = require('./recurring');
 const BK = require('./bank');
 const CM = require('./cardmachines');
+const BL = require('./banklinks');
 const MOY = require('./moyasar');
 const SA = require('./supplieraccounts');
 const AL = require('./allocation');
@@ -138,6 +139,7 @@ const LOC = require('./locate');
 const MI = require('./moneyin');
 const ES = require('./esign');
 const HV = require('./helpvideos');
+const BI = require('./branchinvoices');
 const CALLS = require('./calls');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -472,6 +474,29 @@ route('GET', '/api/branch-list', BSEE, ({ db }) => S.listBranches(db));
 route('GET', '/api/photos', BSEE, ({ db, user, query }) => BS.listPhotos(db, user, query));
 route('POST', '/api/photos', [BR], ({ db, user, body }) => BS.addPhoto(db, user, body), { maxBody: 2.5e6 });
 route('GET', '/api/photos/:id', BSEE, ({ db, user, params }) => BS.getPhoto(db, user, params.id));
+// Supplier invoices photographed at the branches (src/branchinvoices.js): the branch uploads, accounts set the rules and import
+// the supplier's statement, accounts and HR settle what does not agree. The order gate itself sits in S.saveDayOrder.
+const BI_SEE = [...BI.SEE, GM];
+route('GET', '/api/branch-invoices/today', [BR], ({ db, user, query }) => BI.branchToday(db, user, query));
+route('POST', '/api/branch-invoices', [BR], ({ db, user, body }) => BI.addInvoice(db, user, body), { maxBody: 4.4e6 });
+route('POST', '/api/branch-invoices/no-delivery', [BR], ({ db, user, body }) => BI.markNoDelivery(db, user, body));
+route('GET', '/api/branch-invoices', [BR, ...BI_SEE], ({ db, user, query }) => BI.listInvoices(db, user, query));
+route('GET', '/api/branch-invoices/board', BI_SEE, ({ db, user, query }) => BI.monthBoard(db, user, query));
+route('GET', '/api/branch-invoices/lists', BI_SEE, ({ db, user }) => BI.lists(db, user));
+route('GET', '/api/branch-invoices/rules', BI_SEE, ({ db, user }) => BI.listRules(db, user));
+route('POST', '/api/branch-invoices/rules', BI.FIN, ({ db, user, body }) => BI.saveRule(db, user, body));
+route('DELETE', '/api/branch-invoices/rules/:id', BI.FIN, ({ db, user, params }) => BI.removeRule(db, user, params.id));
+route('GET', '/api/branch-invoices/alerts', BI_SEE, ({ db, user, query }) => BI.listAlerts(db, user, query));
+route('POST', '/api/branch-invoices/alerts/:id/resolve', BI.WORK, ({ db, user, params, body }) => BI.resolveAlert(db, user, params.id, body));
+route('GET', '/api/branch-invoices/statements', BI_SEE, ({ db, user, query }) => BI.listStatements(db, user, query));
+route('POST', '/api/branch-invoices/statements', BI.FIN, ({ db, user, body }) => BI.importStatement(db, user, body), { maxBody: 2 * 1024 * 1024 });
+route('GET', '/api/branch-invoices/statements/:id', BI_SEE, ({ db, user, params }) => BI.getStatement(db, user, params.id));
+route('DELETE', '/api/branch-invoices/statements/:id', BI.FIN, ({ db, user, params }) => BI.removeStatement(db, user, params.id));
+route('POST', '/api/branch-invoices/statement-lines/:id/resolve', BI.WORK, ({ db, user, params, body }) => BI.resolveLine(db, user, params.id, body));
+route('GET', '/api/branch-invoices/:id', [BR, ...BI_SEE], ({ db, user, params }) => BI.getInvoice(db, user, params.id));
+route('GET', '/api/branch-invoices/:id/photo', [BR, ...BI_SEE], ({ db, user, params }) => BI.photo(db, user, params.id));
+route('PUT', '/api/branch-invoices/:id', BI.FIN, ({ db, user, params, body }) => BI.updateInvoice(db, user, params.id, body));
+route('POST', '/api/branch-invoices/:id/cancel', [BR, ...BI.FIN], ({ db, user, params, body }) => BI.cancelInvoice(db, user, params.id, body));
 route('GET', '/api/expiring', [MGR], ({ db, user, query }) => S.expiringStock(db, user, query));
 route('GET', '/api/stock-counts/suggest', [MGR], ({ db, user, query }) => S.countSuggestions(db, user, query));
 
@@ -652,6 +677,7 @@ route('POST', '/api/gl/bank/:id/book', FIN, ({ db, user, params, body }) => GL.b
 route('POST', '/api/gl/bank/:id/unbook', FIN, ({ db, user, params }) => GL.unbookLine(db, user, params.id));
 route('POST', '/api/gl/bank-rules', FIN, ({ db, user, body }) => GL.saveRule(db, user, null, body));
 route('PUT', '/api/gl/bank-rules/:id', FIN, ({ db, user, params, body }) => GL.saveRule(db, user, params.id, body));
+route('POST', '/api/gl/bank-rules/anb', FIN, ({ db, user }) => GL.addAnbRules(db, user));
 // petty cash: head office boxes only; branches have no petty cash
 route('GET', '/api/petty/boxes', BOOKS, ({ db, user }) => PC.listBoxes(db, user));
 route('POST', '/api/petty/boxes', [ACC], ({ db, user, body }) => PC.saveBox(db, user, null, body));
@@ -665,6 +691,31 @@ route('GET', '/api/petty/moves/:id/photos', [...BOOKS], ({ db, user, params }) =
 route('POST', '/api/petty/moves/:id/photos', [ACC], ({ db, user, params, body }) => PC.addPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
 route('GET', '/api/petty/photos/:id', [...BOOKS], ({ db, user, params }) => PC.getPhoto(db, user, params.id));
 route('POST', '/api/petty/moves/:id/cancel', [ACC, CFO], ({ db, user, params, body }) => PC.cancelMove(db, user, params.id, body));
+// staff purchases paid from their own pocket (head office), checked by accounts, settled and paid back by the CFO (src/expenseclaims.js)
+const EC = require('./expenseclaims');
+const EC_ALL = EC.HQ_ROLES, EC_SEE = [ACC, CFO, ADM];
+route('GET', '/api/claims/options', EC_ALL, ({ db, user }) => EC.options(db, user));
+route('GET', '/api/claims/mine', EC_ALL, ({ db, user }) => EC.myClaims(db, user));
+route('POST', '/api/claims', EC_ALL, ({ db, user, body }) => EC.createClaim(db, user, body), { maxBody: 4.4e6 });
+route('GET', '/api/claims/overview', EC_SEE, ({ db, user }) => EC.overview(db, user));
+route('GET', '/api/claims/list', EC_SEE, ({ db, user, query }) => EC.listClaims(db, user, query));
+route('GET', '/api/claims/settlements', EC_SEE, ({ db, user, query }) => EC.listSettlements(db, user, query));
+route('POST', '/api/claims/settlements', [ACC], ({ db, user, body }) => EC.createSettlement(db, user, body));
+route('GET', '/api/claims/settlements/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getSettlement(db, user, params.id));
+route('POST', '/api/claims/settlements/:id/approve', [CFO, ADM], ({ db, user, params }) => EC.approveSettlement(db, user, params.id));
+route('POST', '/api/claims/settlements/:id/reject', [CFO, ADM], ({ db, user, params, body }) => EC.rejectSettlement(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/cancel', [ACC], ({ db, user, params, body }) => EC.cancelSettlement(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/paid', [CFO], ({ db, user, params, body }) => EC.markPaid(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/match-bank', [ACC, CFO], ({ db, user, params, body }) => EC.matchBankLine(db, user, params.id, body));
+route('POST', '/api/claims/settlements/:id/unmatch-bank', [ACC, CFO], ({ db, user, params, body }) => EC.undoBankMatch(db, user, params.id, body));
+route('GET', '/api/claims/files/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getPhoto(db, user, params.id));
+route('GET', '/api/claims/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.getClaim(db, user, params.id));
+route('PUT', '/api/claims/:id', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.updateClaim(db, user, params.id, body));
+route('GET', '/api/claims/:id/files', [...EC_SEE, ...EC_ALL], ({ db, user, params }) => EC.listPhotos(db, user, params.id));
+route('POST', '/api/claims/:id/files', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.addPhoto(db, user, params.id, body), { maxBody: 4.4e6 });
+route('POST', '/api/claims/:id/accept', [ACC, CFO], ({ db, user, params, body }) => EC.acceptClaim(db, user, params.id, body));
+route('POST', '/api/claims/:id/return', [ACC, CFO], ({ db, user, params, body }) => EC.returnClaim(db, user, params.id, body));
+route('POST', '/api/claims/:id/cancel', [...EC_SEE, ...EC_ALL], ({ db, user, params, body }) => EC.cancelClaim(db, user, params.id, body));
 // customers, their invoices and the money received (records only: the official e-invoice comes from the e-invoicing system)
 route('GET', '/api/ar/customers', BOOKS, ({ db, user }) => AR.listCustomers(db, user));
 route('POST', '/api/ar/customers', [ACC], ({ db, user, body }) => AR.saveCustomer(db, user, null, body));
@@ -747,6 +798,8 @@ route('GET', '/api/card-machines', [CFO, ADM, ACC], ({ db, user, query }) => CM.
 route('POST', '/api/card-machines/import', [CFO, ADM, ACC], ({ db, user, body }) => CM.importReport(db, user, body), { maxBody: 4e6 });
 route('GET', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user }) => CM.machineList(db, user));
 route('PUT', '/api/card-machines/list', [CFO, ADM, ACC], ({ db, user, body }) => CM.saveMachines(db, user, body));
+route('GET', '/api/card-machines/bank', [CFO, ADM, ACC], ({ db, user, query }) => BL.cardCheck(db, user, query));
+route('PUT', '/api/card-machines/fee-invoice', FIN, ({ db, user, body }) => BL.saveFeeInvoice(db, user, body));
 // the LazyWait app's online payments, paid out by Moyasar (roles are checked again in moyasar.js)
 route('GET', '/api/app-payments', [CFO, ADM, ACC], ({ db, user }) => MOY.list(db, user));
 route('GET', '/api/app-payments/orders', TILLS, ({ db, user, query }) => MOY.compare(db, user, query));
@@ -1010,6 +1063,8 @@ route('GET', '/api/ai/brief', [ADM, CFO], ({ db, user, query }) => AIB.get(db, u
 route('POST', '/api/ai/brief/write', [ADM], ({ db, user }) => AIB.writeNow(db, user));
 route('GET', '/api/ai/available', [], ({ db, user }) => AI.available(db, user));
 route('POST', '/api/ai/read/petty', [ACC], ({ db, user, body }) => AIR.readPetty(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/read/branch-invoice', [BR], ({ db, user, body }) => AIR.readBranchInvoice(db, user, body), { maxBody: 4.2e6 });
+route('POST', '/api/ai/read/claim', EC_ALL, ({ db, user, body }) => AIR.readClaim(db, user, body), { maxBody: 4.2e6 });
 route('POST', '/api/ai/mail/:id/summary', [], ({ db, user, params, body }) => AIM.summarize(db, user, params.id, body));
 route('POST', '/api/ai/mail/:id/draft', [], ({ db, user, params, body }) => AIM.draft(db, user, params.id, body));
 // The staff handbook: everyone who signs in reads it and may ask it; managers write (src/handbook.js checks who), the administrator publishes
@@ -1400,6 +1455,12 @@ route('GET', '/api/sign/marks/:id/image', [], ({ db, user, params }) => ES.markI
 route('GET', '/api/sign/me/signature', [], ({ db, user }) => ES.savedImage(db, user));
 route('PUT', '/api/sign/me/signature', [], ({ db, user, body }) => ES.saveSignature(db, user, body), { maxBody: 1e6 });
 route('DELETE', '/api/sign/me/signature', [], ({ db, user }) => ES.removeSignature(db, user));
+// the company's stamps: kept by the administrator, placed by the people allowed
+route('GET', '/api/sign/stamps', [], ({ db, user }) => ES.stamps(db, user));
+route('POST', '/api/sign/stamps', ['ADMIN'], ({ db, user, body }) => ES.addStamp(db, user, body), { maxBody: 2e6 });
+route('PUT', '/api/sign/stamps/:id', ['ADMIN'], ({ db, user, params, body }) => ES.setStamp(db, user, params.id, body));
+route('DELETE', '/api/sign/stamps/:id', ['ADMIN'], ({ db, user, params }) => ES.removeStamp(db, user, params.id));
+route('GET', '/api/sign/stamps/:id/image', [], ({ db, user, params }) => ES.stampImage(db, user, params.id));
 route('GET', '/api/counts', [], ({ db, user }) => N.counts(db, user));
 route('GET', '/api/notifications', [], ({ db, user, query }) => N.listNotifications(db, user, query));
 route('POST', '/api/notifications/read', [], ({ db, user, body }) => N.markRead(db, user, body));
@@ -1612,6 +1673,11 @@ route('POST', '/api/bank/lines/:id/match-request', FIN, ({ db, user, params, bod
 route('POST', '/api/bank/lines/:id/unmatch-request', FIN, ({ db, user, params, body }) => BK.undoRequestMatch(db, user, params.id, body));
 route('POST', '/api/bank/lines/:id/match-customer', FIN, ({ db, user, params, body }) => BK.matchCustomer(db, user, params.id, body));
 route('POST', '/api/bank/receipts/:id/undo', FIN, ({ db, user, params, body }) => BK.undoCustomerMatch(db, user, params.id, body));
+route('GET', '/api/bank/transfers', RSEE, ({ db, user, query }) => BL.listTransfers(db, user, query));
+route('POST', '/api/bank/transfers/find', FIN, ({ db, user }) => ({ paired: BL.linkTransfers(db, user) }));
+route('POST', '/api/bank/transfers', FIN, ({ db, user, body }) => BL.pairByHand(db, user, body));
+route('POST', '/api/bank/transfers/:id/undo', FIN, ({ db, user, params, body }) => BL.undoTransfer(db, user, params.id, body));
+route('POST', '/api/bank/lines/:id/match-fee', FIN, ({ db, user, params, body }) => BL.matchFee(db, user, params.id, body));
 route('GET', '/api/bank/reconciliation', RSEE, ({ db, user, query }) => BK.reconciliation(db, user, query));
 route('POST', '/api/bank/reconciliation/close', [CFO], ({ db, user, body }) => BK.closeMonth(db, user, body));
 route('POST', '/api/bank/reconciliation/reopen', [CFO], ({ db, user, body }) => BK.reopenMonth(db, user, body));
@@ -1803,7 +1869,9 @@ function createServer({ dbFile, timers = true }) {
     try { TW.evaluate(db); } catch (e) { failHour('Tills and licences check', e); }
     try { CP.reminders(db); } catch (e) { failHour('Complaint reminders', e); }
     // Loyalty cards: the stamps against the till's receipts, and the stamps of till orders that carry a card's number
-    try { STAMP.hourly(db); } catch (e) { failHour('Loyalty card check', e); } };
+    try { STAMP.hourly(db); } catch (e) { failHour('Loyalty card check', e); }
+    // Branch supplier invoices: yesterday's photos counted against what each supplier should have delivered
+    try { BI.morningCheck(db); } catch (e) { failHour('Branch invoice check', e); } };
   let changes = 0; const boot = Date.now().toString(36);
   // open screens re-check when this moves; on Postgres several servers share the database, so it comes from the database
   route('GET', '/api/changes', [], ({ db: d }) => ({ v: d.isPostgres ? `pg-${d.prepare('SELECT total_changes() n').get().n}` : `${boot}-${changes}`, hidden_apps: AV.hidden(d) }));

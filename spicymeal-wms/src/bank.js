@@ -9,6 +9,7 @@
 const crypto = require('node:crypto');
 const S = require('./services');
 const RC = require('./recurring');
+const BL = require('./banklinks');
 
 const { AppError, money, audit, id, reqDate, bad, notFound, conflict, now, today, addDays } = S;
 const { getOcc, payInto, norm, resolveDuplicate, sar, text, oneOf, canSee, finOnly, decorate, OCC_SELECT } = RC.internal;
@@ -302,7 +303,9 @@ function importStatement(db, user, body) {
     saveLayout(db, account.id, body.layout);
     audit(db, user, 'BANK_STATEMENT_IMPORTED', 'bank_import', impId, `Bank statement ${fileName} imported into ${account.name}: ${summary.imported + summary.duplicate_kept} line(s), ${summary.duplicate} duplicate(s) left out, ${summary.rejected} rejected, ${summary.skipped} skipped`);
     if (again.length) audit(db, user, 'DUPLICATE_OVERRIDDEN', 'bank_import', impId, `Bank statement ${fileName}: ${again.length} line(s) already in ${account.name} imported again (${rowList(again)}): ${dupReason}`);
-    return { saved: true, import_id: impId, summary };
+    // transfers between our accounts that this file completes are paired at once (banklinks.js)
+    const transfers = BL.linkTransfers(db, user);
+    return { saved: true, import_id: impId, summary, transfers };
   });
 }
 function listImports(db, user) {
@@ -322,14 +325,16 @@ function getImport(db, user, impId) {
 const MATCHED_SQL = `(${require('./ledger').TIED_SQL}
     + CASE WHEN EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id AND g.kind='REQUEST') THEN l.amount_h ELSE 0 END)`;
 const LINE_SELECT = `SELECT l.*, a.name AS account_name, a.bank_name AS account_bank, ${MATCHED_SQL} AS matched_h,
-    (SELECT g.kind FROM gl_bank_posts g WHERE g.line_id=l.id) AS booked_kind
+    (SELECT g.kind FROM gl_bank_posts g WHERE g.line_id=l.id) AS booked_kind,
+    (SELECT t.id FROM bank_transfers t WHERE (t.out_line_id=l.id OR t.in_line_id=l.id) AND t.undone_at IS NULL) AS transfer_id
   FROM bank_lines l JOIN bank_accounts a ON a.id=l.account_id`;
 // Status is derived, never stored. A debit is finished when every halala of it is matched or set aside.
 // A debit booked to an account in Bank Lines to Book is finished too: it counts as set aside, because it is not a regular payment.
 function dress(l) {
   l.rest_h = l.amount_h - l.matched_h;
   const aside = l.aside_at || l.booked_kind;
-  l.status = l.void_at ? 'VOID' : l.direction === 'CREDIT' ? 'MONEY_IN' : l.rest_h <= 0 ? 'MATCHED' : aside ? (l.matched_h ? 'MATCHED' : 'ASIDE') : l.matched_h ? 'PARTLY' : 'UNMATCHED';
+  // one side of a transfer between our own accounts is finished: the pair is one entry in the books (banklinks.js)
+  l.status = l.void_at ? 'VOID' : l.transfer_id ? 'TRANSFER' : l.direction === 'CREDIT' ? 'MONEY_IN' : l.rest_h <= 0 ? 'MATCHED' : aside ? (l.matched_h ? 'MATCHED' : 'ASIDE') : l.matched_h ? 'PARTLY' : 'UNMATCHED';
   // money in waits for nothing, but can be matched to customers while it is not booked another way in the books
   l.available_h = l.status === 'UNMATCHED' || l.status === 'PARTLY' ? l.rest_h : l.status === 'MONEY_IN' && !l.booked_kind ? Math.max(0, l.rest_h) : 0;
   l.aside_h = aside && !l.void_at && l.direction === 'DEBIT' ? l.rest_h : 0;
@@ -337,13 +342,13 @@ function dress(l) {
 }
 const getLineRow = (db, lineId) => { const l = db.prepare(`${LINE_SELECT} WHERE l.id=?`).get(id(lineId, 'bank line')); if (!l) throw notFound('Bank line not found'); return dress(l); };
 const toMatchCount = (db) => db.prepare(`SELECT COUNT(*) n FROM bank_lines l WHERE l.direction='DEBIT' AND l.void_at IS NULL AND l.aside_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND l.amount_h > ${MATCHED_SQL}`).get().n;
+  AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT ${BL.TRANSFER_SQL} AND l.amount_h > ${MATCHED_SQL}`).get().n;
 
 function listLines(db, user, { account_id, view = 'TO_MATCH', from, to, search } = {}) {
   canSee(user);
   const accounts = db.prepare('SELECT id, name, bank_name, last4, active FROM bank_accounts ORDER BY active DESC, name').all();
   const perms = { can_edit: [ACC, CFO].includes(user.role), can_manage: user.role === CFO };
-  const v = ['TO_MATCH', 'MATCHED', 'ASIDE', 'MONEY_IN', 'VOID', 'ALL'].includes(view) ? view : 'TO_MATCH';
+  const v = ['TO_MATCH', 'MATCHED', 'ASIDE', 'MONEY_IN', 'TRANSFER', 'VOID', 'ALL'].includes(view) ? view : 'TO_MATCH';
   if (!accounts.length) return { ...perms, accounts, account: null, view: v, rows: [], totals: null, today: today() };
   const account = account_id ? getAccount(db, account_id) : accounts.find((a) => a.active) || accounts[0];
   const where = ['l.account_id=?'], p = [account.id];
@@ -359,7 +364,7 @@ function listLines(db, user, { account_id, view = 'TO_MATCH', from, to, search }
   return { ...perms, accounts, account: { id: account.id, name: account.name, bank_name: account.bank_name, last4: account.last4, active: account.active }, view: v, today: today(),
     rows: rows.slice(0, 1000), more: Math.max(0, rows.length - 1000),
     totals: { to_match: live.filter((l) => l.available_h > 0).length, to_match_h: sum(live, 'available_h'), matched_h: sum(live, 'matched_h'), aside_h: sum(live, 'aside_h'), debit_h: sum(live, 'amount_h'),
-      credit_h: sum(all.filter((l) => l.status === 'MONEY_IN'), 'amount_h') } };
+      credit_h: sum(all.filter((l) => l.status === 'MONEY_IN'), 'amount_h'), transfer: all.filter((l) => l.status === 'TRANSFER').length, transfer_h: sum(all.filter((l) => l.status === 'TRANSFER'), 'amount_h') } };
 }
 
 // ───────────────────────── suggestions ─────────────────────────
@@ -460,7 +465,7 @@ function matchRequest(db, user, lineId, body) {
     const l = openLine(db, user, lineId);
     if (l.direction !== 'DEBIT') throw conflict('A payment to a supplier is money going out');
     if (l.aside_at) throw conflict('This bank line is set aside. Bring it back first.');
-    if (l.booked_kind === 'REQUEST') throw conflict('This bank line is already matched to a payment request');
+    if (l.booked_kind === 'REQUEST') throw conflict('This bank line is already matched to a payment request or a staff settlement');
     if (l.booked_kind) throw conflict('This bank line is already booked in the books (Bank Lines to Book). Take it back out there first.');
     if (l.matched_h) throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     const pr = db.prepare(`${PR_SELECT} AND pr.id=?`).get(id(body.pr_id, 'payment request'));
@@ -606,9 +611,13 @@ function getLine(db, user, lineId, { search } = {}) {
   l.search = q || '';
   l.request = db.prepare(`SELECT g.at, g.by_user, u.name AS by_name, pr.id, pr.number, pr.status, pr.total_h, pr.paid_date, pr.payment_ref, COALESCE(pr.pay_supplier_name, s.supplier_name) AS payee, pr.supplier_id
     FROM gl_bank_posts g JOIN payment_requests pr ON pr.id=g.pr_id JOIN suppliers s ON s.id=pr.supplier_id LEFT JOIN users u ON u.id=g.by_user WHERE g.line_id=? AND g.kind='REQUEST'`).get(l.id) || null;
+  l.settlement = require('./expenseclaims').lineSettlement(db, l.id); // a head-office employee paid back (Staff Purchases)
   l.receipts = db.prepare(`SELECT r.id, r.number, r.receipt_date, r.amount_h, r.bank_made, r.customer_id, c.name AS customer_name, u.name AS by_name, r.created_at
     FROM cust_receipts r JOIN customers c ON c.id=r.customer_id JOIN users u ON u.id=r.created_by WHERE r.bank_line_id=? AND r.status='POSTED' ORDER BY r.id`).all(l.id);
-  l.suggestions = !l.can_edit ? [] : l.direction === 'DEBIT' ? [...suggestRequests(db, l, q, user), ...suggest(db, l, q)].sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25) : suggestCustomers(db, l, q);
+  l.transfer = BL.transferOf(db, l.id);
+  // the other side of a transfer between our accounts, and a government fee GR recorded, are suggested like the rest; a search looks only at payments and customers
+  const links = q || l.transfer ? [] : [...BL.suggestTransfers(db, l), ...(l.direction === 'DEBIT' ? BL.suggestFees(db, l).map((s) => ({ ...s, matchable: user.role === ACC, why: user.role === ACC ? null : 'Only accounts post a fee to the books' })) : [])];
+  l.suggestions = !l.can_edit ? [] : l.direction === 'DEBIT' ? [...suggestRequests(db, l, q, user), ...suggest(db, l, q), ...links].sort((a, b) => b.score - a.score || a.days_apart - b.days_apart).slice(0, 25) : [...links, ...suggestCustomers(db, l, q)];
   delete l.fingerprint;
   return l;
 }
@@ -640,6 +649,7 @@ function openLine(db, user, lineId) {
   finOnly(user);
   const l = getLineRow(db, lineId);
   if (l.void_at) throw conflict('This bank line is voided');
+  if (l.transfer_id) throw conflict('This bank line is one side of a transfer between our own accounts. Undo that pairing first.');
   mustBeOpen(db, l.account_id, l.txn_date);
   return l;
 }
@@ -720,6 +730,7 @@ function voidLine(db, user, lineId, body) {
     if (l.void_at) throw conflict('This bank line is voided');
     mustBeOpen(db, l.account_id, l.txn_date);
     if (l.matched_h > 0) throw conflict('Undo the matches of this bank line before voiding it');
+    if (l.transfer_id) throw conflict('Undo the pairing of this bank line with our other account before voiding it');
     const reason = text(body.reason, 'Reason', 300, true);
     db.prepare('UPDATE bank_lines SET void_reason=?, void_by=?, void_at=? WHERE id=?').run(reason, user.id, now(), l.id);
     audit(db, user, 'BANK_LINE_VOIDED', 'bank_line', l.id, `${l.code} (SAR ${sar(l.amount_h)}, ${l.txn_date}) voided: ${reason}`);

@@ -75,6 +75,7 @@ const TEMPLATE = [
   ['2140', 'CUSTOMER_ADVANCES', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Advances received from customers', 'دفعات مقدمة من العملاء'],
   ['2150', 'SALARIES_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Salaries to pay', 'رواتب مستحقة الدفع'],
   ['2160', 'GOSI_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'GOSI to pay', 'التأمينات الاجتماعية المستحقة'],
+  ['2170', 'STAFF_OWED', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Owed to staff for purchases they paid', 'مستحق للموظفين عن مشتريات دفعوها'],
   ['2210', 'VAT_OUTPUT', 'LIABILITY', 'TAX', 'VAT charged on sales (output VAT)', 'ضريبة القيمة المضافة على المبيعات (مخرجات)'],
   ['2220', 'VAT_DUE', 'LIABILITY', 'TAX', 'VAT due to ZATCA (filed returns)', 'ضريبة القيمة المضافة المستحقة للهيئة (إقرارات مقدمة)'],
   ['2230', 'ZAKAT_DUE', 'LIABILITY', 'TAX', 'Zakat payable', 'الزكاة المستحقة'],
@@ -624,7 +625,7 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody', './banklinks', './expenseclaims']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
@@ -961,7 +962,7 @@ const TIED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.
     + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `l.amount_h > ${TIED_SQL}`], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `NOT ${require('./banklinks').TRANSFER_SQL}`, `l.amount_h > ${TIED_SQL}`], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
@@ -985,6 +986,7 @@ function bookLine(db, user, lineId, body, rule = null) {
     if (tied >= l.amount_h) throw conflict(l.direction === 'CREDIT' ? 'This line is matched to money received from a customer, which is already in the books' : 'This line is matched to a recurring payment, which is already in the books');
     if (tied && kind === 'REQUEST') throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
+    if (db.prepare(`SELECT 1 FROM bank_lines l WHERE l.id=? AND ${require('./banklinks').TRANSFER_SQL}`).get(l.id)) throw conflict('This line is one side of a transfer between our own accounts, which is already in the books');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
     const note = str(body.note, 200);
@@ -1011,11 +1013,21 @@ function unbookLine(db, user, lineId) {
   return db.tx(() => {
     const g = db.prepare('SELECT g.*, l.txn_date, l.code, l.account_id, l.direction, l.aside_at FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
     if (!g) throw notFound('This line is not booked');
+    // the settlement keeps its line: taken out here, the line could be booked again and the money would leave the books twice
+    if (g.settlement_id) throw conflict('This bank line paid a staff settlement. Undo the match on the settlement instead.');
     S.assertOpen(db, g.txn_date);
     // the bank month was closed with this line finished: without its booking it would be open again
     if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))
       throw conflict('This month of the bank statement is closed. The CFO must reopen it first.');
     db.prepare('DELETE FROM gl_bank_posts WHERE line_id=?').run(g.line_id);
+    // the fee was in the books only because of this line: it waits to be posted again, so the money cannot be counted twice
+    if (g.fee_id) {
+      const f = db.prepare("SELECT id, code, amount_h FROM gr_fees WHERE id=? AND status='POSTED'").get(g.fee_id);
+      if (f) {
+        db.prepare("UPDATE gr_fees SET status='RECORDED', account_id=NULL, posted_by=NULL, posted_at=NULL WHERE id=?").run(f.id);
+        audit(db, user, 'GR_FEE_UNPOSTED', 'gr_fee', f.id, `${f.code} SAR ${sar(f.amount_h)} waits to be posted again: bank line ${g.code} was taken back out of the books`);
+      }
+    }
     audit(db, user, 'BANK_LINE_UNBOOKED', 'bank_line', g.line_id, `${g.code} taken back out of the books`);
     return { ok: true };
   });
@@ -1040,13 +1052,31 @@ function saveRule(db, user, ruleId, body) {
 }
 // Books every waiting line a rule fits (not what is left of a partly matched line: a person decides on that;
 // lines in closed months are left for accounts).
+// The three rules for how ANB writes its card machine lines (banklinks.js): the settlement to the card money the tills booked,
+// the fee to bank charges, the VAT on the fee to input VAT. Added once, by a person who asks for them; they stay editable like any rule.
+const ANB_RULES = [['POS MD_MR_FEE', 'DEBIT', 'BANK_CHARGES'], ['POS MD_VAT', 'DEBIT', 'VAT_INPUT'], ['POS MD_', 'CREDIT', 'LW_CARDS']];
+function addAnbRules(db, user) {
+  finOnly(user);
+  return db.tx(() => {
+    const have = db.prepare('SELECT contains, direction FROM gl_bank_rules').all();
+    let added = 0;
+    for (const [contains, direction, key] of ANB_RULES) {
+      if (have.some((r) => r.contains.toLowerCase() === contains.toLowerCase() && (r.direction === direction || r.direction === 'ANY'))) continue;
+      db.prepare('INSERT INTO gl_bank_rules (contains, direction, account_id, active, created_by, created_at) VALUES (?,?,?,1,?,?)').run(contains, direction, accountFor(db, key), user.id, now());
+      added++;
+    }
+    if (added) audit(db, user, 'BANK_RULE', 'gl_bank_rule', null, `${added} rule(s) for ANB card machine lines added`);
+    return { added, booked: added ? applyRules(db, user) : 0 };
+  });
+}
 function applyRules(db, user = null) {
   const rules = db.prepare('SELECT * FROM gl_bank_rules WHERE active=1 ORDER BY id').all();
   if (!rules.length) return 0;
   const norm = (s) => String(s || '').toLowerCase();
   let n = 0;
   for (const l of db.prepare(`SELECT l.* FROM bank_lines l WHERE l.void_at IS NULL AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')`).all()) {
+      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')
+      AND NOT ${require('./banklinks').TRANSFER_SQL}`).all()) {
     if (S.isLocked(db, l.txn_date)) continue;
     const r = rules.find((x) => (x.direction === 'ANY' || x.direction === l.direction) && norm(l.description).includes(norm(x.contains)));
     if (!r) continue;
@@ -1059,6 +1089,7 @@ module.exports = {
   ensureChart, sync, accountFor, TYPES, GROUPS, TEMPLATE, DEBIT_NORMAL, FA_CATS,
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
-  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules,
+  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules, addAnbRules,
+  paidFromAccount, ccBranchMap,
   internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

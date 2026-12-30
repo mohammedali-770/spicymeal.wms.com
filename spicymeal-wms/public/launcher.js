@@ -24,9 +24,9 @@ const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email, calendar and signatures.', screens: ['home', 'inbox', 'mail', 'calendar', 'sign'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
-  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'phone-orders', 'picking', 'drivers', 'tasks'] },
+  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'phone-orders', 'supplier-invoices', 'picking', 'drivers', 'tasks'] },
   { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
-  { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check'] },
+  { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check', 'branch-invoices'] },
   { id: 'production', name: 'Production', icon: 'cut', desc: 'The factory plan, batches, recipes and yield.', screens: ['plan', 'production', 'recipes', 'yield', 'yield-check'] },
   { id: 'finance', name: 'Finance & Accounting', icon: 'report', desc: 'Statements, journals, VAT and month-end.', sections: [
     ['Statements', ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'branch-results', 'profit-plan', 'parties', 'gl-journal']],
@@ -34,7 +34,7 @@ const APPS = [
     ['Closing', ['periods']],
   ] },
   { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', sections: [
-    ['Payments', ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
+    ['Payments', ['requests', 'staff-claims', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
     ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
   ] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
@@ -46,7 +46,7 @@ const APPS = [
   { id: 'handbook', name: 'Staff Handbook', icon: 'file', desc: 'The company’s rules and ways of working, and answers from them.', screens: ['handbook'] },
   { id: 'loyalty', name: 'Loyalty Cards', icon: 'star', desc: 'The stamp card of customers who do not use the app: stamps, rewards and results.', screens: ['loyalty-cards'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
-  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },
+  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips, requests and purchases you paid for.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests', 'my-purchases'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff', 'staff/schedules'] },

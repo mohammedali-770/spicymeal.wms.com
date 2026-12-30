@@ -228,6 +228,35 @@ Each person has their own login and sees only the applications and screens their
   cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
+- **Branch supplier invoices by photo** (bread, buns and drinks delivered straight to a branch with a daily invoice; about 90 a month
+  per branch). Instead of typing each into the VAT schedule:
+  - **Rules** (accountant or CFO, Branch Invoices → Suppliers & rules): which supplier delivers to every branch or to one branch, how
+    many invoices a delivery day brings, and the delivery weekdays. A branch's own row wins over the general one (0 = not served).
+    With no rules nothing is expected and no order is held up.
+  - **The branch** (Invoice Photos, also under Orders & Delivery): one card per supplier expected that day. For each invoice: a photo,
+    the total as printed (VAT included) and, if readable, the invoice number. **No delivery today** when nothing came. An invoice from a
+    supplier that was not expected can still be added. Photos can be added or cancelled (with a reason) up to 7 days back; a cancelled
+    invoice that is already on a supplier statement is the accountant's to settle first.
+  - **The order gate.** The daily order to the warehouse and factory cannot be *sent* (drafts are fine) while an expected supplier of the
+    day has neither a photo nor a "No delivery" mark. From 15:00 Riyadh the day checked is today; before that it is yesterday, so an
+    early order is not stopped by bread that has not arrived yet, and a branch that skipped yesterday cannot order this morning either.
+    The branch home page, the order screen and the refusal itself name the suppliers and link to the photos. Also on the phone app
+    (same server rule).
+  - **Statements** (accountant or CFO): choose the supplier and period, upload the statement as Excel or CSV or paste its lines, check
+    which column is the date, branch, invoice number and amount, then import. Each line is matched to a photo by invoice number, else by
+    the same amount in the same branch on the same day (one day off allowed). Results: Agrees, Amount differs (over SAR 0.10), No photo,
+    Listed twice (in this statement or an earlier one), Credit note (money back from the supplier, nothing to look at); our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
+    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole;
+    the same statement is not taken twice. Accounts can cancel a wrong photo that is on a statement: its line shows No photo again.
+  - **Problems** (accountant, CFO, HR manager; the administrator and General Manager read): every morning at 9 Riyadh the day before is
+    judged for every branch; fewer or more photos than expected (without a "No delivery" mark) become an alert, the branch is told to add
+    the missing photo, and accounts and HR get one summary. Alerts and statement lines are settled with a note.
+  - **Month board**: expected against uploaded invoices per branch, days with nothing, fewer, more and "No delivery".
+  - **Invoices** (all head-office readers): filter by dates, branch, supplier and state; the accountant opens the photo to confirm or
+    correct the number and total; Excel gives the list for the VAT schedule. Nothing is posted to the books or to payables from here.
+  - Assumptions made while the supplier examples were awaited (Ahmed, 29 Dec 2026): one photo per supplier opens the gate (the full
+    count is only reported); the 15:00 switch; 7 days back; HR manager works the problems with accounts; statements as Excel/CSV/paste
+    with free column order; no QR or OCR reading of the invoice.
 
 ## Production (the factory)
 
@@ -370,6 +399,17 @@ Each person has their own login and sees only the applications and screens their
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
   The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
   the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
+  - **Bank statement view.** The bank pays each machine once a day: the settlements of the business day before (04:00 to
+    04:00) as one statement line ("POS MD_…"), and takes the fee (0.80% on Mada) and the VAT on the fee as two lines of their
+    own. The view puts the three lines of each machine day together, checks them (a fee with no settlement, a settlement
+    with no fee or VAT line, a fee above 1.2%, a repeated line that was let in) and sets each against the bank's machine
+    report: not in the report, another amount in the report, and settlements in the report whose money is not on the
+    statement. The fees of the period are summed by machine.
+  - **The bank's fee invoice.** ANB issues one tax invoice a month for its fees, with one line per day for the card
+    machines and its other charges. For a month, the invoice (PDF) is read in the browser and kept, or its totals are typed
+    in; each day is then compared with the fee and VAT lines taken from the account: taken but not invoiced, invoiced but
+    not taken, or different. An invoice without the buyer's VAT number is pointed out, because the VAT on it may not be
+    claimable. The invoice seen (December 2026) is the bank's, not Geidea's.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
@@ -836,6 +876,32 @@ Marketing → Menu Screens.
 - **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
   the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
   the VAT return as a purchase, and only the amount without VAT is a cost.
+- **Staff Purchases** (purchases paid by head-office staff from their own pocket). Everyone who signs in at head office
+  (accounts, CFO, administrator, HR, marketing, GR, call centre, maintenance supervisor and employee logins) has **My
+  Purchases**: they record what they paid for the company with their own money, with the receipt (photo or PDF, required),
+  the date, the amount with VAT, **what was bought, why it was needed and for which branch** (or head office), the expense
+  type, the cost centre if known, the shop and the receipt number. With AI switched on, **Fill the form from the receipt**
+  reads the photo. A role login (accounts, marketing, HR…) names the person from the head-office staff list; an employee
+  login is its own person, linked by HR. The owner can correct or withdraw a purchase until accounts accept it, and sees
+  what is owed, waiting and paid back.
+  Accounts check each purchase under **Payments → Staff Purchases**: accept (correcting the expense type, cost centre,
+  branch or VAT), return it with what to fix, or cancel. The screen warns when the same receipt number is already on
+  record (another purchase, a petty cash spending, a supplier invoice or a maintenance bill) or the same person claimed the
+  same amount on the same day; accepting one of those needs a reason. VAT is counted only when the receipt is a tax invoice
+  in the company's name with the seller's 15-digit VAT number; otherwise the whole amount is the cost. Accounts then **make
+  the settlement**: all of a person's accepted purchases, with the bank name and IBAN taken from the HR file (a warning
+  when there is none, or when it changed since). The CFO approves or returns it, and either records the transfer (our
+  account, date, reference) or **pays from the bank statement** by picking the bank line of exactly that amount, which
+  marks it paid with the bank's date and reference; a paid settlement is tied to its bank line the same way; that line is freed
+  only by undoing the match on the settlement, and a transfer between our own accounts is never offered. Books: on the
+  purchase date each accepted purchase in an approved settlement is a cost of its branch or cost centre (less VAT on a tax
+  invoice, which goes to the VAT return) against **2170 Owed to staff for purchases they paid**; the payment clears that
+  against the bank account. **Nobody checks their own purchase**: one an accountant recorded or paid for is accepted by
+  another accountant or the CFO (who gets the notice), and after it is accepted its owner cannot change it; a settlement
+  with the CFO's own purchases is approved or returned by the administrator, and the CFO then records the payment. A purchase whose
+  recorder and buyer leave nobody to approve it is refused when it is recorded. "Own"
+  means recorded from that login or paid by the person HR linked to it. Everyone involved is notified at each step; each record has a History box. Also in the phone
+  app (Me → My Purchases; Payments → Staff Purchases).
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO
@@ -865,6 +931,18 @@ Marketing → Menu Screens.
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
     matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
+  - **Between our accounts.** A transfer from one of our bank accounts to another (card machine account to main account,
+    main account to the government fees account…) is paired by itself when both statements are in: ANB writes the same
+    reference (TBC…) on both sides; failing that, two lines of the same amount within three days are paired when the bank
+    calls both a transfer and only one fits. The pairing runs after every import and from the "Find transfers" button; the
+    other side is also suggested on the line, to pair by hand. A pair is one entry in the books (from the one bank account
+    to the other) and both lines are finished: they cannot be matched, set aside or booked, Money Received does not offer
+    the credit as sales money, and they count as done when the month closes. A pairing is undone with a reason, never deleted.
+  - **Government fees.** A money-out line of the same amount as a fee GR recorded (SADAD) suggests it, with the SADAD
+    number when the line carries it. Accounts match them: the fee is posted as paid from that bank account and the line is
+    finished. Taken back out of the books, the fee waits to be posted again. On the phone too.
+  - **ANB card machine rules.** In Bank Lines to Book, one click adds the three rules for ANB's card machine lines: the
+    settlement to the card money the tills booked, the fee to bank charges, the VAT on the fee to input VAT.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
@@ -1362,6 +1440,13 @@ built in steps.
   receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
   quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
   saved until the accountant saves.
+- **Reading the branches' supplier invoice photos** (branches; switch "Read the branches' supplier invoice photos"
+  on the AI screen). On Invoice Photos, as soon as the branch manager takes the photo, Claude reads the header and the
+  totals box and prefills the **Invoice number** and the **Total** (VAT included); the manager checks them against the
+  paper and saves. Doubts are listed under the form: an uncertain digit, a date that is not the chosen day, a supplier
+  or a branch name on the paper that is not the one chosen. Only the photo is sent; reading uses the `branch_invoices`
+  feature in the usage log and the monthly cap. If AI is off or the reading fails, the form simply stays empty to type.
+  ASSUMPTION: the fields stay editable and nothing is saved until the manager presses Save.
 - **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
   asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
   text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
@@ -1611,8 +1696,15 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
 - **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
   Manager login too: each sees only documents of their own or that they were asked to sign.
+- **Company stamps.** The administrator keeps the company's stamps under **Company stamps** on the Signatures
+  screen: a PNG picture with a see-through background, a name, and the people who may place it (the administrator
+  always may; each change is in the Change Log). A person allowed presses **Add the company stamp** on a document and
+  places it like a signature. The server copies the stamp picture onto the document, so the browser never sends it,
+  and the record names the stamp beside who placed it, when and from where. A stamp taken out of use stays on every
+  document it was placed on. Tables `sign_stamps`, `sign_stamp_users`; column `sign_marks.stamp_id`.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
-  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  signatures and the company stamp, the record, asking others, decline, finish, cancel, and the signed PDF handed to the
+  share sheet. The stamps themselves are kept on the website.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
 
 ## Email

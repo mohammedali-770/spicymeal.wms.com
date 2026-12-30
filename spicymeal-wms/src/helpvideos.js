@@ -73,7 +73,9 @@ function upload(db, user, body) {
   if (buf.length > MAX_VIDEO) throw new AppError(413, 'The video is too large (at most 3 MB)');
   const title = String(body.title || key).trim().slice(0, 160) || key;
   const seconds = Number.isFinite(Number(body.seconds)) && Number(body.seconds) > 0 ? Math.round(Number(body.seconds)) : null;
-  const name = `help-video-${key}-${Date.now().toString(36)}.${mime === 'video/mp4' ? 'mp4' : 'webm'}`;
+  // the time plus a random part: two uploads of the same guide within one millisecond must not share a name, or
+  // removing the old file would remove the new one
+  const name = `help-video-${key}-${Date.now().toString(36)}-${require('node:crypto').randomBytes(3).toString('hex')}.${mime === 'video/mp4' ? 'mp4' : 'webm'}`;
   return db.tx(() => {
     const old = db.prepare('SELECT file_name FROM help_videos WHERE key=?').get(key);
     putFile(db, name, buf);
