@@ -10,7 +10,7 @@ export interface Claim {
   purchase_date: string; shop_name: string | null; receipt_no: string | null; shop_vat_no: string | null; tax_invoice: number; amount_h: number; vat_h: number;
   category_id: number | null; category_en: string | null; category_ar: string | null; cost_center_id: number | null; cc_code: string | null; cc_name: string | null;
   branch_id: number | null; branch_name: string | null; what: string; why: string; status: string; stage: EcStage; check_note: string | null;
-  settlement_id: number | null; settlement_code: string | null; paid_date: string | null; photos: number; created_by_name: string; duplicates?: number | Duplicate[]; can_edit?: boolean;
+  settlement_id: number | null; settlement_code: string | null; paid_date: string | null; photos: number; created_by_name: string; duplicates?: number | Duplicate[]; can_edit?: boolean; can_check?: boolean; waits_admin?: boolean;
 }
 export interface Duplicate { kind: string; ref: string; href?: string; who: string | null; date: string | null; amount_h: number | null; reason: string }
 export interface Photo { id: number; mime: string }
@@ -19,7 +19,7 @@ export interface Settlement {
   pay_name: string | null; pay_bank_name: string | null; pay_iban: string | null; hr_iban_now?: string | null; notes: string | null; claims: number;
   created_at: string; created_by_name: string; approved_at: string | null; approved_by_name: string | null; rejected_at: string | null; rejected_by_name: string | null; reject_reason: string | null;
   paid_date: string | null; payment_ref: string | null; paid_from: string | null; bank_line_id: number | null; bank_line_code: string | null; bank_line_date: string | null;
-  items?: Claim[]; company?: { bank_accounts?: { bank: string | null; iban: string | null }[] };
+  waits_admin?: boolean; items?: Claim[]; company?: { bank_accounts?: { bank: string | null; iban: string | null }[] };
   bank_candidates?: { id: number; txn_date: string; description: string; reference: string | null; account_name: string }[];
   can?: { approve: boolean; reject: boolean; pay: boolean; cancel: boolean; match: boolean; unmatch: boolean };
 }
@@ -32,7 +32,7 @@ export interface Mine { claims: Claim[]; owed_h: number; waiting_h: number; paid
 export interface Overview {
   claims: Claim[]; settlements: Settlement[]; staff: { id: number; name: string }[];
   to_settle: { staff_id: number; staff_name: string; staff_no: string; count: number; total_h: number; oldest: string }[];
-  counts: { to_check: number; doubtful: number; accepted_h: number; with_cfo: number; to_pay_h: number; paid_month_h: number };
+  counts: { to_check: number; doubtful: number; accepted_h: number; with_cfo: number; to_decide?: number; to_pay_h: number; paid_month_h: number };
 }
 
 // The same words and colours as the website (EC_STAGE / ES_STATE in claims.js).
@@ -43,8 +43,9 @@ export const EC_STAGE: Record<EcStage, [string, Tone]> = {
 export const ES_STATE: Record<EsStatus, [string, Tone]> = {
   SUBMITTED: ['Waiting for CFO', 'gold'], APPROVED: ['Approved — to pay', 'info'], PAID: ['Paid', 'ok'], REJECTED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'],
 };
-export const ecStage = (s: string): [string, Tone] => EC_STAGE[s as EcStage] ?? [s, 'plain'];
-export const esState = (s: string): [string, Tone] => ES_STATE[s as EsStatus] ?? [s, 'plain'];
+// waitsAdmin: a settlement with the CFO's own purchases is approved by the administrator, so it is not with the CFO.
+export const ecStage = (s: string, waitsAdmin?: boolean): [string, Tone] => (s === 'WITH_CFO' && waitsAdmin ? ['With the administrator', 'gold'] : EC_STAGE[s as EcStage] ?? [s, 'plain']);
+export const esState = (s: string, waitsAdmin?: boolean): [string, Tone] => (s === 'SUBMITTED' && waitsAdmin ? ['Waiting for the administrator', 'gold'] : ES_STATE[s as EsStatus] ?? [s, 'plain']);
 export const EC_TABS: [string, string][] = [['check', 'To check'], ['settle', 'Accepted — to settle'], ['settlements', 'Settlements'], ['all', 'All purchases']];
 
 export const HQ_ROLES = ['ACCOUNTANT', 'CFO', 'ADMIN', 'HR_MANAGER', 'MARKETING', 'GR_OFFICER', 'CALL_CENTER', 'MAINT_SUPERVISOR', 'EMPLOYEE'];
@@ -56,14 +57,17 @@ export const ecPlace = (c: Pick<Claim, 'branch_id' | 'branch_name'>, t: (s: stri
 export const ecCategory = (c: Pick<Claim, 'category_en' | 'category_ar'>, lang: string) => (lang === 'ar' && c.category_ar ? c.category_ar : c.category_en ?? '');
 // A purchase its owner may still correct or withdraw.
 export const ecOpen = (stage: string) => stage === 'WITH_ACCOUNTS' || stage === 'RETURNED';
-// What accounts may do with a purchase (the website's buttons on Staff Purchases → To check).
-export const ecActions = (c: Pick<Claim, 'stage'>, role: string | undefined) => ({
-  accept: role === 'ACCOUNTANT' && ecOpen(c.stage), back: role === 'ACCOUNTANT' && c.stage === 'WITH_ACCOUNTS',
+// What the person may do with a purchase (the website's buttons on Staff Purchases → To check). The server says who may check
+// it: accounts, or the CFO for an accountant's, never the person whose purchase it is.
+export const ecActions = (c: Pick<Claim, 'stage' | 'can_check'>, role: string | undefined) => ({
+  accept: !!c.can_check && ecOpen(c.stage), back: !!c.can_check && c.stage === 'WITH_ACCOUNTS',
   cancel: role === 'ACCOUNTANT' && (ecOpen(c.stage) || c.stage === 'ACCEPTED'),
+  other: role === 'ACCOUNTANT' && ecOpen(c.stage) && c.can_check === false,
 });
 // What the person is told at the top of a settlement.
-export function esSay(s: Pick<Settlement, 'status' | 'bank_line_id'>, role: string | undefined): string {
-  if (role === 'CFO') return s.status === 'SUBMITTED' ? 'Check the purchases below, then approve or return.' : s.status === 'APPROVED' ? 'Approved. Transfer the money, then record the payment, or match the bank line when the statement arrives.' : 'Paid.';
+export function esSay(s: Pick<Settlement, 'status' | 'bank_line_id' | 'waits_admin' | 'can'>, role: string | undefined): string {
+  if (s.status === 'SUBMITTED' && s.waits_admin && !s.can?.approve) return 'The CFO’s own purchases are in this settlement, so the administrator approves it.';
+  if (role === 'CFO' || s.can?.approve) return s.status === 'SUBMITTED' ? 'Check the purchases below, then approve or return.' : s.status === 'APPROVED' ? 'Approved. Transfer the money, then record the payment, or match the bank line when the statement arrives.' : 'Paid.';
   if (s.status === 'SUBMITTED') return 'Waiting for the CFO.';
   return s.status === 'PAID' && !s.bank_line_id ? 'Paid. Tie it to its line on the bank statement when it arrives.' : '';
 }

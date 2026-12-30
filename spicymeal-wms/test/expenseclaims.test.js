@@ -261,3 +261,59 @@ test('a bank line pays a person back once: not booked again, and never a transfe
   assert.throws(() => GL.unbookLine(x.db, x.acc, paid), (e) => e.status === 409 && /Undo the match on the settlement/.test(e.message));
   assert.equal(x.bal(`BANK:${a}`), -50000);
 });
+
+test('nobody checks their own purchase: an accountant’s goes to another accountant or the CFO, the CFO’s to the administrator', () => {
+  const x = setup(), db = x.db;
+  const acc2 = (() => { db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('TEST acc2','test.acc2',?,'ACCOUNTANT')").run(hashPassword('x')); return x.user('test.acc2'); })();
+  const own = /another person must check it/, last = (u) => x.notes(u).at(-1)?.title;
+  // recorded from the accountant's own login
+  const a = EC.createClaim(db, x.acc, x.body({ staff_id: x.omar }));
+  assert.throws(() => EC.acceptClaim(db, x.acc, a.id), (e) => e.status === 403 && own.test(e.message));
+  assert.throws(() => EC.returnClaim(db, x.acc, a.id, { note: 'TEST' }), own);
+  assert.match(last(acc2), new RegExp(a.code)); assert.match(last(x.cfo), new RegExp(a.code), 'the CFO is asked too');
+  const row = (u) => EC.listClaims(db, u).find((c) => c.id === a.id).can_check;
+  assert.deepEqual([row(x.acc), row(acc2), row(x.cfo), row(x.admin)], [false, true, true, false]);
+  EC.acceptClaim(db, x.cfo, a.id);
+  // accepted: its owner cannot raise the amount afterwards, another accountant can still correct it
+  assert.throws(() => EC.updateClaim(db, x.acc, a.id, { amount: '900' }), /no longer be changed/);
+  assert.equal(EC.getClaim(db, x.acc, a.id).can_edit, false);
+  assert.equal(EC.updateClaim(db, acc2, a.id, { amount: '116' }).amount_h, 11600);
+  // paid by the accountant, recorded by someone else: still the accountant's own, once HR linked the login
+  H.linkLogin(db, x.hr, x.omar, { user_id: x.acc.id });
+  const b = EC.createClaim(db, x.mkt, x.body({ staff_id: x.omar, amount: '40', receipt_no: 'TEST-B1' }));
+  assert.throws(() => EC.acceptClaim(db, x.acc, b.id), own);
+  EC.acceptClaim(db, acc2, b.id);
+  // an ordinary purchase: accounts only, not the CFO; its settlement is the CFO's, not the administrator's
+  const c = EC.createClaim(db, x.saraLogin, x.body({ amount: '55' }));
+  assert.throws(() => EC.acceptClaim(db, x.cfo, c.id), /Only accounts/);
+  EC.acceptClaim(db, x.acc, c.id);
+  const sc = EC.createSettlement(db, x.acc, { staff_id: x.sara });
+  assert.throws(() => EC.approveSettlement(db, x.admin, sc.id), /Only the CFO/);
+  assert.throws(() => EC.rejectSettlement(db, x.admin, sc.id, { reason: 'TEST' }), /Only the CFO/);
+  assert.equal(EC.getSettlement(db, x.cfo, sc.id).waits_admin, false);
+  EC.approveSettlement(db, x.cfo, sc.id);
+  // the CFO's own, recorded from the CFO's login for a person whose login is not linked
+  const mona = ST.createStaff(db, x.admin, { staff_no: 'TH3', name: 'TEST Mona', job_title: 'CFO', department: 'Head office', workplace: 'Head office' }).id;
+  const d = EC.createClaim(db, x.cfo, x.body({ staff_id: mona, amount: '700' }));
+  EC.acceptClaim(db, x.acc, d.id);
+  const s = EC.createSettlement(db, x.acc, { staff_id: mona });
+  assert.match(last(x.admin), new RegExp(`${s.code} is waiting for your approval`));
+  assert.doesNotMatch(last(x.cfo) || '', new RegExp(s.code));
+  assert.throws(() => EC.approveSettlement(db, x.cfo, s.id), (e) => e.status === 403 && /administrator approves it/.test(e.message));
+  assert.throws(() => EC.rejectSettlement(db, x.cfo, s.id, { reason: 'TEST' }), /administrator approves it/);
+  const view = (u) => { const v = EC.getSettlement(db, u, s.id); return [v.waits_admin, v.can.approve, v.can.reject, v.can.pay]; };
+  assert.deepEqual([view(x.cfo), view(x.admin)], [[true, false, false, false], [true, true, true, false]]);
+  assert.deepEqual([EC.overview(db, x.admin).counts.to_decide, EC.overview(db, x.cfo).counts.to_decide], [1, 0]);
+  assert.equal(EC.myClaims(db, x.cfo).claims.find((k) => k.id === d.id).waits_admin, true);
+  EC.approveSettlement(db, x.admin, s.id);
+  assert.match(last(x.cfo), /ready to be paid/);
+  assert.throws(() => EC.markPaid(db, x.admin, s.id, { payment_ref: 'T1', paid_from: 'TEST Bank' }), /Only the CFO/);
+  assert.equal(EC.markPaid(db, x.cfo, s.id, { payment_ref: 'T1', paid_from: 'TEST Bank' }).status, 'PAID');
+  // the administrator's own purchase stays with the CFO
+  const omer = ST.createStaff(db, x.admin, { staff_no: 'TH4', name: 'TEST Omer', job_title: 'IT', department: 'Head office', workplace: 'Head office' }).id;
+  const e = EC.createClaim(db, x.admin, x.body({ staff_id: omer, amount: '80' }));
+  EC.acceptClaim(db, x.acc, e.id);
+  const se = EC.createSettlement(db, x.acc, { staff_id: omer });
+  assert.throws(() => EC.approveSettlement(db, x.admin, se.id), /Only the CFO/);
+  assert.equal(EC.approveSettlement(db, x.cfo, se.id).status, 'APPROVED');
+});

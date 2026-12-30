@@ -1,6 +1,6 @@
 // Staff Purchases, native (the website's #/staff-claims): the purchases head-office staff paid from their own pocket.
 // Accounts check each one (accept, return, cancel), put a person's accepted purchases into a settlement for the CFO,
-// and everyone with the books follows the settlements. The administrator reads.
+// and everyone with the books follows the settlements. The administrator approves the CFO's own.
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -29,7 +29,7 @@ export default function StaffClaims() {
   const [files, setFiles] = useState<Photo[] | null>(null);
   const [busy, setBusy] = useState(0);
   const q = useQuery({ queryKey: ['claims', 'overview'], queryFn: () => api<Overview>('GET', '/api/claims/overview') });
-  const opts = useQuery({ queryKey: ['claims', 'options'], enabled: acc, queryFn: () => api<ClaimOptions>('GET', '/api/claims/options') });
+  const opts = useQuery({ queryKey: ['claims', 'options'], enabled: acc || cfo, queryFn: () => api<ClaimOptions>('GET', '/api/claims/options') });
   useFocusEffect(useCallback(() => { void q.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => (router.canGoBack() ? router.back() : router.replace('/pay'));
   const top = <TopBar title={t('Staff Purchases')} icon="receipt" onBack={back} />;
@@ -78,7 +78,7 @@ export default function StaffClaims() {
   });
 
   const claimCard = (c: Claim, actions: boolean) => {
-    const [w, tone] = ecStage(c.stage), can = ecActions(c, user?.role);
+    const [w, tone] = ecStage(c.stage, c.waits_admin), can = ecActions(c, user?.role);
     return (
       <Card key={c.id} bodyStyle={{ gap: space.sm }}>
         <View style={[os.row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
@@ -96,6 +96,7 @@ export default function StaffClaims() {
           {actions && can.back ? <Button small kind="plain" icon="return-up-back-outline" label={t('Return')} onPress={() => reason(c, true)} /> : null}
           {actions && can.cancel ? <Button small kind="plain" icon="close-circle-outline" label={t('Cancel')} onPress={() => reason(c, false)} /> : null}
         </View>
+        {actions && can.other ? <T size="xs" muted>{t('Yours: another person checks it')}</T> : null}
       </Card>
     );
   };
@@ -116,7 +117,7 @@ export default function StaffClaims() {
     body = o.settlements.length ? (
       <Card bodyStyle={{ gap: 0 }}>
         {o.settlements.map((s) => {
-          const [w, tone] = esState(s.status);
+          const [w, tone] = esState(s.status, s.waits_admin);
           return <Line key={s.id} onPress={() => openSettlement(s.id)} title={`${s.code} · ${ecPerson(s, lang)}`} sub={`${fmtDate(s.created_at.slice(0, 10))} · ${s.claims} ${t('purchases')}${s.pay_iban ? '' : ` · ${t('No IBAN')}`}${s.paid_date ? ` · ${t('Paid')} ${fmtDate(s.paid_date)}` : ''}`}
             right={<><T weight="700">{sar(s.total_h)}</T><Badge label={t(w)} tone={tone} /></>} />;
         })}
@@ -134,7 +135,7 @@ export default function StaffClaims() {
         <Stats>
           <Stat value={String(n.to_check)} label={t('To check')} hot={n.to_check > 0} />
           <Stat value={sar(n.accepted_h)} label={t('Accepted, not yet settled (SAR)')} />
-          <Stat value={String(n.with_cfo)} label={t('Settlements waiting for the CFO')} hot={cfo && n.with_cfo > 0} />
+          <Stat value={String(n.with_cfo)} label={t('Settlements waiting for approval')} hot={!!n.to_decide} />
           <Stat value={sar(n.to_pay_h)} label={t('Approved — to pay (SAR)')} hot={cfo && n.to_pay_h > 0} />
           <Stat value={sar(n.paid_month_h)} label={t('Paid back this month (SAR)')} />
         </Stats>

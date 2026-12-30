@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { claimsRoute, EC_STAGE, EC_TABS, ecActions, ecIban, ecOpen, ES_STATE, esSay, HQ_ROLES, vatProblem } from '../src/lib/claims-core.ts';
+import { claimsRoute, EC_STAGE, EC_TABS, ecActions, ecIban, ecOpen, ecStage, ES_STATE, esSay, esState, HQ_ROLES, vatProblem } from '../src/lib/claims-core.ts';
 import { hasArabic } from '../src/lib/i18n.ts';
 import { nativeRoute } from '../src/lib/route-core.ts';
 
@@ -31,10 +31,17 @@ test('staff purchases: the words are those of the website, and every phrase of t
 });
 
 test('staff purchases: who may do what, as on the website', () => {
-  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS' }, 'ACCOUNTANT'), { accept: true, back: true, cancel: true });
-  assert.deepEqual(ecActions({ stage: 'RETURNED' }, 'ACCOUNTANT'), { accept: true, back: false, cancel: true });
-  assert.deepEqual(ecActions({ stage: 'ACCEPTED' }, 'ACCOUNTANT'), { accept: false, back: false, cancel: true });
-  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS' }, 'CFO'), { accept: false, back: false, cancel: false });
+  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS', can_check: true }, 'ACCOUNTANT'), { accept: true, back: true, cancel: true, other: false });
+  // their own purchase: another person checks it; the CFO checks an accountant's when the server says so
+  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS', can_check: false }, 'ACCOUNTANT'), { accept: false, back: false, cancel: true, other: true });
+  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS', can_check: true }, 'CFO'), { accept: true, back: true, cancel: false, other: false });
+  assert.deepEqual(ecActions({ stage: 'RETURNED', can_check: true }, 'ACCOUNTANT'), { accept: true, back: false, cancel: true, other: false });
+  assert.deepEqual(ecActions({ stage: 'ACCEPTED' }, 'ACCOUNTANT'), { accept: false, back: false, cancel: true, other: false });
+  assert.deepEqual(ecActions({ stage: 'WITH_ACCOUNTS', can_check: false }, 'CFO'), { accept: false, back: false, cancel: false, other: false });
+  const can = (approve: boolean) => ({ approve, reject: approve, pay: false, cancel: false, match: false, unmatch: false });
+  assert.match(esSay({ status: 'SUBMITTED', bank_line_id: null, waits_admin: true, can: can(false) }, 'CFO'), /administrator approves it/);
+  assert.equal(esSay({ status: 'SUBMITTED', bank_line_id: null, waits_admin: true, can: can(true) }, 'ADMIN'), 'Check the purchases below, then approve or return.');
+  assert.deepEqual([ecStage('WITH_CFO', true)[0], ecStage('WITH_CFO')[0], esState('SUBMITTED', true)[0], esState('SUBMITTED')[0]], ['With the administrator', 'With the CFO', 'Waiting for the administrator', 'Waiting for CFO']);
   assert.equal(ecOpen('WITH_ACCOUNTS') && ecOpen('RETURNED') && !ecOpen('ACCEPTED') && !ecOpen('PAID'), true);
   assert.equal(esSay({ status: 'SUBMITTED', bank_line_id: null }, 'CFO'), 'Check the purchases below, then approve or return.');
   assert.equal(esSay({ status: 'PAID', bank_line_id: null }, 'ACCOUNTANT'), 'Paid. Tie it to its line on the bank statement when it arrives.');
