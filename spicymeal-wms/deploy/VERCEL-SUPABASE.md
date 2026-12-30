@@ -53,6 +53,7 @@ if LazyWait must send the browser back to an address other than the one the admi
 answers from the pages but gives no link.
 `LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
 page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
+`LINKS_PAGE_URL` (optional) is the public website's links page that the Links tab opens and copies; without it, `https://www.spicymeal.com.sa/links`.
 
 ## Upload size
 
