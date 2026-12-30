@@ -5,7 +5,9 @@
 //   • accounts check each purchase (expense type, cost centre, VAT, the same receipt claimed before) and accept it,
 //     or return it to the employee with a note;
 //   • accounts put a person's accepted purchases into one settlement, with the person's bank details from HR;
-//   • the CFO approves the settlement and pays the person back, by hand or by matching the bank line.
+//   • the CFO approves the settlement and pays the person back, by hand or by matching the bank line;
+//   • nobody checks their own (Mohammed, 30 Dec 2026): a purchase an accountant paid or recorded is accepted by another
+//     accountant or the CFO, and a settlement with the CFO's own purchases is approved by the administrator.
 // The books: each accepted purchase is a cost of its branch / cost centre on the day it was bought (VAT as input VAT
 // only on a tax invoice in the company's name); the money is owed to the person until the settlement is paid.
 // Nothing is deleted: a mistake is cancelled with a reason and stays on record.
@@ -121,6 +123,27 @@ function buyerFor(db, user, staffId) {
   return sid;
 }
 const ownsClaim = (db, user, c) => c.created_by === user.id || (staffOf(db, user) != null && staffOf(db, user) === c.staff_id);
+const roleOf = (db, userId) => db.prepare('SELECT role FROM users WHERE id=?').get(userId)?.role;
+// A purchase that belongs to someone with this role: recorded from such a login, or paid by a person who has one.
+const roleOwns = (db, role, c) => roleOf(db, c.created_by) === role || !!db.prepare('SELECT 1 FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.active=1 AND u.role=?').get(c.staff_id, role);
+// Who may accept or return a purchase: accounts, and the CFO for an accountant's; never the person whose purchase it is.
+const canCheck = (db, user, c) => !ownsClaim(db, user, c) && (user.role === ACC || (user.role === CFO && roleOwns(db, ACC, c)));
+function checkerOnly(db, user, c) {
+  if (canCheck(db, user, c)) return;
+  if ([ACC, CFO].includes(user.role) && ownsClaim(db, user, c)) throw new AppError(403, 'You recorded or paid for this purchase, so another person must check it');
+  throw new AppError(403, 'Only accounts can do this');
+}
+// Who may approve a settlement: the CFO, and the administrator when a purchase in it is the CFO's; never on their own purchases.
+const setClaims = (db, st) => db.prepare('SELECT created_by, staff_id FROM ec_claims WHERE settlement_id=?').all(st.id);
+const cfoOwned = (db, st) => setClaims(db, st).some((c) => roleOwns(db, CFO, c));
+const ownsSettlement = (db, user, st) => setClaims(db, st).some((c) => ownsClaim(db, user, c));
+const canDecide = (db, user, st) => (user.role === CFO || (user.role === ADM && cfoOwned(db, st))) && !ownsSettlement(db, user, st);
+function deciderOnly(db, user, st) {
+  if (canDecide(db, user, st)) return;
+  if (user.role === CFO) throw new AppError(403, 'Your own purchases are in this settlement, so the administrator approves it');
+  if (user.role === ADM && cfoOwned(db, st)) throw new AppError(403, 'Your own purchases are in this settlement, so another person must approve it');
+  throw new AppError(403, 'Only the CFO can do this');
+}
 const canOpen = (db, user, c) => BOOKS.includes(user.role) || ownsClaim(db, user, c);
 
 // ───────────────────────── options for the form ─────────────────────────
@@ -215,7 +238,19 @@ function savePhoto(db, user, claim, data) {
   return Number(db.prepare('INSERT INTO ec_photos (claim_id, file_name, mime, size, created_by, created_at) VALUES (?,?,?,?,?,?)').run(claim.id, name, mime, buf.length, user.id, now()).lastInsertRowid);
 }
 const tell = (db, to, n, author) => { try { require('./notify').notify(db, to, n, author); } catch { /* best effort */ } };
-const accountsUsers = (db) => require('./notify').roleUsers(db, ACC);
+const others = (db, ids, owns) => [...new Set(ids)].filter((uid) => !owns({ id: uid }));
+// The people who can check this purchase, and those who can approve this settlement: never the one whose money it is.
+const checkers = (db, c) => { const N = require('./notify'); return others(db, [...N.roleUsers(db, ACC), ...(roleOwns(db, ACC, c) ? N.roleUsers(db, CFO) : [])], (u) => ownsClaim(db, u, c)); };
+const deciders = (db, st) => { const N = require('./notify'); return others(db, [...N.roleUsers(db, CFO), ...(cfoOwned(db, st) ? N.roleUsers(db, ADM) : [])], (u) => ownsSettlement(db, u, st)); };
+// Recording for someone else also makes it the recorder's own. When that leaves nobody to check it or approve its payment, it would wait
+// for ever, so it is refused at the start; without the recorder's part somebody could have done it.
+function secondPersonLeft(db, user, c) {
+  const N = require('./notify'), paid = loginsOf(db, c.staff_id);
+  if (paid.includes(user.id)) return;
+  const left = (roles) => roles.flatMap((r) => N.roleUsers(db, r)).filter((uid) => !paid.includes(uid));
+  const stuck = (roles) => { const l = left(roles); return l.length > 0 && l.every((uid) => uid === user.id); };
+  if (stuck(roleOwns(db, ACC, c) ? [ACC, CFO] : [ACC]) || stuck(roleOwns(db, CFO, c) ? [CFO, ADM] : [CFO])) throw conflict('If you record this for them, nobody is left to approve it. Ask them to record it from their own login.');
+}
 const loginsOf = (db, sid) => db.prepare('SELECT u.id FROM hr_logins l JOIN users u ON u.id=l.user_id WHERE l.staff_id=? AND u.active=1').all(sid).map((r) => r.id);
 const claimPeople = (db, c) => [...new Set([c.created_by, ...loginsOf(db, c.staff_id)])];
 
@@ -231,11 +266,12 @@ function createClaim(db, user, body) {
     const t = now();
     const cid = Number(db.prepare(`INSERT INTO ec_claims (code, staff_id, created_by, purchase_date, shop_name, receipt_no, shop_vat_no, tax_invoice, amount_h, vat_h, category_id, cost_center_id, branch_id, what, why, status, created_at, updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'SUBMITTED',?,?)`).run(code, sid, user.id, f.purchase_date, f.shop_name, f.receipt_no, f.shop_vat_no, f.tax_invoice, f.amount_h, f.vat_h, f.category_id, f.cost_center_id, f.branch_id, f.what, f.why, t, t).lastInsertRowid);
+    secondPersonLeft(db, user, { created_by: user.id, staff_id: sid });
     for (const p of photos) savePhoto(db, user, { id: cid }, p);
     const c = db.prepare(`${CLAIM_SELECT} WHERE c.id=?`).get(cid);
     audit(db, user, 'CLAIM_SENT', 'ec_claim', cid, `${code}: ${c.staff_name} paid SAR ${sar(f.amount_h)} for ${f.what} (${c.branch_name || 'head office'})`);
     const dups = duplicatesOf(db, c);
-    tell(db, accountsUsers(db), { kind: 'REQUEST', title: `Purchase ${code} is waiting for your check`, body: `${c.staff_name} paid SAR ${sar(f.amount_h)} for ${f.what}.${dups.length ? ' The receipt number is already on record: check it.' : ''}`, link: '#/staff-claims' }, user);
+    tell(db, checkers(db, c), { kind: 'REQUEST', title: `Purchase ${code} is waiting for your check`, body: `${c.staff_name} paid SAR ${sar(f.amount_h)} for ${f.what}.${dups.length ? ' The receipt number is already on record: check it.' : ''}`, link: '#/staff-claims' }, user);
     return { ...dress(c), duplicates: dups };
   });
 }
@@ -246,13 +282,14 @@ function updateClaim(db, user, claimId, body) {
     if (!c) throw notFound('Purchase not found');
     const own = ownsClaim(db, user, c);
     if (!own && user.role !== ACC) throw new AppError(403, 'You cannot change this purchase');
-    if (!['SUBMITTED', 'RETURNED'].includes(c.status) && !(user.role === ACC && c.status === 'ACCEPTED' && !c.settlement_id)) throw conflict('This purchase can no longer be changed');
+    // once accepted, only accounts correct it, and never the one whose purchase it is: that would undo the second look
+    if (!['SUBMITTED', 'RETURNED'].includes(c.status) && !(user.role === ACC && !own && c.status === 'ACCEPTED' && !c.settlement_id)) throw conflict('This purchase can no longer be changed');
     const f = readFields(db, body, c);
     const back = c.status === 'RETURNED' && own;
     db.prepare(`UPDATE ec_claims SET purchase_date=?, amount_h=?, what=?, why=?, shop_name=?, receipt_no=?, shop_vat_no=?, tax_invoice=?, vat_h=?, category_id=?, cost_center_id=?, branch_id=?, status=?, updated_at=? WHERE id=?`)
       .run(f.purchase_date, f.amount_h, f.what, f.why, f.shop_name, f.receipt_no, f.shop_vat_no, f.tax_invoice, f.vat_h, f.category_id, f.cost_center_id, f.branch_id, back ? 'SUBMITTED' : c.status, now(), c.id);
     audit(db, user, back ? 'CLAIM_RESENT' : 'CLAIM_CHANGED', 'ec_claim', c.id, `${c.code} ${back ? 'sent to accounts again' : 'changed'}: SAR ${sar(f.amount_h)}, ${f.what}`);
-    if (back) tell(db, accountsUsers(db), { kind: 'REQUEST', title: `Purchase ${c.code} was sent again`, body: 'The employee corrected it. Open Staff Purchases to check it.', link: '#/staff-claims' }, user);
+    if (back) tell(db, checkers(db, c), { kind: 'REQUEST', title: `Purchase ${c.code} was sent again`, body: 'The employee corrected it. Open Staff Purchases to check it.', link: '#/staff-claims' }, user);
     return getClaim(db, user, c.id);
   });
 }
@@ -309,6 +346,7 @@ function myClaims(db, user) {
   canSubmit(user);
   const mine = staffOf(db, user);
   const rows = db.prepare(`${CLAIM_SELECT} WHERE c.created_by=? OR c.staff_id=? ORDER BY c.purchase_date DESC, c.id DESC LIMIT 300`).all(user.id, mine ?? -1).map(dress);
+  for (const r of rows) if (r.stage === 'WITH_CFO') r.waits_admin = cfoOwned(db, { id: r.settlement_id });
   const sum = (st) => rows.filter((r) => r.stage === st).reduce((a, r) => a + r.amount_h, 0);
   return { claims: rows, owed_h: ['ACCEPTED', 'WITH_CFO', 'TO_PAY'].reduce((a, st) => a + sum(st), 0), waiting_h: sum('WITH_ACCOUNTS') + sum('RETURNED'), paid_h: sum('PAID'), my_staff_id: mine };
 }
@@ -318,7 +356,11 @@ function listClaims(db, user, { stage: st, staff_id } = {}) {
   if (staff_id) { w.push('c.staff_id=?'); p.push(id(staff_id, 'person')); }
   let rows = db.prepare(`${CLAIM_SELECT} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY c.purchase_date DESC, c.id DESC LIMIT 1000`).all(...p).map(dress);
   if (st) rows = rows.filter((r) => r.stage === st);
-  for (const r of rows) if (r.stage === 'WITH_ACCOUNTS') r.duplicates = duplicatesOf(db, r).length;
+  for (const r of rows) {
+    if (r.stage === 'WITH_ACCOUNTS') r.duplicates = duplicatesOf(db, r).length;
+    if (['WITH_ACCOUNTS', 'RETURNED'].includes(r.stage)) r.can_check = canCheck(db, user, r);
+    if (r.stage === 'WITH_CFO') r.waits_admin = cfoOwned(db, { id: r.settlement_id });
+  }
   return rows;
 }
 function getClaim(db, user, claimId) {
@@ -328,7 +370,7 @@ function getClaim(db, user, claimId) {
   out.files = db.prepare('SELECT id, mime, size, created_at FROM ec_photos WHERE claim_id=? ORDER BY id').all(c.id);
   if (BOOKS.includes(user.role)) out.duplicates = duplicatesOf(db, c);
   out.history = db.prepare(`SELECT a.at, a.action, a.summary, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity='ec_claim' AND a.entity_id=? ORDER BY a.id`).all(c.id);
-  out.can_edit = (ownsClaim(db, user, c) && ['SUBMITTED', 'RETURNED'].includes(c.status)) || (user.role === ACC && ['SUBMITTED', 'RETURNED', 'ACCEPTED'].includes(c.status) && !c.settlement_id);
+  out.can_edit = (ownsClaim(db, user, c) && ['SUBMITTED', 'RETURNED'].includes(c.status)) || (user.role === ACC && !ownsClaim(db, user, c) && ['SUBMITTED', 'RETURNED', 'ACCEPTED'].includes(c.status) && !c.settlement_id);
   return out;
 }
 
@@ -336,10 +378,10 @@ function getClaim(db, user, claimId) {
 // Accept: the purchase is right and goes into the person's next settlement. Accounts may correct the expense type, cost centre,
 // branch and VAT first. A purchase whose receipt is already on record needs a reason to be accepted.
 function acceptClaim(db, user, claimId, body = {}) {
-  accOnly(user);
   return db.tx(() => {
     const c = db.prepare('SELECT * FROM ec_claims WHERE id=?').get(id(claimId, 'purchase'));
     if (!c) throw notFound('Purchase not found');
+    checkerOnly(db, user, c);
     if (!['SUBMITTED', 'RETURNED'].includes(c.status)) throw conflict('Only a purchase waiting for accounts can be accepted');
     const f = readFields(db, { ...c, amount: sar(c.amount_h), vat: body.vat ?? sar(c.vat_h), tax_invoice: body.tax_invoice ?? c.tax_invoice, shop_vat_no: body.shop_vat_no ?? c.shop_vat_no, category_id: body.category_id ?? c.category_id, cost_center_id: body.cost_center_id ?? c.cost_center_id, branch_id: body.branch_id ?? c.branch_id ?? 'HQ' }, c);
     const dups = duplicatesOf(db, c);
@@ -354,10 +396,10 @@ function acceptClaim(db, user, claimId, body = {}) {
   });
 }
 function returnClaim(db, user, claimId, { note }) {
-  accOnly(user);
   return db.tx(() => {
     const c = db.prepare('SELECT * FROM ec_claims WHERE id=?').get(id(claimId, 'purchase'));
     if (!c) throw notFound('Purchase not found');
+    checkerOnly(db, user, c);
     if (!['SUBMITTED', 'ACCEPTED'].includes(c.status) || c.settlement_id) throw conflict('This purchase cannot be returned now');
     const why = str(note, 300);
     if (!why) throw bad('Say what the employee should correct');
@@ -415,16 +457,17 @@ function createSettlement(db, user, { staff_id, claim_ids, notes }) {
     const stId = Number(db.prepare(`INSERT INTO ec_settlements (code, staff_id, status, total_h, vat_h, pay_name, pay_bank_name, pay_iban, notes, created_by, created_at) VALUES (?,?,'SUBMITTED',?,?,?,?,?,?,?,?)`)
       .run(code, sid, total, vat, staff.name, staff.bank_name || null, staff.iban || null, str(notes, 300), user.id, t).lastInsertRowid);
     db.prepare(`UPDATE ec_claims SET settlement_id=?, updated_at=? WHERE id IN (${claims.map(() => '?').join(',')})`).run(stId, t, ...claims.map((c) => c.id));
+    if (cfoOwned(db, { id: stId }) && !deciders(db, { id: stId }).length) throw conflict('Nobody can approve these purchases together: the CFO recorded one and the administrator another. Put them in separate settlements.');
     audit(db, user, 'SETTLEMENT_SENT', 'ec_settlement', stId, `${code}: pay back ${staff.name} SAR ${sar(total)} for ${claims.length} purchase${claims.length === 1 ? '' : 's'}${staff.iban ? '' : ' — no IBAN in the HR file'}`);
     for (const c of claims) audit(db, user, 'CLAIM_SETTLEMENT', 'ec_claim', c.id, `${c.code} put in settlement ${code}`);
-    tell(db, require('./notify').roleUsers(db, CFO), { kind: 'REQUEST', title: `Settlement ${code} is waiting for your approval`, body: `Pay back ${staff.name} SAR ${sar(total)}.`, link: `#/staff-claims/${stId}` }, user);
+    tell(db, deciders(db, { id: stId }), { kind: 'REQUEST', title: `Settlement ${code} is waiting for your approval`, body: `Pay back ${staff.name} SAR ${sar(total)}.`, link: `#/staff-claims/${stId}` }, user);
     return getSettlement(db, user, stId);
   });
 }
 function listSettlements(db, user, { status } = {}) {
   seeAll(user);
   const w = status ? 'WHERE st.status=?' : '', p = status ? [String(status)] : [];
-  return db.prepare(`${SET_SELECT} ${w} ORDER BY st.id DESC LIMIT 500`).all(...p);
+  return db.prepare(`${SET_SELECT} ${w} ORDER BY st.id DESC LIMIT 500`).all(...p).map((st) => (st.status === 'SUBMITTED' ? { ...st, waits_admin: cfoOwned(db, st), can_decide: canDecide(db, user, st) } : st));
 }
 // Bank lines that could be this payment: money out of exactly its amount, not matched to anything, near the payment day.
 function bankCandidates(db, st) {
@@ -454,8 +497,10 @@ function getSettlement(db, user, stId) {
     st.bank_candidates = [ACC, CFO].includes(user.role) && ['APPROVED', 'PAID'].includes(st.status) && !st.bank_line_id ? bankCandidates(db, st) : [];
   }
   if (user.role === GM || own) { st.pay_iban = st.pay_iban ? `…${String(st.pay_iban).slice(-4)}` : null; st.hr_iban_now = st.hr_iban_now ? `…${String(st.hr_iban_now).slice(-4)}` : null; }
+  const decide = st.status === 'SUBMITTED' && canDecide(db, user, st);
+  st.waits_admin = st.status === 'SUBMITTED' && cfoOwned(db, st);
   st.can = {
-    approve: user.role === CFO && st.status === 'SUBMITTED', reject: user.role === CFO && ['SUBMITTED', 'APPROVED'].includes(st.status),
+    approve: decide, reject: decide || (user.role === CFO && st.status === 'APPROVED'),
     pay: user.role === CFO && st.status === 'APPROVED', cancel: user.role === ACC && st.status === 'SUBMITTED',
     match: [ACC, CFO].includes(user.role) && !st.bank_line_id && (st.status === 'PAID' || (user.role === CFO && st.status === 'APPROVED')),
     unmatch: [ACC, CFO].includes(user.role) && !!st.bank_line_id,
@@ -464,30 +509,31 @@ function getSettlement(db, user, stId) {
 }
 function settlementPeople(db, st) { return [...new Set([st.created_by, ...loginsOf(db, st.staff_id)])]; }
 function approveSettlement(db, user, stId) {
-  cfoOnly(user);
   return db.tx(() => {
     const st = db.prepare('SELECT * FROM ec_settlements WHERE id=?').get(id(stId, 'settlement'));
     if (!st) throw notFound('Settlement not found');
-    if (st.status !== 'SUBMITTED') throw conflict('Only a settlement waiting for the CFO can be approved');
+    deciderOnly(db, user, st);
+    if (st.status !== 'SUBMITTED') throw conflict('Only a settlement waiting for approval can be approved');
     db.prepare("UPDATE ec_settlements SET status='APPROVED', approved_by=?, approved_at=? WHERE id=?").run(user.id, now(), st.id);
     audit(db, user, 'SETTLEMENT_APPROVED', 'ec_settlement', st.id, `${st.code} approved: SAR ${sar(st.total_h)} to pay back`);
     tell(db, settlementPeople(db, st), { kind: 'REQUEST_UPDATE', title: `Settlement ${st.code} was approved`, body: `SAR ${sar(st.total_h)} will be paid back.`, link: '#/my-purchases' }, user);
+    if (user.role !== CFO) tell(db, require('./notify').roleUsers(db, CFO), { kind: 'REQUEST', title: `Settlement ${st.code} is ready to be paid`, body: `Approved by the administrator. Transfer SAR ${sar(st.total_h)}, then record the payment.`, link: `#/staff-claims/${st.id}` }, user);
     return getSettlement(db, user, st.id);
   });
 }
 // Returned to accounts: the purchases are free to be settled again (after a correction), the settlement stays on record.
 function rejectSettlement(db, user, stId, { reason }) {
-  cfoOnly(user);
   return db.tx(() => {
     const st = db.prepare('SELECT * FROM ec_settlements WHERE id=?').get(id(stId, 'settlement'));
     if (!st) throw notFound('Settlement not found');
+    if (st.status === 'APPROVED') cfoOnly(user); else deciderOnly(db, user, st);
     if (!['SUBMITTED', 'APPROVED'].includes(st.status)) throw conflict('This settlement cannot be returned now');
     const why = str(reason, 300);
     if (!why) throw bad('Say why it is returned');
     db.prepare("UPDATE ec_settlements SET status='REJECTED', rejected_by=?, rejected_at=?, reject_reason=? WHERE id=?").run(user.id, now(), why, st.id);
     db.prepare('UPDATE ec_claims SET settlement_id=NULL, updated_at=? WHERE settlement_id=?').run(now(), st.id);
     audit(db, user, 'SETTLEMENT_REJECTED', 'ec_settlement', st.id, `${st.code} returned to accounts: ${why}`);
-    tell(db, [st.created_by], { kind: 'REQUEST_UPDATE', title: `Settlement ${st.code} was returned by the CFO`, body: why, link: `#/staff-claims/${st.id}` }, user);
+    tell(db, [st.created_by], { kind: 'REQUEST_UPDATE', title: `Settlement ${st.code} was returned by ${user.role === CFO ? 'the CFO' : 'the administrator'}`, body: why, link: `#/staff-claims/${st.id}` }, user);
     return getSettlement(db, user, st.id);
   });
 }
@@ -588,7 +634,7 @@ function overview(db, user) {
   return {
     claims, settlements, to_settle: toSettle(db), staff: hqStaff(db),
     counts: { to_check: count('WITH_ACCOUNTS').length, doubtful: count('WITH_ACCOUNTS').filter((c) => c.duplicates).length, accepted_h: count('ACCEPTED').reduce((a, c) => a + c.amount_h, 0),
-      with_cfo: settlements.filter((s) => s.status === 'SUBMITTED').length, to_pay_h: settlements.filter((s) => s.status === 'APPROVED').reduce((a, s) => a + s.total_h, 0),
+      with_cfo: settlements.filter((s) => s.status === 'SUBMITTED').length, to_decide: settlements.filter((s) => s.can_decide).length, to_pay_h: settlements.filter((s) => s.status === 'APPROVED').reduce((a, s) => a + s.total_h, 0),
       paid_month_h: settlements.filter((s) => s.status === 'PAID' && (s.paid_date || '').slice(0, 7) === today().slice(0, 7)).reduce((a, s) => a + s.total_h, 0) },
   };
 }

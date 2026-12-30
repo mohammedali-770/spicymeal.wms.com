@@ -8045,6 +8045,17 @@ const AR = {
   'You cannot cancel this purchase': 'لا يمكنك إلغاء عملية الشراء هذه', 'This person has no accepted purchases waiting to be settled': 'ليس لهذا الشخص مشتريات مقبولة بانتظار التسوية',
   'Some of these purchases are not accepted, or are already in a settlement': 'بعض هذه المشتريات غير مقبولة أو ضمن تسوية بالفعل', 'Settlement not found': 'التسوية غير موجودة',
   'Only a settlement waiting for the CFO can be approved': 'لا تُعتمد إلا تسوية بانتظار المدير المالي', 'This settlement cannot be returned now': 'لا يمكن إعادة هذه التسوية الآن',
+  'With the administrator': 'لدى مدير النظام',
+  'Waiting for the administrator.': 'بانتظار مدير النظام.',
+  'Settlements waiting for approval': 'تسويات بانتظار الاعتماد',
+  'Yours: another person checks it': 'عملية شراء تخصك: يراجعها شخص آخر',
+  'The CFO’s own purchases are in this settlement, so the administrator approves it.': 'في هذه التسوية مشتريات تخص المدير المالي، لذلك يعتمدها مدير النظام.',
+  'You recorded or paid for this purchase, so another person must check it': 'أنت من سجّل عملية الشراء هذه أو دفعها، لذلك يجب أن يراجعها شخص آخر',
+  'Your own purchases are in this settlement, so the administrator approves it': 'في هذه التسوية مشتريات تخصك، لذلك يعتمدها مدير النظام',
+  'Your own purchases are in this settlement, so another person must approve it': 'في هذه التسوية مشتريات تخصك، لذلك يجب أن يعتمدها شخص آخر',
+  'If you record this for them, nobody is left to approve it. Ask them to record it from their own login.': 'إذا سجّلتها نيابةً عنه فلن يبقى من يعتمدها. اطلب منه أن يسجّلها من حسابه.',
+  'Nobody can approve these purchases together: the CFO recorded one and the administrator another. Put them in separate settlements.': 'لا يوجد من يعتمد هذه المشتريات معًا: سجّل المدير المالي إحداها ومدير النظام أخرى. ضعها في تسويات منفصلة.',
+  'Only a settlement waiting for approval can be approved': 'لا تُعتمد إلا تسوية بانتظار الاعتماد',
   'Only a settlement waiting for the CFO can be cancelled': 'لا تُلغى إلا تسوية بانتظار المدير المالي', 'Enter the transfer reference': 'أدخل مرجع التحويل',
   'Say which bank account it was paid from': 'اذكر الحساب البنكي الذي دُفعت منه', 'Approve the settlement first': 'اعتمد التسوية أولًا', 'This settlement is already tied to a bank line': 'هذه التسوية مربوطة بحركة بنكية بالفعل',
   'Paying someone back is money going out': 'رد المال لشخص هو مال خارج', 'This bank line is set aside or voided': 'هذه الحركة البنكية مؤجلة أو ملغاة',
@@ -8064,6 +8075,11 @@ const CR_VERB_RE = '(adjust the amount of|reverse a payment on|cancel|change the
 // Lines of the change records (filled by i18n-audit.js). Read whole, before anything splits a line at a dash or a full stop.
 const AUDIT_RULES = [];
 const AR_RULES = [
+  // staff purchases: who has to look at a settlement now
+  [/^Settlement (\S+) is waiting for your approval$/, (m) => `التسوية ${m[1]} بانتظار اعتمادك`],
+  [/^Settlement (\S+) was returned by the administrator$/, (m) => `أعاد مدير النظام التسوية ${m[1]}`],
+  [/^Settlement (\S+) is ready to be paid$/, (m) => `التسوية ${m[1]} جاهزة للدفع`],
+  [/^Approved by the administrator\. Transfer SAR ([\d.]+), then record the payment\.$/, (m) => `اعتمدها مدير النظام. حوّل ${m[1]} ريال ثم سجّل الدفع.`],
   // entries the books could not book (audit 28 Dec 2026, MO-12)
   [/^(\d+) automatic entr(?:y|ies) could not be booked and (?:is|are) set aside: (.+)$/, (m) => `${m[1]} قيد تلقائي تعذّر تقييده وتم استبعاده: ${m[2]}`],
   // supplier bank details changed (audit 28 Dec 2026, MO-5)
