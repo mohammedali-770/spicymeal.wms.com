@@ -62,9 +62,9 @@ export interface Rc extends RcRow {
 export interface OccDetail extends Occ {
   invoice_no: string | null; invoice_date: string | null; invoice_notes: string | null; invoice_by_name: string | null; invoice_at: string | null; invoice_dup_reason: string | null; cancel_reason: string | null;
   invoice_vat_h: number | null; invoice_vat_no: string | null; seller_vat_no: string | null; vat_inside_h: number; vat_claimed_h: number;
-  payments: { id: number; paid_date: string; amount_h: number; method: string; reference: string | null; note: string | null; by_name: string; recorded_at: string; reversed_at: string | null; reversed_by_name: string | null; reverse_reason: string | null; dup_reason: string | null; bank_code?: string | null; bank_line_id?: number | null }[];
+  payments: { id: number; paid_date: string; amount_h: number; method: string; reference: string | null; note: string | null; by_name: string; recorded_at: string; reversed_at: string | null; reversed_by_name: string | null; reverse_reason: string | null; dup_reason: string | null; bank_code?: string | null; bank_line_id?: number | null; confirm_state?: string | null }[];
   adjustments: { amount_h: number; reason: string; requested_by_name: string; approved_by_name: string; approved_at: string }[];
-  requests: Cr[]; files: FinFile[]; can_edit: boolean; can_reverse: boolean; can_decide: boolean; can_request: boolean; today: string;
+  requests: Cr[]; files: FinFile[]; can_edit: boolean; can_reverse: boolean; can_decide: boolean; can_request: boolean; can_confirm: boolean; waiting_h: number; today: string;
   allocation: { source: string; mode: string; rows: AllocRow[]; unallocated_h: number; problem: boolean; previous: { mode: string; rows: AllocRow[] } | null };
 }
 

@@ -112,12 +112,12 @@ async function BankLine(main, { id }, query) {
         : `<div class="empty">${l.search ? 'Nothing found.' : out ? 'No suggestion. Search for the payment, or set the line aside if it is not one of the payments here.' : 'No suggestion. Search for the customer, or book the line in Bank Lines to Book if it is not money from a customer.'}</div>`}</div>` : ''}
     ${undone.length ? `<div class="card card-b"><h3 style="margin-top:0">Matches that were undone</h3>${undone.map((m) => `<div class="muted"><span data-noi18n>${esc(m.occ_code)} · ${esc(m.name)} · SAR ${sar(m.amount_h)}</span> — <span data-noi18n>${esc(m.undone_by_name || '')} · ${fmtTime(m.undone_at)} · ${esc(m.undo_reason || '')}</span></div>`).join('')}</div>` : ''}</div>`;
   addHistory(main, 'bank_line', l.id);
-  const send = async (path, body, ok) => { try { const x = await sendDupAware('POST', path, body); if (x) { toast(ok); router(); } } catch (err) { toast(err.message, true); } };
+  const send = async (path, body, ok) => { try { const x = await sendDupAware('POST', path, body); if (x) { toast(x.waiting ? 'Saved. The payment waits for the CFO to confirm it.' : ok); router(); } } catch (err) { toast(err.message, true); } };
   const on = (sel, fn) => { const e = $(sel, main); if (e) e.onclick = fn; };
   on('#aside', async () => { const reason = await modal({ title: 'Set this money aside?', body: `<div><span>SAR</span> <b data-noi18n>${sar(l.available_h)}</b> <span>will be marked as not one of the recurring payments — bank charges, a supplier purchase, a transfer between accounts and the like.</span></div>`, ok: 'Set aside', input: 'What it was for' }); if (reason) send(`/api/bank/lines/${l.id}/aside`, { reason }, 'Set aside'); });
   on('#back', async () => { if (await modal({ title: 'Bring this line back for matching?', body: 'It will wait to be matched again.', ok: 'Bring back' })) send(`/api/bank/lines/${l.id}/aside`, { restore: true }, 'Brought back'); });
   on('#void', async () => { const reason = await modal({ title: 'Void this bank line?', body: 'Use this only for a line that should not be here at all, such as one typed in by mistake. It stays on record as voided.', ok: say('Void', 'إبطال الحركة'), cancel: say('Cancel', 'تراجع'), okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/lines/${l.id}/void`, { reason }, 'Bank line voided'); });
-  $$('[data-undo]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Undo this match?', body: 'Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/matches/${b.dataset.undo}/undo`, { reason }, 'Match undone'); }; });
+  $$('[data-undo]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Undo this match?', body: '<div>Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.</div><div class="muted" style="margin-top:8px">A payment that was in the books only because of this bank line waits for the CFO again.</div>', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/matches/${b.dataset.undo}/undo`, { reason }, 'Match undone'); }; });
   on('#unreq', async () => { const reason = await modal({ title: 'Undo this match?', body: 'Only the link is removed. The payment request stays paid, because the money did leave the bank.', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/lines/${l.id}/unmatch-request`, { reason }, 'Match undone'); });
   $$('[data-unrec]', main).forEach((b) => { b.onclick = async () => {
     const made = b.dataset.made === '1';
@@ -148,10 +148,11 @@ async function BankLine(main, { id }, query) {
       if (await modal({ title: 'Match to this payment?', body: `<div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.name)} · SAR ${sar(s.amount_h)} · ${fmtDate(s.paid_date)}</div><div class="muted" style="margin-top:8px">The payment is already recorded. This only links it to the bank line.</div>`, ok: 'Match' })) send(`/api/bank/lines/${l.id}/match`, { payment_id: s.payment_id }, 'Matched');
       return;
     }
+    let saved = null;
     const val = await formModal({ title: 'Match and record the payment', ok: 'Match', note: `<div style="margin-bottom:10px"><div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.name)} · ${esc(s.payee || '')}</div><div class="muted"><span>A payment dated</span> <span data-noi18n>${fmtDate(l.txn_date)}</span> <span>will be recorded on this due payment.</span></div></div>`,
       fields: [{ name: 'amount', label: 'Amount (SAR)', value: sarIn(s.amount_h), required: true, attrs: 'inputmode="decimal"' }, { name: 'still', label: 'Still to pay on the due payment (SAR)', value: sarIn(s.outstanding_h), attrs: 'readonly tabindex="-1"' }],
-      save: async (v) => ((await sendDupAware('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount })) ? undefined : false) });
-    if (val) { toast('Matched — payment recorded'); router(); }
+      save: async (v) => { saved = await sendDupAware('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount }); return saved ? undefined : false; } });
+    if (val) { toast(saved?.waiting ? 'Saved. The payment waits for the CFO to confirm it.' : 'Matched — payment recorded'); router(); }
   }; });
   const sf = $('#sf', main);
   if (sf) sf.onsubmit = (e) => { e.preventDefault(); location.hash = `#/bank/lines/${l.id}?` + qs({ search: new FormData(sf).get('search').trim() }); };

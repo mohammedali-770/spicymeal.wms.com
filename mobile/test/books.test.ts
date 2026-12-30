@@ -121,7 +121,11 @@ test('petty cash: accounts post and cancel waiting records, only the CFO cancels
   assert.deepEqual(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0 }, 'ACCOUNTANT'), { decide: true, cancel: true, photo: true });
   assert.deepEqual(pcCan({ status: 'POSTED', kind: 'EXPENSE', photos: 3 }, 'ACCOUNTANT'), { decide: false, cancel: false, photo: false });
   assert.equal(pcCan({ status: 'POSTED', kind: 'COUNT', photos: 0 }, 'CFO').cancel, true);
-  assert.equal(pcCan({ status: 'PENDING', kind: 'COUNT', photos: 0 }, 'CFO').decide, false);
+  assert.equal(pcCan({ status: 'PENDING', kind: 'COUNT', photos: 0 }, 'CFO').decide, true);
+  // never the person who recorded it, and the cash of an HR record is not cancelled here
+  assert.equal(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0, created_by: 7 }, 'ACCOUNTANT', 7).decide, false);
+  assert.equal(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0, created_by: 7 }, 'ACCOUNTANT', 8).decide, true);
+  assert.equal(pcCan({ status: 'POSTED', kind: 'EXPENSE', photos: 0, hr_ref: 'HRA:1' }, 'CFO', 8).cancel, false);
 });
 
 test('petty cash and fixed asset links open natively', () => {
@@ -150,7 +154,8 @@ test('customer links open natively', () => {
   assert.deepEqual(booksRoute('#/customers/4', 'ACCOUNTANT'), { pathname: '/books/customer/[id]', params: { id: '4' } });
   assert.deepEqual(booksRoute('#/cust-invoices/9', 'ADMIN'), { pathname: '/books/cust-invoice/[id]', params: { id: '9' } });
   assert.equal(booksRoute('#/cust-invoices/new', 'ACCOUNTANT')?.pathname, '/books/cust-invoice-new');
-  assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/customers');
+  assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/cust-invoice-new'); // an invoice over the credit limit is the CFO's
+  assert.equal(booksRoute('#/cust-invoices/new', 'ADMIN')?.pathname, '/books/customers');
   assert.equal(booksRoute('#/customers', 'ADMIN'), null);
 });
 

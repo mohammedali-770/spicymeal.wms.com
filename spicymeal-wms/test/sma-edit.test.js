@@ -27,6 +27,7 @@ function fakeApp({ answer = () => ({ status: 200, body: null }), factors = [{ id
       const r = answer(u.pathname.slice('/rest/v1/rpc/'.length), body);
       return reply(r.status, r.body);
     }
+    if (u.pathname.startsWith('/functions/v1/')) { const r = answer(u.pathname.slice('/functions/v1/'.length), body); return reply(r.status, r.body); }
     return reply(404, null);
   };
   const s = A.session({ url: URL_OK, apikey: 'svc', email: 'erp@app', password: 'pw', secret: SECRET, fetchImpl, now });
@@ -115,4 +116,19 @@ test('a failed change writes nothing to the ERP change log', async () => {
   const { s } = fakeApp({ answer: () => ({ status: 400, body: { message: 'Order not found' } }) });
   await assert.rejects(E.setOrderStatus(db, admin, id(9), { status: 'ready' }, s), /Order not found/);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity='sma'").get().n, 0);
+});
+
+test('card payment check: the app asks Moyasar itself; the answer is shown and logged, and bare keys are not shown as words', async () => {
+  const { db, admin } = setup();
+  const body = { status: 'paid', message: 'Order SM-1 was paid.' };
+  const { s, calls } = fakeApp({ answer: () => ({ status: 200, body }) });
+  assert.deepEqual(await E.checkPayment(db, admin, id(1), s), { status: 'paid', message: 'Order SM-1 was paid.' });
+  assert.equal(calls.at(-1).path, '/functions/v1/payment-test-config');
+  assert.deepEqual(calls.at(-1).body, { action: 'verify_order', orderId: id(1) });
+  Object.assign(body, { status: 'pending', message: 'payPending' });
+  assert.deepEqual(await E.checkPayment(db, admin, id(1), s), { status: 'pending', message: null });
+  Object.assign(body, { status: 'something new', message: null });
+  assert.equal((await E.checkPayment(db, admin, id(1), s)).status, 'error');
+  await assert.rejects(E.checkPayment(db, admin, 'x', s), (e) => e.status === 400);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='sma.payment_check'").get().n, 3);
 });
