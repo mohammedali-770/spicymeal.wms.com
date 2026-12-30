@@ -324,6 +324,7 @@ H("supplier-invoices", "BRANCH", {
   ],
   tips: [
     ["One photo per invoice: the whole page, flat and readable.","صورة واحدة لكل فاتورة: الصفحة كاملة، مستوية ومقروءة."],
+    ["When AI is switched on, the number and the total are filled in from the photo; check them against the paper before you save.","عند تشغيل الذكاء الاصطناعي يُعبَّأ الرقم والإجمالي من الصورة؛ راجعهما مع الورقة قبل الحفظ."],
     ["Every morning the office is told if a branch uploaded fewer or more invoices than expected the day before.","كل صباح يُبلَّغ المكتب إن رفع فرع فواتير أقل أو أكثر من المتوقع في اليوم السابق."]
   ],
 });

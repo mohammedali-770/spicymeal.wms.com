@@ -18,6 +18,9 @@ import { useSession } from '@/lib/session';
 import { sar } from '@/lib/stock-core';
 import { color, radius, space } from '@/lib/theme';
 
+// POST /api/ai/read/branch-invoice (aireceipt.js readBranchInvoice)
+interface AiRead { fields: { total: string; invoice_no: string }; date: string; doubts: string[] }
+
 export default function BranchInvoicePhotos() {
   const p = useLocalSearchParams<{ date?: string }>();
   const { t, lang, user } = useSession();
@@ -33,16 +36,29 @@ export default function BranchInvoicePhotos() {
   const dayLabel = (x: string) => { const w = dayWord(x, today, lang); return `${w.phrase ? t(w.phrase) : w.word} · ${fmtDate(x)}`; };
 
   // One invoice = one photo + the total as printed (VAT included) + the number when it can be read.
+  // With AI on, the number and the total are read from the photo first and prefilled; the manager checks them.
+  const ai = useQuery({ queryKey: ['ai', 'available'], queryFn: () => api<{ branch_invoices?: boolean }>('GET', '/api/ai/available'), staleTime: 10 * 60e3 });
   const addPhoto = (supplier_id: number, supplier_name: string) => {
     const go = async (camera: boolean) => {
       let photo: string | null = null;
       try { photo = await pickSmallPhoto(camera); } catch (e) { Alert.alert(t((e as Error).message)); return; }
       if (!photo) return;
+      let read: AiRead | null = null, intro = `${supplier_name} · ${dayLabel(day)}`;
+      if (ai.data?.branch_invoices) {
+        setBusy('ai');
+        try {
+          const got = await api<AiRead>('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id });
+          read = got;
+          const notes = [...got.doubts];
+          if (got.date && got.date !== day) notes.unshift(`${t('The invoice is dated')} ${fmtDate(got.date)}`);
+          intro += `\n${t('Filled from the photo. Check the number and the total against the paper before you save.')}${notes.length ? `\n${notes.join('\n')}` : ''}`;
+        } catch (e) { intro += `\n${t('Could not read the photo.')} ${t((e as Error).message)} ${t('Type the total and the number.')}`; } finally { setBusy(''); }
+      }
       setSheet({
-        title: t('Add invoice photo'), ok: t('Save'), done: 'Invoice photo saved', intro: `${supplier_name} · ${dayLabel(day)}`,
+        title: t('Add invoice photo'), ok: t('Save'), done: 'Invoice photo saved', intro,
         fields: [
-          { name: 'total', label: t('Total on the invoice, with VAT (SAR)'), kind: 'decimal', required: true },
-          { name: 'invoice_no', label: t('Invoice number (if you can read it)'), placeholder: t('e.g. 1023456') },
+          { name: 'total', label: t('Total on the invoice, with VAT (SAR)'), kind: 'decimal', required: true, value: (read as AiRead | null)?.fields.total || '' },
+          { name: 'invoice_no', label: t('Invoice number (if you can read it)'), placeholder: t('e.g. 1023456'), value: (read as AiRead | null)?.fields.invoice_no || '' },
           { name: 'note', label: t('Note'), kind: 'long', max: 300 },
         ],
         save: async (v) => { await api('POST', '/api/branch-invoices', { supplier_id, date: day, total: v.total, invoice_no: v.invoice_no, note: v.note, photo }); },
@@ -90,7 +106,7 @@ export default function BranchInvoicePhotos() {
                 <T size="sm" muted>{t('{n} invoice(s) expected', { n: r.expected }) + ' · ' + t('{n} uploaded', { n: r.uploaded })}</T>
                 <View style={[os.row, { flexWrap: 'wrap' }]}>
                   {r.none ? <Button small kind="plain" icon="arrow-undo" label={t('Undo “No delivery”')} busy={busy === `n${r.supplier_id}`} onPress={() => { void noDelivery(r.supplier_id, true); }} /> : (<>
-                    <Button small icon="camera" label={t('Add invoice photo')} onPress={() => addPhoto(r.supplier_id, r.supplier_name)} />
+                    <Button small icon="camera" label={t('Add invoice photo')} busy={busy === 'ai'} onPress={() => addPhoto(r.supplier_id, r.supplier_name)} />
                     {r.uploaded === 0 ? <Button small kind="plain" icon="close-circle-outline" label={t('No delivery today')} busy={busy === `n${r.supplier_id}`} onPress={() => { void noDelivery(r.supplier_id, false); }} /> : null}
                   </>)}
                 </View>

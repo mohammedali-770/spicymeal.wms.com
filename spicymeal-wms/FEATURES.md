@@ -1414,6 +1414,13 @@ built in steps.
   receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
   quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
   saved until the accountant saves.
+- **Reading the branches' supplier invoice photos** (branches; switch "Read the branches' supplier invoice photos"
+  on the AI screen). On Invoice Photos, as soon as the branch manager takes the photo, Claude reads the header and the
+  totals box and prefills the **Invoice number** and the **Total** (VAT included); the manager checks them against the
+  paper and saves. Doubts are listed under the form: an uncertain digit, a date that is not the chosen day, a supplier
+  or a branch name on the paper that is not the one chosen. Only the photo is sent; reading uses the `branch_invoices`
+  feature in the usage log and the monthly cap. If AI is off or the reading fails, the form simply stays empty to type.
+  ASSUMPTION: the fields stay editable and nothing is saved until the manager presses Save.
 - **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
   asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
   text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].

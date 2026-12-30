@@ -57,9 +57,9 @@ async function biAddDialog(d, supplierId, supName) {
     <div class="filters" style="padding:0;border:0;box-shadow:none"><label class="f grow">Total (SAR, VAT included)<input class="input" name="total" inputmode="decimal" placeholder="0.00" required></label>
       <label class="f grow">Invoice number (if readable)<input class="input" name="invoice_no" dir="ltr" maxlength="60"></label></div>
     <label class="f">Note<input class="input" name="note" maxlength="200" placeholder="Optional"></label>
-    <div class="photos"><label class="btn primary"><input type="file" accept="image/*" capture="environment" hidden data-bi-photo>${icon('camera')} Take or choose the photo</label><span class="thumbs" data-bi-thumb></span></div></div>`;
+    <div class="photos"><label class="btn primary"><input type="file" accept="image/*" capture="environment" hidden data-bi-photo>${icon('camera')} Take or choose the photo</label><span class="thumbs" data-bi-thumb></span></div><div data-bi-ai></div></div>`;
   const r = await dialog({ title: 'Add invoice photo', body, ok: 'Save invoice', wide: true,
-    onOpen: (form, { touch }) => { $('[data-bi-photo]', form).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { photo = await biShrink(f); $('[data-bi-thumb]', form).innerHTML = `<span class="thumb"><img src="${photo}" alt=""></span>`; touch(); } catch (err) { toast(err.message, true); } e.target.value = ''; }; },
+    onOpen: (form, { touch }) => { $('[data-bi-photo]', form).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { photo = await biShrink(f); $('[data-bi-thumb]', form).innerHTML = `<span class="thumb"><img src="${photo}" alt=""></span>`; touch(); await biPrefill(form, photo, supplierId || form.elements.supplier_id?.value, d.day); } catch (err) { toast(err.message, true); } e.target.value = ''; }; },
     onOk: async (form) => {
       if (!photo) throw new Error('Add a photo of the invoice (JPEG or PNG)');
       const fd = new FormData(form);
@@ -67,6 +67,23 @@ async function biAddDialog(d, supplierId, supName) {
     } });
   if (r) toast('Invoice saved');
   return !!r;
+}
+
+// With AI on, the number and the total are read from the photo and prefilled; the manager checks them (ASSUMPTION:
+// the fields stay editable and the photo is saved whatever was read). Reading fails quietly: the form still works.
+async function biPrefill(form, photo, supplierId, day) {
+  const out = $('[data-bi-ai]', form);
+  if (!out) return;
+  const can = await aiAvail();
+  if (!can.branch_invoices) return;
+  out.innerHTML = '<div class="note"><span>Reading the invoice…</span></div>';
+  try {
+    const r = await api('POST', '/api/ai/read/branch-invoice', { data: photo, supplier_id: supplierId || undefined });
+    for (const [k, val] of Object.entries(r.fields)) if (val && form.elements[k] && !form.elements[k].value) { form.elements[k].value = val; form.elements[k].classList.add('ai-filled'); }
+    const notes = [...(r.doubts || [])];
+    if (r.date && day && r.date !== day) notes.unshift(`${tr('The invoice is dated')} ${fmtDate(r.date)}`);
+    out.innerHTML = `<div class="note"><span>Filled from the photo. Check the number and the total against the paper before you save.</span>${aiDoubts(notes)}</div>`;
+  } catch (err) { out.innerHTML = `<div class="note warn"><span>Could not read the photo.</span> <span data-noi18n>${esc(err.message)}</span> <span>Type the total and the number.</span></div>`; }
 }
 
 // ───────────────────────── the head office ─────────────────────────

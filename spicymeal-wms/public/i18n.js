@@ -9,6 +9,15 @@ const getLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? '
 const LANG = getLang();
 
 const AR = {
+  // branch invoice photos read by AI
+  'Reading the invoice…': 'جارٍ قراءة الفاتورة…',
+  'Only a branch reads its invoice photos with AI': 'الفرع وحده يقرأ صور فواتيره بالذكاء الاصطناعي',
+  'This does not look like an invoice': 'هذا لا يبدو فاتورة',
+  'Filled from the photo. Check the number and the total against the paper before you save.': 'عُبّئت من الصورة. راجع الرقم والإجمالي مع الورقة قبل الحفظ.',
+  'Could not read the photo.': 'تعذّرت قراءة الصورة.',
+  'Type the total and the number.': 'اكتب الإجمالي والرقم.',
+  'The invoice is dated': 'الفاتورة مؤرخة في',
+  'Read the branches’ supplier invoice photos: number and total prefilled (branches)': 'قراءة صور فواتير الموردين في الفروع: تعبئة الرقم والإجمالي مسبقًا (الفروع)',
   // branch invoices: server messages
   'Rule not found': 'القاعدة غير موجودة',
   'This supplier was switched off': 'هذا المورد موقوف',
