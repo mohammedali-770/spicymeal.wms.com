@@ -7,6 +7,10 @@ import { arCount } from './ar-count.ts';
 export type Lang = 'en' | 'ar';
 
 const AR: Record<string, string> = {
+  'Filled from the photo. Check the number and the total against the paper before you save.': 'عُبّئت من الصورة. راجع الرقم والإجمالي مع الورقة قبل الحفظ.',
+  'Could not read the photo.': 'تعذّرت قراءة الصورة.',
+  'Type the total and the number.': 'اكتب الإجمالي والرقم.',
+  'The invoice is dated': 'الفاتورة مؤرخة في',
   // ── Branch supplier invoices by photo (Invoice Photos, Branch Invoices) ──
   'Problems': 'المشاكل',
   'Statements': 'القوائم المالية',
