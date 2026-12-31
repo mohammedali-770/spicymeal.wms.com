@@ -154,7 +154,7 @@ async function listPass(db, source, from, to, { kind = 'HOURLY', nowMs = Date.no
     if (urgent && kind === 'HOURLY') {
       const secret = S.secretFromEnv();
       const all = db.prepare(`SELECT order_ref, order_type_raw order_type, source FROM lw_orders WHERE origin = 'SYNC' AND detail_at IS NULL AND cal_date BETWEEN ? AND ?
-                               AND source IN ('LWAPI','DELIVERECT') ORDER BY created_utc DESC`).all(from, to);
+                               AND source IN (${DR.DETAIL_SOURCES_SQL}) ORDER BY created_utc DESC`).all(from, to);
       counts.details ||= 0;
       st.tried ||= [];
       // the cap is for the whole run, continuations included: details already read and orders that could not be read count
