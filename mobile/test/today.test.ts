@@ -44,7 +44,7 @@ test('a branch: deliveries to receive come first, then each source of today\'s o
 test('a manager: tiles needing action come first and are hot only when not zero', () => {
   const counts = { submitted_today: 4, waiting_approval: 2, accepted_today: 1, waiting_assignment: 0, waiting_dispatch: 0, waiting_receiving: 3, receiving_differences: 0, branches_not_submitted: 5, to_reorder: 1, expiring: 0 };
   const tiles = managerTiles({ today: '2026-12-21', source: WH, counts, alerts: [] } as ManagerHome);
-  assert.equal(tiles.length, 10);
+  assert.equal(tiles.length, 12);
   assert.deepEqual(tiles[0], { key: 'waiting_approval', value: 2, phrase: 'Waiting for approval', href: '#/orders?status=SUBMITTED', hot: true });
   assert.equal(tiles.find((x) => x.key === 'waiting_assignment')?.hot, false);
   assert.equal(tiles.find((x) => x.key === 'branches_not_submitted')?.hot, false, 'counts that are only information are never hot');

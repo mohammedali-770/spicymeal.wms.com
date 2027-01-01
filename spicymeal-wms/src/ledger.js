@@ -12,6 +12,7 @@
 // Money is whole halalas. On a line, a debit is positive and a credit negative; every entry adds up to zero.
 const crypto = require('node:crypto');
 const S = require('./services');
+const { DEPT_REASONS } = require('./shortreasons');
 
 const { AppError, bad, notFound, conflict, id, reqDate, audit, now, today, addDays } = S;
 const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
@@ -322,18 +323,22 @@ function buildStock(ctx) {
     ctx.add({ source: `GI:${e.w}:${e.d}`, date: e.d, ref: `Orders ${e.d}`, memo: `Branch orders accepted — ${whName.get(e.w) || ''}`, lines });
   }
 
-  // received less (or more) than was sent: moved from food cost to short deliveries, per source per day
+  // received less (or more) than was sent: moved from food cost to short deliveries, per source per day. Who bears it
+  // follows the reason the manager chose (audit 28 Dec 2026, SC-11): a loading mistake or the driver costs the warehouse or
+  // factory that sent it; damaged, a counting mistake, or no reason yet stays with the branch.
   const rs = new Map();
-  for (const r of db.prepare(`SELECT o.warehouse_id w, o.order_date d, o.branch_id b, ri.item_id, ri.accepted_quantity - ri.received_quantity q
-      FROM receiving_items ri JOIN receivings rv ON rv.id=ri.receiving_id JOIN orders o ON o.id=rv.order_id WHERE ri.accepted_quantity <> ri.received_quantity`).all()) {
+  for (const r of db.prepare(`SELECT o.warehouse_id w, o.order_date d, o.branch_id b, ri.item_id, ri.accepted_quantity - ri.received_quantity q, ds.reason
+      FROM receiving_items ri JOIN receivings rv ON rv.id=ri.receiving_id JOIN orders o ON o.id=rv.order_id
+      LEFT JOIN delivery_shortages ds ON ds.order_id=o.id AND ds.item_id=ri.item_id WHERE ri.accepted_quantity <> ri.received_quantity`).all()) {
     const k = `${r.w}:${r.d}`;
-    if (!rs.has(k)) rs.set(k, { w: r.w, d: r.d, by: new Map() });
-    const e = rs.get(k);
-    e.by.set(r.b, (e.by.get(r.b) || 0) + r.q * cost.at(r.item_id, r.d));
+    if (!rs.has(k)) rs.set(k, { w: r.w, d: r.d, by: new Map(), dept: new Map() });
+    const e = rs.get(k), to = r.q > 0 && DEPT_REASONS.includes(r.reason) ? e.dept : e.by;
+    to.set(r.b, (to.get(r.b) || 0) + r.q * cost.at(r.item_id, r.d));
   }
   for (const e of rs.values()) {
     const lines = [];
     for (const [b, v] of e.by) lines.push({ a: ctx.acc('TRANSIT_LOSS'), v, b }, { a: ctx.acc('COGS_FOOD'), v: -v, b });
+    for (const [b, v] of e.dept) lines.push({ a: ctx.acc('TRANSIT_LOSS'), v, w: e.w }, { a: ctx.acc('COGS_FOOD'), v: -v, b });
     ctx.add({ source: `RS:${e.w}:${e.d}`, date: e.d, ref: `Receiving ${e.d}`, memo: `Branches received a different quantity than was sent — ${whName.get(e.w) || ''}`, lines });
   }
 

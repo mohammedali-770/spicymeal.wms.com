@@ -119,7 +119,9 @@ export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:0
 
 // GET /api/reports/losses and /api/reports/branch-waste
 export interface Group { key: string | number; label: string; quantity: number; value_h: number; unpriced?: number; entries?: number }
-export interface Losses { from: string; to: string; written_off: { quantity: number; value_h: number; unpriced: number }; returned_to_suppliers_h: number; returned_from_branches_h: number; by_reason: Group[]; by_item: Group[]; rows: AdjRow[] }
+export interface Losses { from: string; to: string; written_off: { quantity: number; value_h: number; unpriced: number }; returned_to_suppliers_h: number; returned_from_branches_h: number; by_reason: Group[]; by_item: Group[]; rows: AdjRow[]; short?: ShortCosts }
+// What short deliveries cost in the period, by reason (with who bears it) and by branch.
+export interface ShortCosts { quantity: number; value_h: number; unpriced: number; department_h: number; branch_h: number; by_reason: (Group & { paid_by: 'DEPARTMENT' | 'BRANCH' })[]; by_branch: Group[] }
 
 // Branch stock & waste.
 export const WASTE_REASON: Record<string, string> = { EXPIRED: 'Expired', DAMAGED: 'Damaged', SPILLED: 'Spilled or dropped', OVERCOOKED: 'Overcooked or badly prepared', RETURNED: 'Returned by a customer', OTHER: 'Other' };

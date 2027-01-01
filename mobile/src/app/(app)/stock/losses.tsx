@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { KIND_LABEL, monthStart, REASON_LABEL, sar, type Losses as L } from '@/lib/stock-core';
+import { SHORT_PAID, shortLabel } from '@/lib/orders-core';
 import { useSession } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -37,6 +38,16 @@ export default function Losses() {
           {r.written_off.unpriced ? <Note tone="warn">{t('{n} written-off line(s) have no cost price, so they count as SAR 0. Accounts can set costs under Item Costs.', { n: r.written_off.unpriced })}</Note> : null}
           <GroupCard title={t('By reason')} rows={r.by_reason} label={(g) => t(REASON_LABEL[String(g.key)] ?? String(g.key))} empty={t('Nothing written off in this period.')} />
           <GroupCard title={t('By item')} rows={r.by_item} label={(g) => g.label} empty={t('Nothing written off in this period.')} />
+          {r.short ? (<>
+            <Stats>
+              <Stat value={'SAR ' + sar(r.short.value_h)} label={t('Short deliveries, at cost')} hot={r.short.value_h > 0} />
+              <Stat value={'SAR ' + sar(r.short.department_h)} label={t('Warehouse or factory pays')} />
+              <Stat value={'SAR ' + sar(r.short.branch_h)} label={t('Branch pays')} />
+            </Stats>
+            <GroupCard title={t('Short deliveries by reason')} rows={r.short.by_reason} label={(g) => { const x = r.short?.by_reason.find((y) => y.key === g.key); return t(shortLabel(String(g.key))) + (x ? ' · ' + t(SHORT_PAID[x.paid_by]) : ''); }} empty={t('No short deliveries in this period.')} />
+            {r.short.by_branch.length ? <GroupCard title={t('Short deliveries by branch')} rows={r.short.by_branch} label={(g) => g.label} empty={t('No short deliveries in this period.')} /> : null}
+            <T size="xs" muted>{t('Loading mistakes and the driver cost the warehouse or factory that sent the goods. Damaged goods, counting mistakes and items without a reason cost the branch.')}</T>
+          </>) : null}
           <Card title={t('Every entry')}>
             {r.rows.map((x) => (
               <View key={x.id} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>

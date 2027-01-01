@@ -101,6 +101,17 @@ Each person has their own login and sees only the applications and screens their
 - **Receiving.** The branch confirms what actually arrived. Differences are recorded, and up to 3 photos can be
   attached when a delivery is damaged or short.
 - **My Orders.** The history of every order with what was asked for, accepted and received.
+- **Urgent order.** One extra order a day, for something that ran out and cannot wait, with the reason. It goes
+  straight to the manager (even after the cut-off) who accepts or rejects it like any order. Shown with an **Urgent**
+  badge everywhere.
+- **The branch is told.** The bell tells the branch when its order is accepted, every time the accepted quantities are
+  changed afterwards (with the old and new numbers), and when the car leaves. At 6 pm Riyadh time a branch that has not
+  confirmed receiving an order dispatched in the last 3 days is reminded.
+- **Returns.** In Stock & Waste > Returns the branch sends goods back to the warehouse or factory with a reason
+  (not needed, wrong item, damaged, other), a note and photos. The manager confirms what arrives (it goes back into stock
+  as a "Branch return" adjustment; a return for the reason "damaged" is written off at once, so it never counts as usable
+  stock) or refuses it with a reason; the branch is told either way.
+- **Monthly count.** Branches count their stock once a month. The bell reminds them on the last 3 days of the month.
 
 **Warehouse and factory managers**
 
@@ -119,6 +130,18 @@ Each person has their own login and sees only the applications and screens their
   two sections loaded.
 - **Drivers.** Add drivers with their own login, give them tasks, and see how each one is doing: stops,
   deliveries, differences on arrival and tasks done or overdue.
+- **New orders are announced.** The bell tells the warehouse or factory manager as soon as a branch sends an order
+  (or an urgent one, with its reason), and again if it is still waiting for a decision after 2 hours.
+- **Short Deliveries.** When a branch confirms it received less than was sent, the manager of that warehouse or factory
+  is told and must choose the reason for each item: loading mistake, driver, damaged or counting mistake, with an
+  optional note. Items without a reason are counted on the Overview and reminded every morning. The reason shows
+  under the item on the order page, for the branch and for accounts. A 90-day table of reasons, with its cost, shows
+  where losses come from. The reason also decides who pays in the books: loading mistakes and the driver cost the
+  warehouse or factory that sent the goods; damaged, counting mistakes and items without a reason cost the branch.
+- **Branch Returns.** Returns on their way from branches, with photos; confirm the arrived quantities or refuse.
+- **Monthly counts.** Branch Stock > Monthly counts (managers, accounts, CFO, administrator) shows which branches
+  counted their stock in a month and which did not. On the 1st the warehouse manager and the administrator are told who
+  did not count last month.
 
 **Drivers (on a phone)**
 
@@ -152,7 +175,8 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item. Short deliveries are shown
+  beside them at cost, by reason and by branch, with who pays.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time and log waste with a reason and an optional photo.
   - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on

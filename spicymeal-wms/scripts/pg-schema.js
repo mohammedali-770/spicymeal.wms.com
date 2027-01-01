@@ -73,6 +73,11 @@ out.push('');
 // put the current list on it. The column's CHECK is named users_role_check by Postgres.
 const roles = stripComments(byName.get('users').sql).match(/role TEXT NOT NULL CHECK \(role IN (\([^)]*\))\)/i);
 if (!roles) throw new Error('The roles of the users table were not found');
+// Rules that changed after the first release, on a database that already has the table:
+out.push('ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_branch_id_order_date_warehouse_id_key;');   // one order a day: now the index ux_orders_day (urgent orders are outside it)
+const kinds = stripComments(byName.get('attachments').sql).match(/kind TEXT NOT NULL CHECK \(kind IN (\([^)]*\))\)/i);
+if (!kinds) throw new Error('The kinds of the attachments table were not found');
+out.push(`ALTER TABLE attachments DROP CONSTRAINT IF EXISTS attachments_kind_check;\nALTER TABLE attachments ADD CONSTRAINT attachments_kind_check CHECK (kind IN ${kinds[1]});`);
 out.push(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;\nALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ${roles[1]});`, '');
 // uploaded photos and documents (on SQLite they are files in the uploads folder)
 out.push('CREATE TABLE IF NOT EXISTS file_store (\n  name TEXT PRIMARY KEY,\n  data BYTEA NOT NULL,\n  size BIGINT NOT NULL,\n  created_at TEXT NOT NULL\n);', '');

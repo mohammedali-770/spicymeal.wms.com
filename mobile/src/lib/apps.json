@@ -28,6 +28,8 @@
    ["#/sign", "Signatures", "pen"],
    ["#/orders", "Daily Orders", "order"],
    ["#/picking", "Drivers & Picking", "truck"],
+   ["#/short-deliveries", "Short Deliveries", "cut"],
+   ["#/returns", "Branch Returns", "inbox"],
    ["#/po", "Purchase Orders", "file"],
    ["#/quotes", "Quotation Requests", "send"],
    ["#/item-suppliers", "Item Suppliers", "users"],
@@ -415,6 +417,8 @@
     "phone-orders",
     "supplier-invoices",
     "picking",
+    "short-deliveries",
+    "returns",
     "drivers",
     "tasks"
    ]
@@ -773,6 +777,7 @@
   "Branch Invoices": "فواتير الفروع",
   "Branch POS": "نقاط البيع في الفروع",
   "Branch Results": "نتائج الفروع",
+  "Branch Returns": "مرتجعات الفروع",
   "Branch Scorecard": "تقييم الفروع",
   "Branch Stock": "مخزون الفروع",
   "Branch orders, picking, drivers and receiving.": "طلبات الفروع والتجهيز والسائقون والاستلام.",
@@ -901,6 +906,7 @@
   "Search applications and screens": "ابحث في التطبيقات والشاشات",
   "Selling Prices": "أسعار البيع",
   "Settings": "الإعدادات",
+  "Short Deliveries": "النواقص في التوصيل",
   "Signatures": "التوقيعات",
   "Spicy Meal App": "تطبيق سبايسي ميل",
   "Staff": "الموظفون",

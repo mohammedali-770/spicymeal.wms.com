@@ -22,7 +22,7 @@ export interface BranchHome {
 // /api/manager/home (services.js managerHome)
 export interface ManagerHome {
   today: string; source: { id: number; name: string; code: string };
-  counts: Record<'submitted_today' | 'waiting_approval' | 'accepted_today' | 'waiting_assignment' | 'waiting_dispatch' | 'waiting_receiving' | 'receiving_differences' | 'branches_not_submitted' | 'to_reorder' | 'expiring', number>;
+  counts: Record<'submitted_today' | 'waiting_approval' | 'accepted_today' | 'waiting_assignment' | 'waiting_dispatch' | 'waiting_receiving' | 'receiving_differences' | 'branches_not_submitted' | 'to_reorder' | 'expiring' | 'short_unexplained' | 'returns_waiting', number>;
   alerts: { item_id: number; item_code: string; item_name: string; kind: 'OUT' | 'REORDER' | 'SHORT'; stock: number }[];
 }
 
@@ -70,6 +70,8 @@ export function managerTiles(h: ManagerHome): Tile[] {
     ['to_reorder', 'Items to reorder', '#/inventory?filter=reorder', true],
     ['expiring', 'Expired or expiring this week', '#/expiry', true],
     ['receiving_differences', 'Received with differences (14 days)', '#/orders?status=RECEIVED&diff=1', true],
+    ['short_unexplained', 'Short items without a reason', '#/short-deliveries', true],
+    ['returns_waiting', 'Returns from branches to confirm', '#/returns', true],
     ['submitted_today', "Today's submitted orders", `#/orders?date=${d}`, false],
     ['accepted_today', 'Accepted today', `#/orders?date=${d}&status=ACCEPTED,ASSIGNED,DISPATCHED,RECEIVED`, false],
     ['waiting_receiving', 'Waiting for branch receiving', '#/orders?status=DISPATCHED', false],

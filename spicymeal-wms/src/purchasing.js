@@ -424,7 +424,8 @@ function lossesReport(db, user, { from, to } = {}) {
     written_off: { quantity: off.reduce((a, r) => a + r.quantity, 0), value_h: value(off), unpriced: off.filter((r) => r.unit_cost_h === null).length },
     returned_to_suppliers_h: value(rows.filter((r) => r.kind === 'SUPPLIER_RETURN')),
     returned_from_branches_h: value(rows.filter((r) => r.kind === 'BRANCH_RETURN')),
-    by_reason: group((r) => r.reason, (r) => r.reason), by_item: group((r) => r.item_code, (r) => `${r.item_code} ${r.item_name}`), rows };
+    by_reason: group((r) => r.reason, (r) => r.reason), by_item: group((r) => r.item_code, (r) => `${r.item_code} ${r.item_name}`), rows,
+    short: require('./shortages').costs(db, user, { from: f, to: t }, cost) };
 }
 
 // what checks first and then saves runs under the write lock from start to end (locked.js)

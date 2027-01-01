@@ -18,11 +18,13 @@ export interface OrderRow {
   warehouse_id: number; source_name: string; source_code: string; driver_name: string | null; line_count: number;
   requested_total: number; accepted_total: number | null; received_total: number; discrepancies: number; too_late: number | boolean;
   accepted_at?: string | null;
+  urgent?: number | boolean; urgent_reason?: string | null; // a second order of the day that could not wait, with the branch's reason
 }
 export interface OrderLine {
   item_id: number; item_code: string; item_name: string; item_name_ar: string | null; category: string; unit: string;
   reorder_level: number | null; requested_quantity: number; accepted_quantity: number | null; received_quantity: number | null;
   stock?: number;
+  short_asked?: number; short_reason?: string | null; short_note?: string | null; // arrived short: the manager's reason, or still asked for
 }
 export interface Section { section: string; driver_id: number | null; driver_name: string | null; loaded_at: string | null; delivered_at: string | null }
 // GET /api/orders/:id (services.js getOrder)
@@ -218,6 +220,54 @@ export function sectionCar(x: PSection): { one: number | null; mixed: boolean; d
 export const unitsOf = (d: PDriver) => d.item_totals.reduce((n, i) => n + i.quantity, 0);
 export const needsCar = (p: Picking) => p.unassigned.reduce((n, st) => n + st.parts.length, 0);
 
+// Short deliveries: a branch received less than was sent, and the manager of that warehouse or factory says why.
+export const SHORT_REASON: Record<string, string> = { LOADING: 'Loading mistake', DRIVER: 'Driver', DAMAGED: 'Damaged', COUNTING: 'Counting mistake' };
+export interface ShortRow {
+  id: number; order_id: number; order_date: string; item_id: number; item_code: string; item_name: string; item_name_ar: string | null; unit: string;
+  sent: number; received: number; reason: string | null; note: string | null; reported_at: string; decided_at: string | null; decided_by_name: string | null;
+  branch_name: string; receiving_notes: string | null; driver_name: string | null; value_h: number | null;
+}
+export interface Shortages { waiting: ShortRow[]; explained: ShortRow[]; by_reason: { reason: string; paid_by: ShortPaidBy; items: number; units: number; value_h: number; unpriced: number }[]; days: number }
+// Who bears the cost: loading and driver mistakes the warehouse or factory, the rest the branch (src/shortreasons.js).
+export type ShortPaidBy = 'DEPARTMENT' | 'BRANCH';
+export const SHORT_PAID: Record<ShortPaidBy, string> = { DEPARTMENT: 'Warehouse or factory pays', BRANCH: 'Branch pays' };
+export const shortLabel = (k: string | null) => SHORT_REASON[k ?? ''] ?? 'No reason yet';
+// The items still without a reason, one group per order (as the website's cards).
+export function shortByOrder(rows: ShortRow[]): { order_id: number; branch_name: string; order_date: string; receiving_notes: string | null; items: ShortRow[] }[] {
+  const out = new Map<number, { order_id: number; branch_name: string; order_date: string; receiving_notes: string | null; items: ShortRow[] }>();
+  for (const r of rows) {
+    if (!out.has(r.order_id)) out.set(r.order_id, { order_id: r.order_id, branch_name: r.branch_name, order_date: r.order_date, receiving_notes: r.receiving_notes, items: [] });
+    out.get(r.order_id)!.items.push(r);
+  }
+  return [...out.values()];
+}
+// What goes to PUT /api/short-deliveries/:order — only the items given a reason (the rest can be saved later).
+export const shortAnswers = (items: ShortRow[], why: Record<number, string>, note: Record<number, string>) =>
+  items.filter((r) => why[r.item_id]).map((r) => ({ item_id: r.item_id, reason: why[r.item_id], note: (note[r.item_id] ?? '').trim() }));
+
+// Returns from a branch to the warehouse or factory: the branch sends with a reason and photos, the manager confirms what arrived.
+export const RETURN_REASON: Record<string, string> = { NOT_NEEDED: 'Not needed', WRONG_ITEM: 'Wrong item', DAMAGED: 'Damaged', OTHER: 'Other' };
+export const RETURN_STATE: Record<string, [string, Tone]> = { SENT: ['On its way', 'info'], RECEIVED: ['Received', 'ok'], REFUSED: ['Refused', 'bad'], CANCELLED: ['Cancelled', 'bad'] };
+export interface ReturnLine { item_id: number; item_code: string; item_name: string; item_name_ar: string | null; unit: string; quantity: number; received_quantity: number | null }
+export interface BranchReturn {
+  id: number; branch_id: number; warehouse_id: number; status: string; reason: string; note: string | null; created_at: string; created_by_name: string;
+  decided_at: string | null; decided_by_name: string | null; decide_note: string | null; branch_name: string; source_name: string; source_code: string;
+  lines: ReturnLine[]; photo_ids: number[];
+}
+// A line of a received return that arrived in a different quantity than was sent.
+export const returnShort = (l: ReturnLine) => l.received_quantity != null && l.received_quantity !== l.quantity;
+// What the manager typed as arrived: empty means nothing arrived; whole numbers only.
+export function readArrived(lines: ReturnLine[], v: Record<string, string>): { received: { item_id: number; quantity: number }[]; bad: number; units: number } {
+  let bad = 0;
+  const received = lines.map((l) => { const q = parseQty(v['q' + l.item_id] ?? String(l.quantity)); if (Number.isNaN(q)) bad++; return { item_id: l.item_id, quantity: Number.isNaN(q) ? 0 : q }; });
+  return { received, bad, units: received.reduce((a, x) => a + x.quantity, 0) };
+}
+
+// Monthly stock counts of the branches (GET /api/branch-stock/count-board): who counted this month and who did not.
+export interface CountBoard { month: string; branches: { id: number; branch_name: string; count_date: string | null; count_id: number | null; items: number | null; created_by_name: string | null }[]; counted: number; missing: number }
+export const prevMonth = (ym: string) => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+export const nextMonth = (ym: string) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+
 // The website's screens that open natively, with their parameters: '#/orders/12' → the order page, and so on.
 // Returns null for a screen that still opens the website.
 export type NativeRoute = { pathname: string; params?: Record<string, string> };
@@ -229,6 +279,7 @@ export function ordersRoute(href: string, role: string | undefined): NativeRoute
     if (path === '#/order') return { pathname: '/orders' };
     if (path === '#/order/new') return { pathname: '/orders/day', params: query.date ? { date: query.date, isNew: '1' } : { isNew: '1' } };
     if ((m = /^#\/order\/day\/(\d{4}-\d{2}-\d{2})$/.exec(path))) return { pathname: '/orders/day', params: { date: m[1] } };
+    if (path === '#/order/urgent') return { pathname: '/orders/urgent' };
     if ((m = /^#\/order\/(\d+)$/.exec(path))) return { pathname: '/orders/[id]', params: { id: m[1], edit: '1' } };
     if (path === '#/receiving') return { pathname: '/orders/receiving' };
     if ((m = /^#\/receive\/(\d+)$/.exec(path))) return { pathname: '/orders/receive/[id]', params: { id: m[1] } };
@@ -238,5 +289,7 @@ export function ordersRoute(href: string, role: string | undefined): NativeRoute
     if ((m = /^#\/orders\/(\d+)$/.exec(path))) return { pathname: '/orders/[id]', params: { id: m[1] } };
   }
   if (role === 'WAREHOUSE_MANAGER' && path === '#/picking') return { pathname: '/orders/picking', params: query };
+  if (role === 'WAREHOUSE_MANAGER' && path === '#/short-deliveries') return { pathname: '/orders/short' };
+  if (role === 'WAREHOUSE_MANAGER' && path === '#/returns') return { pathname: '/orders/returns' };
   return null;
 }
