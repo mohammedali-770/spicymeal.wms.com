@@ -44,6 +44,7 @@ test('the TV app page has a short address, one download button in each language,
       assert.ok(html.includes('Download the app') && html.includes('تحميل التطبيق'), `${url} has both languages`);
       assert.equal(html.match(/href="\/tv\.apk"/g).length, 2);
       assert.equal(html.match(/autofocus/g).length, 1, 'the remote starts on the first button');
+      assert.equal(html.match(/>[^<]*Safety Guard[^<]*Auto Launch Permission/g).length, 2, 'the extra step of a TCL TV, in each language');
       assert.ok(!html.includes('<script'), 'no code on the page');
     }
     for (const url of ['/tv.apk', '/Tv.apk']) {

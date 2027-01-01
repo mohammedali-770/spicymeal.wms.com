@@ -789,7 +789,7 @@ Marketing → Menu Screens.
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
   screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
-  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A TCL TV also shows the step in TCL's own Safety Guard app, which holds the start back until First Taste Co is allowed there; `/tv` says it too. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
 - **Updates of the TV app, from the ERP itself** (`src/msapp.js`, table `ms_apps`; tab **TV app**; `mobile/src/lib/tv-update.ts`).
   The administrator uploads a new install file (`.apk`) once. The page reads its version in the browser
   (`public/apkinfo.js`) and refuses a file of another app, one that cannot update itself, or one that is not newer. The

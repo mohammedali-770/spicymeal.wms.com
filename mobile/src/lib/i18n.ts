@@ -2045,6 +2045,7 @@ const AR: Record<string, string> = {
   'Open by itself after a power cut': 'فتح التطبيق وحده بعد انقطاع الكهرباء',
   'Not allowed yet. On this device open Settings, Apps, Special app access, Display over other apps, and allow First Taste Co.': 'لم يُسمح بعد. افتح في هذا الجهاز: الإعدادات، ثم التطبيقات، ثم الوصول الخاص للتطبيقات، ثم العرض فوق التطبيقات الأخرى، واسمح لتطبيق First Taste Co.',
   'Done. The app opens by itself after a power cut.': 'تم. سيفتح التطبيق وحده بعد انقطاع الكهرباء.',
+  'On a TCL TV, one more step: open the app Safety Guard on the TV, then Permission Shield, then Auto Launch Permission. Set Auto Manager to Closed and First Taste Co to Opened.': 'في تلفاز TCL خطوة أخيرة: افتح تطبيق Safety Guard في التلفاز، ثم Permission Shield، ثم Auto Launch Permission. اجعل Auto Manager على Closed، وFirst Taste Co على Opened.',
   // TV mode: the app's own updates
   'Search for updates': 'البحث عن تحديثات',
   'Update now': 'تحديث الآن',
