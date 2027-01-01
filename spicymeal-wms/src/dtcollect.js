@@ -69,7 +69,7 @@ function storeDay(db, op_date) {
   if (!run || run.status !== 'OK' || Date.parse(run.started_at) < R.slotAt(op_date, '01:00')) return null;
   const any = db.prepare("SELECT SUM(CASE WHEN origin='SYNC' THEN 1 ELSE 0 END) synced, SUM(CASE WHEN origin<>'SYNC' THEN 1 ELSE 0 END) other FROM lw_orders WHERE cal_date=?").get(op_date);
   if (!Number(any.synced) || Number(any.other)) return null;
-  const unread = db.prepare("SELECT order_type_raw order_type, source FROM lw_orders WHERE cal_date=? AND detail_at IS NULL AND source IN ('LWAPI','DELIVERECT')").all(op_date);
+  const unread = db.prepare(`SELECT order_type_raw order_type, source FROM lw_orders WHERE cal_date=? AND detail_at IS NULL AND source IN (${R.DETAIL_SOURCES_SQL})`).all(op_date);
   if (unread.some((o) => R.needsDetail(o))) return null;
   return { db, run, failed: new Set(), listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
 }

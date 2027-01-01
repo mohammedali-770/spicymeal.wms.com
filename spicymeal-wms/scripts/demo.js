@@ -373,7 +373,7 @@ SB.buildSchedule(db, admin, { kind: 'CALLCENTER', base_id: oc.base_id, start: oc
   GL.sync(db, { force: true });
   const gl = (k) => db.prepare('SELECT id FROM gl_accounts WHERE sys_key=?').get(k).id;
   const bank = gl(`BANK:${account.id}`);
-  const open = (d) => (S.isLocked(db, d) ? `${MON}-01` : d); // nothing is recorded in a closed month
+  const open = (d) => (d < `${MON}-01` ? `${MON}-01` : d); // nothing is recorded before this month (on its first days "3 days ago" would be: a closed month, or earlier than the invoice and top-up dated the 1st)
   const catId = (n) => db.prepare('SELECT id FROM expense_categories WHERE name_en=?').get(n).id;
   // money paid in by the owners, so the balance sheet has equity (written by the CFO, so it posts at once)
   GL.createJournal(db, cfo, { kind: 'OPENING', date: `${MON}-01`, memo: t('TEST Capital paid into the bank', 'تجربة – رأس مال مودع في البنك'), lines: [

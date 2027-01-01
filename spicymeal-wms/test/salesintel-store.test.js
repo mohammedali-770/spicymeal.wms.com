@@ -57,6 +57,7 @@ test('classification: order types exact, channels from one rule table, statuses 
   assert.deepEqual(S.channelOf({ source: 'LAZYWAITPOS' }, rules), ['In-store POS', 'In-store POS']);
   assert.deepEqual(S.channelOf({ source: 'LWAPI', orderId: 'CC103569' }, rules), ['Call center', 'Call center']);
   assert.deepEqual(S.channelOf({ source: 'LWAPI', orderNumber: '#55' }, rules), ['LazyWait API (other)', 'LazyWait API (other)']);
+  assert.deepEqual(S.channelOf({ source: 'Spicy Meal App', orderNumber: '#55' }, rules), ['LazyWait API (other)', 'Spicy Meal App']);
   assert.deepEqual(S.channelOf({ source: 'LW_CC' }, rules), ['Call center', 'Call center']);
   assert.deepEqual(S.channelOf({ source: 'Locate' }, rules), ['Delivery apps', 'Locate']);
   assert.deepEqual(S.channelOf({ source: 'DELIVERECT', payLabels: ['Online - HungerStation'] }, rules), ['Delivery apps', 'HungerStation']);

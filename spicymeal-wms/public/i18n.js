@@ -5561,7 +5561,7 @@ const AR = {
   'App': 'التطبيق',
   'Where orders came from': 'مصدر الطلبات',
   'LazyWait source': 'مصدر LazyWait',
-  'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps': 'LAZYWAITPOS = الكاشير؛ LWAPI = تطبيق LazyWait ومركز الاتصال؛ DELIVERECT = تطبيقات التوصيل',
+  'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps; Spicy Meal App = our own app': 'LAZYWAITPOS = الكاشير؛ LWAPI = تطبيق LazyWait ومركز الاتصال؛ DELIVERECT = تطبيقات التوصيل؛ Spicy Meal App = تطبيقنا',
   'Not available: delivery times, routes and driver ratings. LazyWait’s order list has no driver ID, timeline or location.': 'غير متاح: أوقات التوصيل والمسارات وتقييم المندوبين. قائمة طلبات LazyWait بلا رقم مندوب أو تسلسل زمني أو موقع.',
   'Business day': 'يوم العمل',
   'Click a day for its orders.': 'اضغط على يوم لعرض طلباته.',

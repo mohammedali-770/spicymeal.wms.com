@@ -572,7 +572,7 @@ async function siDelivery(q) {
       'Paid orders whose order type is a driver’s name. First and last seen cover all history. Click a driver for the days.')}
     <div class="grid2">
       ${siCard('Delivery apps', siTable('si-t-apps', [{ k: 'channel', l: 'App', t: 'text' }, { k: 'paid', l: 'Paid orders', t: 'n' }, { k: 'v', l: 'Gross sales (SAR)', t: 'sar' }, { k: 'branches', l: 'Branches', t: 'n' }], r.apps, { name: 'delivery_apps' }))}
-      ${siCard('Where orders came from', siTable('si-t-src', [{ k: 'source', l: 'LazyWait source', t: 'text' }, { k: 'n', l: 'Paid orders', t: 'n' }], r.sources, { name: 'order_sources' }), 'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps')}
+      ${siCard('Where orders came from', siTable('si-t-src', [{ k: 'source', l: 'LazyWait source', t: 'text' }, { k: 'n', l: 'Paid orders', t: 'n' }], r.sources, { name: 'order_sources' }), 'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps; Spicy Meal App = our own app')}
     </div>
     <div class="note"><span>Not available: delivery times, routes and driver ratings. LazyWait’s order list has no driver ID, timeline or location.</span></div>`;
   return { period: P, html };

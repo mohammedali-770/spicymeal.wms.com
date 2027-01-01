@@ -4589,7 +4589,7 @@ const AR: Record<string, string> = {
   'Discount names are not part of the LazyWait order data the ERP reads, so they are not shown.': 'أسماء الخصومات ليست ضمن بيانات طلبات LazyWait التي يقرؤها النظام، لذلك لا تُعرض.',
   'The first four tiles count by order type; delivery-app orders count by channel, so they overlap with delivery orders.': 'المربعات الأربعة الأولى تَعُدّ حسب نوع الطلب؛ وطلبات تطبيقات التوصيل تُعدّ حسب القناة، لذلك تتداخل مع طلبات التوصيل.',
   'Where orders came from': 'مصدر الطلبات',
-  'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps': 'LAZYWAITPOS = الكاشير؛ LWAPI = تطبيق LazyWait ومركز الاتصال؛ DELIVERECT = تطبيقات التوصيل',
+  'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps; Spicy Meal App = our own app': 'LAZYWAITPOS = الكاشير؛ LWAPI = تطبيق LazyWait ومركز الاتصال؛ DELIVERECT = تطبيقات التوصيل؛ Spicy Meal App = تطبيقنا',
   'Not available: delivery times, routes and driver ratings. LazyWait’s order list has no driver ID, timeline or location.': 'غير متاح: أوقات التوصيل والمسارات وتقييم المندوبين. قائمة طلبات LazyWait بلا رقم مندوب أو تسلسل زمني أو موقع.',
   'Customers are counted only by a key made from their mobile number on the server (a one-way code). No names or phone numbers are stored in these figures or shown here. Orders without a valid Saudi mobile have no key; one test number sent by a delivery app is left out.': 'يُحسب العملاء فقط بمفتاح يُصنع من رقم الجوال على الخادم (رمز باتجاه واحد). لا تُحفظ أسماء أو أرقام هواتف في هذه الأرقام ولا تُعرض هنا. الطلبات بلا جوال سعودي صالح ليس لها مفتاح؛ ورقم تجريبي أرسله تطبيق توصيل مستبعد.',
   'Customers by month': 'العملاء حسب الشهر',
