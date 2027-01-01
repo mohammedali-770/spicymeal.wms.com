@@ -162,7 +162,11 @@ function usePowerOn() {
   return { missing, asked, ask: () => { setAsked(true); void askToOpenItself(); } };
 }
 type PowerOn = ReturnType<typeof usePowerOn>;
+// TCL's own guard app holds an app back from starting by itself, whatever Android allowed, and no app can read or change
+// that. So a TCL TV is told where to allow it, also when Android's own setting was done before.
+const GUARDED = Platform.OS === 'android' && /^tcl$/i.test(Device.brand || Device.manufacturer || '');
 function PowerOnNote({ power, t }: { power: PowerOn; t: Tr }) {
+  if (GUARDED && power.missing === false) return <Note tone="warn">{t('On a TCL TV, one more step: open the app Safety Guard on the TV, then Permission Shield, then Auto Launch Permission. Set Auto Manager to Closed and First Taste Co to Opened.')}</Note>;
   if (!power.asked) return null;
   return power.missing
     ? <Note tone="warn">{t('Not allowed yet. On this device open Settings, Apps, Special app access, Display over other apps, and allow First Taste Co.')}</Note>
