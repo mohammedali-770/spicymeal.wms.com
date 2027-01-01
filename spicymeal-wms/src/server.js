@@ -91,6 +91,7 @@ const IGP = require('./igpublish');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
 const SOCP = require('./socialpages');
+const SOCB = require('./socialbranches');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
@@ -1221,6 +1222,9 @@ route('PUT', '/api/social/knowledge/:id', IGR, ({ db, user, params, body }) => S
 route('POST', '/api/social/knowledge/:id/check', IGR, ({ db, user, params }) => SOCK.checkEntry(db, user, params.id));
 // the public information pages (/info/<subject>): written here, read by anyone and by the AI
 route('GET', '/api/social/pages', IGR, ({ db, user }) => SOCP.list(db, user));
+route('POST', '/api/social/pages', IGR, ({ db, user, body }) => SOCP.add(db, user, body));
+route('POST', '/api/social/pages/fill', IGR, ({ db, user }) => SOCP.fill(db, user));
+route('DELETE', '/api/social/pages/:slug', IGR, ({ db, user, params }) => SOCP.remove(db, user, params.slug));
 route('PUT', '/api/social/pages/:slug', IGR, ({ db, user, params, body }) => SOCP.save(db, user, params.slug, body));
 route('DELETE', '/api/social/knowledge/:id', IGR, ({ db, user, params }) => SOCK.removeEntry(db, user, params.id));
 route('GET', '/api/social/results', IGR, ({ db, user, query }) => SOCK.results(db, user, query));
@@ -1827,6 +1831,8 @@ function createServer({ dbFile, timers = true }) {
       const social = left() > 10e3 ? SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e)) : null;
       // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
       const mailed = left() > 10e3 ? RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e)) : null;
+      // the branches and their hours from the ordering app, for the public pages and the AI (nothing until its address is set)
+      const places = left() > 10e3 ? SOCB.refresh(db).then((r) => { if (r) changes += 1; }).catch((e) => failMinute('Branch hours from the app', e)) : null;
       // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
       // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). See deploy/VERCEL-SUPABASE.md.
       // The sync works in pieces: it stops at its deadline (LW_BUDGET_MS, default 40 s, never past the run's own) and goes on
@@ -1867,6 +1873,7 @@ function createServer({ dbFile, timers = true }) {
       if (posts) await posts;
       if (social) await social;
       if (mailed) await mailed;
+      if (places) await places;
     } finally { PROB.beat(db, 'minute'); }
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
@@ -1951,7 +1958,7 @@ function createServer({ dbFile, timers = true }) {
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
-      const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
+      const info = /^\/info(?:\/([a-z0-9-]{1,40}))?\/?$/.exec(url.pathname);
       if (info) {
         try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
         catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }

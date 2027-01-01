@@ -107,6 +107,10 @@ The Spicy Meal App screens read the customer app's own Supabase project. Set, on
 code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
 mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
 
+`SMA_SUPABASE_URL` with `SMA_PUBLIC_KEY` (the app's publishable key, `sb_publishable_...`, which every copy of the app already
+carries; not a secret, but kept out of the code) is enough for the branches and opening hours on the public pages `/info/branches`
+and `/info/hours` and in the AI's answers. It reads only what any visitor of the app may read.
+
 Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
 
 1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.

@@ -299,6 +299,8 @@ async function SocialKnowledge(main) {
       const el = pf.elements, b = { title_ar: el.title_ar.value, title_en: el.title_en.value, body_ar: el.body_ar.value, body_en: el.body_en.value, published: el.published.checked, auto_list: !!el.auto_list?.checked };
       busy($('button.primary', pf), async () => { pg = await api('PUT', `/api/social/pages/${page}`, b); page = null; toast('Saved'); draw(); });
     };
+    const pa = $('#so-page-add', main);
+    pa.onsubmit = (ev) => { ev.preventDefault(); busy($('button', pa), async () => { pg = await api('POST', '/api/social/pages', { title_ar: pa.elements.title_ar.value, title_en: pa.elements.title_en.value }); page = pg.added; toast('Saved'); draw(); $('#so-page', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }); };
     if (e) f.elements.answer.focus();
   };
   draw();
@@ -307,6 +309,8 @@ async function SocialKnowledge(main) {
     const act = b.dataset.act, id = Number(b.closest('[data-id]')?.dataset.id), k = d.entries.find((x) => x.id === id);
     if (act === 'page-edit') { page = b.dataset.slug; draw(); $('#so-page', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (act === 'page-cancel') { page = null; draw(); return; }
+    if (act === 'page-fill') { busy(b, async () => { pg = await api('POST', '/api/social/pages/fill', {}); page = null; toast('Saved'); draw(); }); return; }
+    if (act === 'page-remove') { if (await modal({ title: 'Remove this page?', body: 'Its link stops working for customers and the AI no longer uses it. The text stays in the activity log.', ok: 'Remove', okClass: 'danger' })) busy(b, async () => { pg = await api('DELETE', `/api/social/pages/${b.dataset.slug}`); if (page === b.dataset.slug) page = null; toast('Removed'); draw(); }); return; }
     if (act === 'page-copy') { try { await navigator.clipboard.writeText(b.dataset.url); toast('Link copied'); } catch { toast('Copy did not work. Select the link and copy it by hand.', true); } return; }
     if (act === 'cancel') { edit = null; draw(); }
     if (act === 'edit') { edit = id; draw(); $('#so-know', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -317,11 +321,12 @@ async function SocialKnowledge(main) {
 }
 
 // The public information pages: one per subject, read by customers at /info/<subject> and by the AI.
-const SO_PAGE_HELP = { offers: 'The offers running now and until when.', hours: 'When each branch opens and closes.', order: 'The ordering link, the phone number and the delivery rules.', menu: 'The meals and their prices.', sources: 'Where the chicken and the meat come from.' };
+const SO_PAGE_HELP = { offers: 'The offers running now and until when.', branches: 'Every branch with its area, its hours and its place on the map.', hours: 'When each branch opens and closes.', order: 'The ordering link, the phone number and the delivery rules.', menu: 'The meals and their prices.', sources: 'Where the chicken and the meat come from.' };
+const pageTitle = (p) => (LANG === 'ar' ? p.title_ar : p.title_en);
 function soPages(pg, now) {
   const origin = pg.base || location.origin, e = now ? pg.pages.find((p) => p.slug === now) : null;
-  const form = e ? `<form class="card" id="so-page"><div class="card-h"><h3>Change this page</h3><span class="badge">${e.name}</span></div><div class="card-b stack">
-      <div class="muted">${SO_PAGE_HELP[e.slug]}</div>
+  const form = e ? `<form class="card" id="so-page"><div class="card-h"><h3>Change this page</h3><span class="badge"${e.own ? ' data-noi18n' : ''}>${esc(e.name)}</span></div><div class="card-b stack">
+      ${e.own ? '' : `<div class="muted">${SO_PAGE_HELP[e.slug]}</div>`}
       <div class="grid2">
         <label class="f">Title in Arabic<input class="input" name="title_ar" maxlength="80" dir="rtl" data-noi18n value="${esc(e.title_ar)}"></label>
         <label class="f">Title in English<input class="input" name="title_en" maxlength="80" dir="ltr" data-noi18n value="${esc(e.title_en)}"></label>
@@ -334,12 +339,21 @@ function soPages(pg, now) {
       <div class="row"><button class="btn primary">Save</button><button type="button" class="btn" data-act="page-cancel">Cancel</button></div></div></form>` : '';
   return `<div class="card"><div class="card-h"><h3>Public information pages</h3></div>
       <div class="card-b muted">Customers open these pages from a link, without signing in, and the AI answers from the same text. Write each subject once and keep it up to date.</div>
+      <div class="card-b"><div class="note">${pg.branches_read_at ? `<span>The branches and their hours come from the ordering app. Change them there. Last read:</span> <span data-noi18n>${fmtTime(pg.branches_read_at)}</span>` : 'The ordering app is not connected yet, so the branches and their hours come from what Marketing wrote in the branches post.'}</div></div>
+      ${pg.to_fill ? `<div class="card-b row"><span class="grow muted">Some pages are not written yet. Fill them with the agreed text and show them to customers, then change any of them.</span><button type="button" class="btn primary" data-act="page-fill">Fill the empty pages and show them</button></div>` : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Page</th><th>Page link</th><th>Customers see it</th><th>Last changed</th><th></th></tr></thead><tbody>
-        ${pg.pages.map((p) => `<tr><td><b>${p.name}</b><div class="muted small">${SO_PAGE_HELP[p.slug]}</div></td>
+        ${pg.pages.map((p) => `<tr><td><b${p.own ? ' data-noi18n' : ''}>${esc(p.own ? pageTitle(p) : p.name)}</b>${p.own ? '' : `<div class="muted small">${SO_PAGE_HELP[p.slug]}</div>`}</td>
           <td><a href="${esc(origin + p.path)}" target="_blank" rel="noopener" data-noi18n dir="ltr">${esc(origin + p.path)}</a></td>
           <td>${p.published ? '<span class="badge b-RECEIVED">Shown</span>' : '<span class="badge b-DRAFT">Hidden</span>'}</td>
           <td>${p.updated_at ? `<span data-noi18n>${fmtDate(p.updated_at.slice(0, 10))}</span>${p.updated_by ? `<div class="muted small" data-noi18n>${esc(p.updated_by)}</div>` : ''}` : '<span class="muted">Not written yet</span>'}</td>
-          <td><div class="row"><button type="button" class="btn sm" data-act="page-edit" data-slug="${p.slug}">Change</button><button type="button" class="btn sm" data-act="page-copy" data-url="${esc(origin + p.path)}">Copy the link</button></div></td></tr>`).join('')}</tbody></table></div></div>${form}`;
+          <td><div class="row"><button type="button" class="btn sm" data-act="page-edit" data-slug="${p.slug}">Change</button><button type="button" class="btn sm" data-act="page-copy" data-url="${esc(origin + p.path)}">Copy the link</button>${p.own ? `<button type="button" class="btn sm danger" data-act="page-remove" data-slug="${p.slug}">Remove</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
+      <form class="card-b stack" id="so-page-add"><b>Add a page for another highlight</b>
+        <div class="grid2">
+          <label class="f">Title in Arabic<input class="input" name="title_ar" required maxlength="80" dir="rtl" data-noi18n></label>
+          <label class="f">Title in English<input class="input" name="title_en" required maxlength="80" dir="ltr" data-noi18n></label>
+        </div>
+        <div class="muted small">The page link is made from the English title. The page stays hidden until you write its text and show it.</div>
+        <div class="row"><button class="btn">Add the page</button></div></form></div>${form}`;
 }
 
 // ───────────────────────── AI results ─────────────────────────
