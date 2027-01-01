@@ -64,6 +64,7 @@ const HPU = require('./hrpayload');
 const SL = require('./sales');
 const DP = require('./driverpay');
 const DT = require('./drivertrack');
+const CT = require('./tower');
 const DC = require('./dtcollect');
 const LM = require('./lwmcp');
 const LY = require('./lwsync');
@@ -1038,6 +1039,12 @@ route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.rang
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
 route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
+// Delivery Control Tower: the customer deliveries still open and our trucks (src/tower.js); reads only what the ERP already stores
+route('GET', '/api/tower', DRIVERS_SEE, ({ db, user }) => CT.live(db, user, { connected: LM.configured(process.env, db) }));
+route('GET', '/api/tower/trucks', DRIVERS_SEE, ({ db, user }) => CT.trucks(db, user));
+route('GET', '/api/tower/results', DRIVERS_SEE, ({ db, user, query }) => CT.results(db, user, query));
+route('POST', '/api/tower/orders/:ref/notes', DRIVERS_SEE, ({ db, user, params, body }) => CT.addNote(db, user, params.ref, body));
+route('PUT', '/api/tower/settings', DRIVERS_SEE, ({ db, user, body }) => CT.saveSettings(db, user, body));
 // what the drivers earn per delivery, month by month: the CFO sets and approves, the administrator sees
 route('GET', '/api/drivers/pay', DRIVERS_SEE, ({ db, user, query }) => DP.sheet(db, user, query));
 route('POST', '/api/drivers/pay/drivers', [CFO], ({ db, user, body }) => DP.savePayee(db, user, null, body));

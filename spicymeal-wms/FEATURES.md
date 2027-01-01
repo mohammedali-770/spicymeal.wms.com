@@ -1093,6 +1093,29 @@ Marketing → Menu Screens.
   is caught up, and an expired paper is told once, up to 7 days after. For an exit re-entry visa, also on the day the person
   must be back.
 
+## Delivery Control Tower, CFO and administrator
+
+- **Customer deliveries still open.** One page (`#/tower`), also in the phone app, with every delivery order still open across the branches,
+  late ones first: how long it was open, who carries it (our driver or Locate), the step and the amount.
+- **From the orders the ERP already stores** (`lw_orders`, filled once an hour by the shared LazyWait sync). The page adds no reading of
+  LazyWait of its own (`src/tower.js`). It shows how things stood at the last reading, says when that was, and marks a branch whose last
+  reading is older than the others'. Minutes run from the order to that reading, so "late" means it was still open then.
+- **When a delivery is finished.** Locate: when LazyWait shows the order as delivered. Our drivers: LazyWait has no delivered time, so when
+  the order is paid in LazyWait (this includes the drive back). An order paid in our app shows no end: it is listed, never called late,
+  and leaves the page after 90 minutes.
+- **Time limits** (watch / late) are minutes since the order, and can be changed on the page. At the start: our drivers 45 and 75, Locate
+  30 and 45.
+- **What was done.** For a late order: called the branch, the driver, the customer, contacted Locate, or a note, with who and when.
+- **Branches.** Late, open, the oldest, open orders with our drivers, and money not collected yet.
+- **Results.** For up to 31 days, per branch and per hour: deliveries by our drivers and by Locate, from our app and the call centre,
+  cancelled, and never closed (still open 12 hours after the order) with the money never entered as paid. How long a delivery took is not
+  shown: readings an hour apart cannot time it.
+- **Trucks tab:** our own cars from the warehouse and the factory to the branches (the orders module, nothing from LazyWait): every stop not
+  delivered yet, late ones first, the cars with what each still has to load and deliver, and the stops delivered today. A stop is on the
+  road from its first loaded section until the driver marks it delivered or the branch confirms receiving; late after 150 minutes on the
+  road (watch 90, both changeable), and always late when the order is from an earlier day.
+- **Privacy:** the page never reads the cashier or the customer key, and the store holds no customer name, phone or address.
+
 ## Delivery Drivers (LazyWait), CFO and administrator
 
 - **Restaurant delivery drivers, not the warehouse truck drivers.** Orders per branch and per driver, hour by hour, from LazyWait.
