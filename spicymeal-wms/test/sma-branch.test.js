@@ -1,5 +1,5 @@
 'use strict';
-// A branch's details, hours, delivery areas and zone, changed from the ERP through the app's ERP account.
+// A branch's details, hours and delivery zone, changed from the ERP through the app's ERP account.
 // A fake app; no network, data made up.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,7 +13,6 @@ function setup() {
   const app = fakeApp({
     branches: [{ id: BR, name_en: 'Olaya', name_ar: 'العليا', address_en: 'Riyadh', address_ar: null, phone: '+966110000000', email: null, latitude: 24.7, longitude: 46.6,
       is_active: true, delivery_enabled: true, pickup_enabled: true, delivery_fee: 12, min_delivery_order: 30, estimated_delivery_minutes: 40 }],
-    branch_delivery_areas: [{ id: id(21), branch_id: BR, name_ar: 'العليا', name_en: 'Olaya', sort_order: 1 }, { id: id(22), branch_id: BR, name_ar: 'الملقا', name_en: null, sort_order: 2 }, { id: id(23), branch_id: BR, name_ar: 'النخيل', name_en: null, sort_order: 3 }],
   });
   return { db, admin: db.prepare("SELECT * FROM users WHERE email='admin'").get(), ...app };
 }
@@ -48,33 +47,36 @@ test('branch: hours need all seven days, and an open day needs both times', asyn
   assert.equal(args.p_days[0].closes_at, '02:00', 'past midnight is allowed');
 });
 
-test('branch: delivery areas are added, renamed, moved and deleted through the app', async () => {
+test('branch: the switches are left alone unless the form sends them (the app opens and closes a branch by itself)', async () => {
   const { db, admin, s, t } = setup();
-  await assert.rejects(B.addArea(db, admin, BR, { name_en: 'Malqa' }, s), (e) => e.status === 400 && /Arabic name/.test(e.message));
-  await B.addArea(db, admin, BR, { name_ar: 'حطين', name_en: 'Hittin' }, s);
-  assert.deepEqual(t.rpcs.at(-1), ['admin_add_delivery_area', { p_branch_id: BR, p_name_ar: 'حطين', p_name_en: 'Hittin' }]);
-  await B.moveArea(db, admin, id(23), { dir: 'up' }, s);
-  assert.deepEqual(t.branch_delivery_areas.map((a) => [a.id, a.sort_order]), [[id(21), 1], [id(22), 3], [id(23), 2]]);
-  await B.editArea(db, admin, id(22), { name_ar: 'الملقا', name_en: 'Malqa' }, s);
-  await B.deleteArea(db, admin, id(21), s);
-  assert.deepEqual(t.rpcs.at(-1), ['admin_delete_delivery_area', { p_area_id: id(21) }]);
-  assert.deepEqual(audit(db).map((r) => r.action), ['sma.area_add', 'sma.area_move', 'sma.area_edit', 'sma.area_delete']);
+  const { is_active, delivery_enabled, pickup_enabled, ...rest } = form({ delivery_fee: '14' });
+  t.branches[0].is_active = false; // closed at its hours after the page was opened
+  await B.editBranch(db, admin, BR, rest, s);
+  assert.equal(t.branches[0].delivery_fee, 14);
+  assert.equal(t.branches[0].is_active, false, 'an old page does not open it again');
+  assert.equal(t.branches[0].delivery_enabled, true);
+  await B.editBranch(db, admin, BR, { ...rest, is_active: true }, s);
+  assert.equal(t.branches[0].is_active, true);
 });
 
-test('branch: a zone file must hold one area on the map; it is sent as a polygon', async () => {
+test('branch: a zone from the map is checked, keeps its name, and is not written over somebody else\'s', async () => {
   const { db, admin, s, t } = setup();
-  const ring = [[46.6, 24.7], [46.7, 24.7], [46.7, 24.8], [46.6, 24.7]];
-  assert.throws(() => B.zoneGeometry('{nope'), /not valid GeoJSON/);
-  assert.throws(() => B.zoneGeometry({ type: 'Point', coordinates: [1, 2] }), /area/);
-  assert.throws(() => B.zoneGeometry({ type: 'Polygon', coordinates: [[[46.6, 24.7], [46.7, 24.7], [46.6, 24.7]]] }), /three corners/);
+  const ring = [[46.6, 24.7], [46.7, 24.7], [46.7, 24.8], [46.6, 24.7]], geo = { type: 'Polygon', coordinates: [ring] };
+  assert.throws(() => B.zoneGeometry({ type: 'Point', coordinates: [1, 2] }), /area on the map/);
+  assert.throws(() => B.zoneGeometry({ type: 'Polygon', coordinates: [] }), /not on the map/);
+  assert.throws(() => B.zoneGeometry({ type: 'MultiPolygon', coordinates: [[ring], [[[46.6, 24.7], [46.7, 24.7], [46.6, 24.7]]]] }), /three corners/);
   assert.throws(() => B.zoneGeometry({ type: 'Polygon', coordinates: [[[460, 24.7], [46.7, 24.7], [46.7, 24.8], [460, 24.7]]] }), /not on the map/);
-  const two = { type: 'FeatureCollection', features: [1, 2].map(() => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] } })) };
-  assert.throws(() => B.zoneGeometry(two), /exactly one/);
-  const r = await B.setZone(db, admin, BR, { geojson: JSON.stringify({ type: 'FeatureCollection', features: [two.features[0]] }) }, s);
-  assert.equal(r.points, 3);
-  assert.deepEqual(t.rpcs.at(-1), ['set_branch_delivery_zone', { p_branch_id: BR, p_geojson: { type: 'Polygon', coordinates: [ring] }, p_name: null, p_is_active: true }]);
-  await B.clearZone(db, admin, BR, s);
+  t.branch_delivery_zones = [{ id: id(60), branch_id: BR, name: 'Main', zone_geojson: geo, is_active: true }];
+  await assert.rejects(B.setZone(db, admin, BR, { geojson: geo, seen: id(59) }, s), (e) => e.status === 409);
+  await assert.rejects(B.setZone(db, admin, BR, { geojson: null, seen: null }, s), (e) => e.status === 409);
+  await assert.rejects(B.setZone(db, admin, BR, { seen: id(60) }, s), (e) => e.status === 400, 'a missing shape never clears the zone');
+  assert.equal(t.rpcs.length, 0);
+  await B.setZone(db, admin, BR, { geojson: geo, seen: id(60) }, s);
+  assert.deepEqual(t.rpcs.at(-1), ['set_branch_delivery_zone', { p_branch_id: BR, p_geojson: geo, p_name: 'Main', p_is_active: true }]);
+  assert.deepEqual(await B.setZone(db, admin, BR, { geojson: null, seen: id(60) }, s), { zone_id: null });
   assert.equal(t.rpcs.at(-1)[0], 'clear_branch_delivery_zone');
+  assert.deepEqual(audit(db).map((r) => r.action), ['sma.zone_set', 'sma.zone_clear']);
+  assert.match(audit(db)[1].details, /46\.6/, 'the shape that was there is kept in the change log');
 });
 
 test('branch: one with orders cannot be deleted', async () => {

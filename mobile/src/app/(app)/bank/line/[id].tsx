@@ -11,7 +11,7 @@ import { sendDupAware } from '@/components/PayUi';
 import { SearchBox } from '@/components/StockUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
-import { BK_KIND, BK_STATUS, sugText, type BankLine, type Suggestion } from '@/lib/bank-core';
+import { BK_HOW, BK_KIND, BK_STATUS, sugText, type BankLine, type Suggestion } from '@/lib/bank-core';
 import { sarIn } from '@/lib/buy-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { sar } from '@/lib/me-core';
@@ -35,16 +35,21 @@ export default function BankLineScreen() {
   const live = l.matches.filter((m) => !m.undone_at), undone = l.matches.filter((m) => m.undone_at);
   const [w, tone] = BK_STATUS[l.status] ?? [l.status, 'plain'];
   const reasonSheet = (title: string, intro: string, ok: string, done: string, path: string, danger = true, label = 'Reason') => setSheet({
-    title: t(title), intro: t(intro), ok: t(ok), danger, done, fields: [{ name: 'reason', label: t(label), kind: 'long', required: true }],
+    title: t(title), intro: intro.split('\n').map((x) => t(x)).join('\n'), ok: t(ok), danger, done, fields: [{ name: 'reason', label: t(label), kind: 'long', required: true }],
     save: async (v) => { await api('POST', path, { reason: v.reason }); },
   });
   const confirm = (title: string, body: string, ok: string, done: string, path: string, data: object) => setSheet({
-    title: t(title), intro: body, ok: t(ok), done, fields: [], save: async () => { await sendDupAware('POST', path, data, setSheet, done, t); },
+    title: t(title), intro: body, ok: t(ok), done, fields: [], save: async () => { const x = await sendDupAware<{ waiting?: boolean }>('POST', path, data, setSheet, done, t); if (x?.waiting) return t('Saved. The payment waits for the CFO to confirm it.'); },
   });
   const match = (s: Suggestion) => {
     if (s.kind === 'REQUEST' || s.kind === 'REQUEST_PAID') {
       const more = s.kind === 'REQUEST' ? `${t('The request will be marked paid on')} ${fmtDate(l.txn_date)}${t(', from this bank account, with the bank\'s reference. Its invoices show as paid.')}` : t('The request is already marked paid. This only ties it to the bank line.');
       confirm('Match to this payment request?', `${s.number} · ${s.payee} · SAR ${sar(s.total_h ?? 0)}\n\n${more}`, 'Match', s.kind === 'REQUEST' ? 'Matched — request marked paid' : 'Matched', `/api/bank/lines/${l.id}/match-request`, { pr_id: s.pr_id });
+    } else if (s.kind === 'TRANSFER') {
+      confirm('The same money, moved between our accounts?', `${s.code} · ${s.account_name} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date ?? '')}\n\n${t('Both lines are finished, and the books get one entry: from the one bank account to the other.')}`, 'Pair them', 'Paired', '/api/bank/transfers',
+        out ? { out_line_id: l.id, in_line_id: s.line_id } : { out_line_id: s.line_id, in_line_id: l.id });
+    } else if (s.kind === 'GOV_FEE') {
+      confirm('This line paid this government fee?', `${s.code} · ${s.category} · ${s.description} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date ?? '')}\n\n${t('The fee is posted to the books as paid from this bank account, and the line is finished.')}`, 'Match', 'Matched — fee posted', `/api/bank/lines/${l.id}/match-fee`, { fee_id: s.fee_id });
     } else if (s.kind === 'RECEIPT') {
       confirm('Match to this money received?', `${s.number} · ${s.customer_name} · SAR ${sar(s.amount_h)} · ${fmtDate(s.receipt_date ?? '')}\n\n${t('It is already recorded. It moves into this bank account in the books.')}`, 'Match', 'Matched', `/api/bank/lines/${l.id}/match-customer`, { receipt_id: s.receipt_id });
     } else if (s.kind === 'INVOICE' || s.kind === 'CUSTOMER') {
@@ -58,7 +63,7 @@ export default function BankLineScreen() {
       setSheet({ title: t('Match and record the payment'), ok: t('Match'), done: 'Matched — payment recorded',
         intro: `${s.code} · ${s.name}${s.payee ? ` · ${s.payee}` : ''}\n${t('A payment dated')} ${fmtDate(l.txn_date)} ${t('will be recorded on this due payment.')}\n${t('Still to pay on the due payment (SAR)')}: ${sar(s.outstanding_h ?? 0)}`,
         fields: [{ name: 'amount', label: t('Amount (SAR)'), kind: 'decimal', required: true, value: sarIn(s.amount_h) }],
-        save: async (v) => { await sendDupAware('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount }, setSheet, 'Matched — payment recorded', t); } });
+        save: async (v) => { const x = await sendDupAware<{ waiting?: boolean }>('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount }, setSheet, 'Matched — payment recorded', t); if (x?.waiting) return t('Saved. The payment waits for the CFO to confirm it.'); } });
     }
   };
   const canMatch = l.can_edit && !l.aside_at && !l.booked_kind && l.available_h > 0;
@@ -87,6 +92,13 @@ export default function BankLineScreen() {
           <Info k={t('Description')}>{l.description}</Info>
         </Card>
         {l.source === 'IMPORT' && l.import_id ? <Button small kind="plain" icon="document-text-outline" label={t('Open the import')} onPress={() => router.push({ pathname: '/bank/imports', params: { id: String(l.import_id) } })} /> : null}
+        {l.transfer ? (
+          <Card title={t('Transfer between our accounts')} bodyStyle={{ paddingVertical: 0 }}>
+            <Line onPress={() => router.push({ pathname: '/bank/line/[id]', params: { id: String(l.transfer!.other.id) } })} title={`${l.transfer.other.code} · ${l.transfer.other.account_name}`}
+              sub={[`${t(l.transfer.side === 'OUT' ? 'This money arrived in' : 'This money left')} ${l.transfer.other.account_name} · ${fmtDate(l.transfer.other.txn_date)}`, l.transfer.other.description.slice(0, 80), `${t(BK_HOW[l.transfer.how] ?? l.transfer.how)} · ${l.transfer.made_by_name ?? ''} ${fmtDateTime(l.transfer.made_at)}`].join('\n')}
+              right={l.can_edit ? <Button small kind="plain" label={t('Undo')} onPress={() => reasonSheet('Undo this pairing?', 'Both lines go back to waiting, and the entry in the books is removed.', 'Undo', 'Pairing undone', `/api/bank/transfers/${l.transfer!.id}/undo`)} /> : undefined} />
+          </Card>
+        ) : null}
         {live.length ? (
           <Card title={t('Matched to')} bodyStyle={{ paddingVertical: 0 }}>
             {live.map((m) => (
@@ -94,7 +106,7 @@ export default function BankLineScreen() {
                 sub={[m.payee, `${t('Paid on')} ${fmtDate(m.paid_date)}`, `${m.by_name} · ${fmtDateTime(m.matched_at)}${m.created_payment ? ` · ${t('payment recorded from this line')}` : ''}`].filter(Boolean).join('\n')}
                 right={<>
                   <T weight="700">{sar(m.amount_h)}</T>
-                  {l.can_edit ? <Button small kind="plain" label={t('Undo the match')} onPress={() => reasonSheet('Undo this match?', 'Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.', 'Undo the match', 'Match undone', `/api/bank/matches/${m.id}/undo`)} /> : null}
+                  {l.can_edit ? <Button small kind="plain" label={t('Undo the match')} onPress={() => reasonSheet('Undo this match?', 'Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.\nA payment that was in the books only because of this bank line waits for the CFO again.', 'Undo the match', 'Match undone', `/api/bank/matches/${m.id}/undo`)} /> : null}
                 </>} />
             ))}
           </Card>
@@ -163,7 +175,7 @@ export default function BankLineScreen() {
         </View>
         <View style={{ height: space.xl }} />
       </ScrollView>
-      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); void r.refetch(); Alert.alert(t(msg)); }} />
+      <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg, note) => { setSheet(null); void r.refetch(); Alert.alert(note ?? t(msg)); }} />
     </Screen>
   );
 }

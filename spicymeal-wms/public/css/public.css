@@ -1,4 +1,4 @@
-/* SpicyMeal ERP: the pages anyone can open without signing in: /privacy and /support (needed by the App Store), and the
+/* SpicyMeal ERP: the pages anyone can open without signing in: /privacy and /support (needed by the App Store), /tv, and the
    customer information pages /info/<subject> written in the Customer Inbox.
    Colours, type and cards come from tokens.css, base.css and components.css. */
 .pub-top { padding-top: env(safe-area-inset-top); background: var(--onyx); color: var(--on-onyx); }
@@ -13,7 +13,7 @@
 .pub .card { margin-top: var(--sp-4); }
 .pub .card-b { font-size: var(--t-md); line-height: 1.65; }
 .pub .card-b > :last-child { margin-bottom: 0; }
-.pub ul { margin: 0 0 var(--sp-3); padding-inline-start: 20px; }
+.pub ul, .pub ol { margin: 0 0 var(--sp-3); padding-inline-start: 20px; }
 .pub li + li { margin-top: 6px; }
 .pub dl { margin: 0; }
 .pub dt { font-weight: 600; }

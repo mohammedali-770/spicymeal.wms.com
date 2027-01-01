@@ -15,6 +15,7 @@ const WORDS = {
   ar: { other: 'English', join: 'افتح بطاقتك', lead: (p) => `كل ${p.need === 2 ? 'ختمين' : arStamps(p.need)} تعطيك: ${p.reward_ar}.`, name: 'الاسم الأول', optional: 'اختياري', phone: 'رقم الجوال', hint: 'مثال: 05XXXXXXXX', open: 'افتح البطاقة',
     keep: 'نحفظ رقم جوالك مشفّرًا لنعرف بطاقتك عند الطلب، ونحفظ أختامك فقط. لا نرسل لك عروضًا بسبب هذه البطاقة، ويمكنك حذفها في أي وقت من صفحتها.', privacy: 'سياسة الخصوصية',
     rules: 'كيف تعمل', rule: (p, min) => [`أبرز البطاقة أو أعطِ رقم جوالك للكاشير عند الطلب.`, min ? `كل طلب من ${min} ريال فأكثر يعطيك ختمًا، وبحد أقصى ${arStamps(p.day_max)} في اليوم.` : `كل طلب يعطيك ختمًا، وبحد أقصى ${arStamps(p.day_max)} في اليوم.`, `تبقى المكافأة صالحة ${arDays(p.valid_days)} بعد اكتمال البطاقة.`],
+    taken: 'تم. بطاقتك محفوظة بهذا الرقم. لعرضها على جوالك أعطِ رقمك للكاشير في الفرع.',
     errors: { PHONE: 'اكتب رقم جوال سعودي صحيح، مثل 05XXXXXXXX.', HAS_CARD: 'لهذا الرقم بطاقة من قبل. اطلب من الكاشير في الفرع أن يفتحها لك من جديد.', BUSY: 'فُتحت بطاقات كثيرة من هذا الاتصال خلال ساعة. حاول بعد قليل، أو اطلب من الكاشير أن يفتحها لك.' },
     off: 'البطاقة غير متاحة الآن', offText: 'اسأل فرعنا عن العروض المتوفرة.', gone: 'لم نجد هذه البطاقة', goneText: 'قد تكون حُذفت أو استُبدلت ببطاقة جديدة. اسأل الكاشير في الفرع.', hello: (n) => `أهلًا ${n}`, count: (n, all) => (all === 2 ? `${n} من ختمين` : `${n} من ${all} ${arWord(all, 'أختام', 'ختمًا', 'ختم')}`),
     left: (n) => `باقٍ ${arStamps(n)} على مكافأتك.`, ready: 'مكافأة جاهزة لك', until: (d) => `صالحة حتى ${d}`, use: 'أبرز هذه الصفحة للكاشير عند الطلب.', show: 'أبرز هذا الرمز للكاشير', code: 'رمز البطاقة',
@@ -22,6 +23,7 @@ const WORDS = {
   en: { other: 'العربية', join: 'Open your card', lead: (p) => `${p.need} stamps bring you: ${p.reward_en}.`, name: 'First name', optional: 'optional', phone: 'Mobile number', hint: 'Example: 05XXXXXXXX', open: 'Open the card',
     keep: 'We keep your mobile number encrypted, to find your card when you order, and your stamps. This card brings you no offers by message, and you can delete it at any time on its page.', privacy: 'Privacy policy',
     rules: 'How it works', rule: (p, min) => ['Show the card, or give the cashier your mobile number, when you order.', `${min ? `Every order of ${min} riyals or more` : 'Every order'} gives a stamp, at most ${p.day_max === 1 ? 'one' : p.day_max} a day.`, `A reward can be used for ${p.valid_days === 1 ? 'one day' : `${p.valid_days} days`} after the card is full.`],
+    taken: 'Done. Your card is kept under this number. To see it on your phone, give your number to the cashier at the branch.',
     errors: { PHONE: 'Type a Saudi mobile number, like 05XXXXXXXX.', HAS_CARD: 'This number already has a card. Ask the cashier at the branch to open it for you again.', BUSY: 'Many cards were opened from this connection in the last hour. Try again later, or ask the cashier to open one for you.' },
     off: 'The card is not available now', offText: 'Ask our branch about the offers of today.', gone: 'We could not find this card', goneText: 'It may have been deleted, or replaced by a new one. Ask the cashier at the branch.', hello: (n) => `Welcome, ${n}`, count: (n, all) => `${n} of ${all} stamps`,
     left: (n) => (n === 1 ? 'One more stamp until your reward.' : `${n} more stamps until your reward.`), ready: 'A reward is ready for you', until: (d) => `Valid until ${d}`, use: 'Show this page to the cashier when you order.', show: 'Show this code to the cashier', code: 'Card code',
@@ -65,6 +67,9 @@ function joinPage(db, { l, b, error = null, back = {} } = {}) {
   const lang = langOf(l), w = WORDS[lang], p = T.program(db), on = p && p.active && C.keysConfigured(), from = /^[A-Za-z0-9_-]{1,20}$/.test(String(b || '')) ? b : '';
   const url = (x) => `/card?l=${x}${from ? `&b=${from}` : ''}`;
   if (!on || error === 'OFF') return { status: 200, html: shell(lang, w.off, `<h1>${w.off}</h1><p class="muted">${w.offText}</p>`, url) };
+  // a number that already has a card gets the same quiet answer as a new one would from the cashier: the page never tells a
+  // stranger whether a number is a customer (the cashier opens the card for the real owner)
+  if (error === 'HAS_CARD') return { status: 200, html: shell(lang, p[`name_${lang}`], `<h1>${esc(p[`name_${lang}`])}</h1><div class="card"><div class="card-b"><p>${esc(w.taken)}</p></div></div>${rules(w, p)}`, url) };
   const err = error ? w.errors[error] : null, onPhone = err && error !== 'BUSY';
   return { status: err ? 400 : 200, html: shell(lang, p[`name_${lang}`], `<h1>${esc(p[`name_${lang}`])}</h1><p class="muted">${esc(w.lead(p))}</p>
     <form method="post" action="${esc(url(lang))}" class="card"><div class="card-b stack">

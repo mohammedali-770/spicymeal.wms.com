@@ -32,7 +32,9 @@ const refreshBtn = () => (canBook() ? '<button class="btn" id="bk-refresh" type=
 const wireRefresh = (main) => { const b = $('#bk-refresh', main); if (b) b.onclick = () => refreshBooks(b); };
 
 // Where an automatic entry came from, as a link to that record (when there is a screen for it).
-function sourceLink(e) {
+// the address of the record behind an automatic entry, or '' when this login has no screen for it
+function sourceLink(e) { const h = sourceHref(e); return hasScreen(h) ? h : ''; }
+function sourceHref(e) {
   if (e.journal_id) return `#/journals/${e.journal_id}`;
   const [k, a] = String(e.source || '').split(':');
   return ({ SOI: '#/opening-balances', SR: `#/invoices/${a}`, PRV: `#/requests/${a}`, PRP: `#/requests/${a}`, MJ: `#/maintenance/${a}`, MP: '#/maint-costs', RO: `#/due-payments/${a}`, ROS: `#/due-payments/${a}`, RPO: `#/recurring/${a}`, RPS: `#/recurring/${a}`, BL: `#/bank/lines/${a}`, PC: '#/petty',
@@ -48,7 +50,7 @@ const sourceLabel = (e) => (e.journal_id || e.kind !== 'AUTO' ? GL_KIND_LABEL[e.
 async function BooksHome(main) {
   const r = await GET('/api/gl/dashboard');
   const k = r.kpi, tm = r.this_month, lm = r.last_month;
-  const tile = (v, l, href, hot) => `<a class="card tile money-t ${hot ? 'hot' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  const tile = (v, l, href, hot) => (hasScreen(href) ? `<a class="card tile money-t ${hot ? 'hot' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>` : `<div class="card tile money-t ${hot ? 'hot' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`);
   main.innerHTML = head('Books Dashboard', `<span>Worked out from the books</span> · <span data-noi18n>${fmtDate(r.today)}</span>`, `${refreshBtn()}<a class="btn primary" href="#/balance-sheet">Balance Sheet</a><a class="btn" href="#/profit-loss">Profit &amp; Loss</a>`) + `<div class="stack">
     ${salesNote(r.sales_link)}
     <div class="tiles">
@@ -325,6 +327,7 @@ async function JournalDetail(main, { id }) {
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Account</th><th>Branch</th><th>Note</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
       ${j.lines.map((l) => `<tr><td data-noi18n>${esc(accLabel(l))}</td><td data-noi18n>${esc(l.branch_name || '')}</td><td data-noi18n>${esc([l.party_name, l.memo].filter(Boolean).join(' · '))}</td><td class="num">${l.amount_h > 0 ? amt(l.amount_h) : ''}</td><td class="num">${l.amount_h < 0 ? amt(-l.amount_h) : ''}</td></tr>`).join('')}
       <tr class="total"><td colspan="3"><b>Total</b></td><td class="num"><b>${amt(dr)}</b></td><td class="num"><b>${amt(dr)}</b></td></tr></tbody></table></div></div></div>`;
+  addHistory(main, 'gl_journal', j.id);
   wireExport(main, '', () => []);
   const act = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   act('#jv-post', (b) => busy(b, async () => { await api('POST', `/api/gl/journals/${id}/decide`, { approve: true }); toast('Journal posted'); router(); }));
@@ -389,7 +392,9 @@ async function BankBook(main) {
   const [r, o] = await Promise.all([GET('/api/gl/bank'), bkOpts()]);
   const can = canBook();
   const other = (a) => a.grp !== 'CASH' || !String(a.sys_key || '').startsWith('BANK:');
-  main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? '<button class="btn" id="rule-new">New rule</button>' : '') + `<div class="stack">
+  const anbRules = ['POS MD_MR_FEE', 'POS MD_VAT', 'POS MD_'].filter((w) => !r.rules.some((x) => x.contains.toLowerCase() === w.toLowerCase()));
+  main.innerHTML = head('Bank Lines to Book', 'Bank lines that are not a recurring payment: bank charges, money received, transfers, supplier payments', can ? `${anbRules.length ? '<button class="btn" id="rule-anb">Add the ANB card machine rules</button>' : ''}<button class="btn" id="rule-new">New rule</button>` : '') + `<div class="stack">
+    ${can && anbRules.length ? '<div class="note"><b>ANB card machines.</b> <span>One click adds three rules for how ANB writes its card machine lines: the settlement (“POS MD_…”) to the card money the tills booked, the fee (“POS MD_MR_FEE”) to bank charges and the VAT on the fee (“POS MD_VAT”) to input VAT. Transfers between our own accounts are paired on the Bank Statement screen and never show here.</span></div>' : ''}
     <div class="card"><div class="card-h"><h2><span>${say('Waiting', 'بانتظار القيد')}</span> · <span data-noi18n>${r.lines.length}</span></h2></div>${r.lines.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank</th><th>Description</th><th class="num">In (SAR)</th><th class="num">Out (SAR)</th><th>Book to</th></tr></thead><tbody>
       ${r.lines.map((l) => `<tr><td class="nowrap" data-noi18n>${fmtDate(l.txn_date)}</td><td data-noi18n>${esc(l.account_name)}</td><td><span data-noi18n>${esc(l.description)}</span>${l.reference ? `<div class="muted code" data-noi18n>${esc(l.reference)}</div>` : ''}${l.full_h > l.amount_h ? `<div class="muted"><span>What is left after matching. Whole line (SAR)</span>: <span data-noi18n>${amt(l.full_h)}</span></div>` : ''}</td>
         <td class="num">${l.direction === 'CREDIT' ? amt(l.amount_h) : ''}</td><td class="num">${l.direction === 'DEBIT' ? amt(l.amount_h) : ''}</td>
@@ -411,6 +416,7 @@ async function BankBook(main) {
     ...(x ? [{ name: 'active', label: 'In use', value: x.active ? '1' : '0', options: [['1', 'Yes'], ['0', 'No']] }] : [])],
   save: async (v) => { const res = await api(x ? 'PUT' : 'POST', x ? `/api/gl/bank-rules/${x.id}` : '/api/gl/bank-rules', { ...v, active: v.active === undefined ? true : v.active === '1' }); toast(res.booked ? `Rule saved: ${res.booked} line(s) booked` : 'Rule saved'); router(); } });
   const nb = $('#rule-new', main); if (nb) nb.onclick = () => ruleForm(null);
+  const ab = $('#rule-anb', main); if (ab) ab.onclick = () => busy(ab, async () => { const res = await api('POST', '/api/gl/bank-rules/anb'); toast(res.added ? `${res.added} rule(s) added, ${res.booked} line(s) booked` : 'The rules are already here'); router(); });
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-book]'), rb = e.target.closest('[data-rule]'), ub = e.target.closest('[data-unbook]');
     if (rb) return ruleForm(r.rules.find((x) => String(x.id) === rb.dataset.rule));

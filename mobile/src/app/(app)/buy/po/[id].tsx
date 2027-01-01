@@ -1,5 +1,5 @@
 // One purchase order (the website's #/po/:id): supplier, items ordered and delivered, deliveries, and what can be done
-// next: edit a draft, mark as sent, receive, cancel or close (manager), approve or reject (administrator).
+// next: edit a draft, mark as sent, receive, cancel or close (manager), approve or reject (the CFO or the administrator).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';

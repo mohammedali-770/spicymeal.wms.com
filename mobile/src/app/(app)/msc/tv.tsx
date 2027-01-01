@@ -11,7 +11,7 @@ import { Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, PageHead, Screen, T, TopBar, type IconName } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { MS_CMD, MS_CMD_SURE, MS_PROBLEM, STATE_LABEL, msCommandSays, msOpenCommands, msRoom, msSync, msWhy, screenState, type MsCommandKind, type MsRemote } from '@/lib/msc-core';
+import { MS_CMD, MS_CMD_SURE, MS_APP_STATE, MS_PROBLEM, STATE_LABEL, msCommandSays, msOpenCommands, msRoom, msSync, msWhy, screenState, type MsCommandKind, type MsRemote } from '@/lib/msc-core';
 import { useSession } from '@/lib/session';
 import { color, radius, space } from '@/lib/theme';
 
@@ -72,6 +72,7 @@ export default function TvDetails() {
             {line('TV', tv.model || '—')}
             {line('System##tv', tv.os || '—')}
             {line('App##tv', tv.app_version || '—')}
+            {MS_APP_STATE[tv.app_state ?? ''] ? line('App updates', t(MS_APP_STATE[tv.app_state!])) : null}
             {line('Linked on', `${time(tv.linked_at)}${tv.linked_by_name ? ` · ${tv.linked_by_name}` : ''}`)}
             <T size="xs" muted>{t('The TV reports every five minutes. A TV that is switched off shows as offline.')}</T>
           </Card>

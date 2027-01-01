@@ -4,8 +4,12 @@
 import type { NativeRoute } from './orders-core';
 
 export const SOCIAL_ROLES = ['ADMIN', 'MARKETING'];
-export const SO_PLATFORM: Record<string, string> = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp' };
+export const SO_PLATFORM: Record<string, string> = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp', WEBSITE: 'Website' };
+/** What a message from the website's contact form is about. */
+export const SO_ABOUT: Record<string, string> = { GENERAL: 'General question', COMPLAINT: 'Customer complaint', BRANCH: 'Note about a branch', BUSINESS: 'Business inquiry', SUPPORT: 'Technical support', OTHER: 'Other' };
 export const SO_KIND: Record<string, string> = { DM: 'Private chat', COMMENT: 'Comment', REVIEW: 'Customer review' };
+/** The word for the kind of conversation; a message from the website's form is not a chat. */
+export const soKind = (t: { platform: string; kind: string }) => (t.platform === 'WEBSITE' ? 'Contact form' : SO_KIND[t.kind] ?? t.kind);
 export type SoView = 'open' | 'person' | 'drafts' | 'answered' | 'closed' | 'all';
 export const SO_VIEWS: [SoView, string][] = [['open', 'Waiting'], ['person', 'Needs a person'], ['drafts', 'AI answers'], ['answered', 'Answered'], ['closed', 'Closed'], ['all', 'All conversations']];
 export const SO_STATUS: Record<string, [string, 'warn' | 'ok' | 'plain']> = { OPEN: ['Waiting for a reply', 'warn'], ANSWERED: ['Answered', 'ok'], CLOSED: ['Closed', 'plain'] };
@@ -35,7 +39,7 @@ export interface SoRow { id: number; platform: string; kind: string; customer_na
 export interface SoList { view: SoView; page: number; page_size: number; total: number; threads: SoRow[]; counts: { open: number; person: number; drafts: number }; ai_mode: AiMode; connected: boolean }
 export interface SoMessage { id: number; direction: 'IN' | 'OUT'; body: string | null; file_kind: string | null; has_file: boolean; status: string; delivery: string | null; error: string | null; private_reply: number; by_ai: number; at: string; by_name: string | null }
 export interface SoThread {
-  thread: { id: number; platform: string; kind: string; customer_name: string | null; phone: string | null; post_url: string | null; post_text: string | null; place: string | null; rating: number | null; topic: string | null;
+  thread: { id: number; platform: string; kind: string; customer_name: string | null; phone: string | null; email?: string | null; about?: string | null; post_url: string | null; post_text: string | null; place: string | null; rating: number | null; topic: string | null;
     branch_id: number | null; status: string; hidden: boolean; ai_state: string | null; ai_draft: string | null; ai_reason: string | null; ai_hold: boolean };
   messages: SoMessage[]; answer: { ok: boolean; until?: string; private_ok?: boolean }; ai_mode: AiMode; topics: string[]; branches: { id: number; branch_name: string }[];
 }

@@ -156,9 +156,12 @@ function writePlace(db, user, p, n, t) {
 function listPlaces(db, user) {
   schedOnly(user);
   const count = new Map(db.prepare("SELECT branch_id, MIN(workplace) AS workplace, COUNT(*) n FROM staff WHERE status='ACTIVE' GROUP BY branch_id, lower(workplace)").all().map((r) => [(r.branch_id ? `b${r.branch_id}` : `w:${r.workplace}`).toLowerCase(), r.n]));
-  const rows = placeOptions(db).places.map((o) => { const p = parseRef(db, o.ref), f = placeRow(db, p); return { ref: o.ref, label: o.label, branch: o.branch, active: o.active, staff: count.get(o.ref.toLowerCase()) || 0, ...f }; })
+  const rules = rulesOf(db);
+  // a shift without times (neither here nor in the rules) is never judged absent in attendance or payroll: say so
+  const noTimes = (f) => !!f.shift_pattern && ((f.shift_pattern === 'TWO' && !(f.day_start || rules.day_start)) || !(f.eve_start || rules.eve_start));
+  const rows = placeOptions(db).places.map((o) => { const p = parseRef(db, o.ref), f = placeRow(db, p); return { ref: o.ref, label: o.label, branch: o.branch, active: o.active, staff: count.get(o.ref.toLowerCase()) || 0, ...f, no_times: noTimes(f) }; })
     .filter((r) => r.active || r.recorded || r.staff);
-  return { places: rows, rules: rulesOf(db) };
+  return { places: rows, rules };
 }
 function getPlace(db, user, ref) { schedOnly(user); const p = parseRef(db, ref); return { ref: refOf(p), label: p.label, branch: !!p.branch_id, ...placeRow(db, p), days: DAYS, need_roles: NEED_ROLES }; }
 function savePlace(db, user, ref, body) {

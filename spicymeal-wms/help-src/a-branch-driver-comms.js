@@ -489,6 +489,23 @@ H('checklists/fill/:id', 'BRANCH', {
   ],
 });
 
+H('supplier-invoices', 'BRANCH', {
+  title: ['Invoice Photos', 'صور الفواتير'],
+  what: ['Photograph every invoice a supplier hands to the branch (bread, buns, drinks). The daily order cannot be sent until the day’s invoices are in.', 'صوّر كل فاتورة يسلّمها مورد للفرع (الخبز، خبز البرجر، المشروبات). لا يُرسل الطلب اليومي حتى تُرفع فواتير اليوم.'],
+  steps: [
+    ['Each card is a supplier expected today, with how many invoices it should bring.', 'كل بطاقة مورد متوقع اليوم، وكم فاتورة يُفترض أن يحضر.', '.grid2'],
+    ['Press **Add invoice photo**, take the photo, type the **Total** as printed (VAT included) and the **Invoice number** if you can read it, then **Save invoice**.', 'اضغط **إضافة صورة فاتورة**، التقط الصورة، اكتب **الإجمالي** كما هو مطبوع (شامل الضريبة) و**رقم الفاتورة** إن قرأته، ثم **حفظ الفاتورة**.'],
+    ['If nothing came from a supplier, press **No delivery today** so your order is not held up.', 'إن لم يصل شيء من مورد، اضغط **لا توريد اليوم** حتى لا يتوقف طلبك.'],
+    ['**Invoice from another supplier** adds one that was not expected.', '**فاتورة من مورد آخر** تضيف فاتورة لم تكن متوقعة.'],
+    ['**Day** at the top opens an earlier day (up to a week back) to add a photo you missed.', '**اليوم** في الأعلى يفتح يومًا سابقًا (حتى أسبوع) لإضافة صورة فاتتك.', '#biday'],
+    ['In **Last 30 days**, **Cancel** removes a wrong photo within a week, with a reason.', 'في **آخر 30 يومًا**، **إلغاء** يحذف صورة خاطئة خلال أسبوع، مع ذكر السبب.'],
+  ],
+  tips: [
+    ['One photo per invoice: the whole page, flat and readable.', 'صورة واحدة لكل فاتورة: الصفحة كاملة، مستوية ومقروءة.'],
+    ['When AI is switched on, the number and the total are filled in from the photo; check them against the paper before you save.', 'عند تشغيل الذكاء الاصطناعي يُعبَّأ الرقم والإجمالي من الصورة؛ راجعهما مع الورقة قبل الحفظ.'],
+    ['Every morning the office is told if a branch uploaded fewer or more invoices than expected the day before.', 'كل صباح يُبلَّغ المكتب إن رفع فرع فواتير أقل أو أكثر من المتوقع في اليوم السابق.'],
+  ],
+});
 H('stock', 'BRANCH', {
   title: ['Stock & Waste', 'المخزون والهدر'],
   what: [

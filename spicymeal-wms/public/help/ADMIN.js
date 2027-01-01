@@ -258,7 +258,7 @@ H("po/:id", "ADMIN", {
     ["Tap **Print / PDF** to print the order.","اضغط **طباعة / PDF** لطباعة الطلب.","[data-a=\"print\"]"]
   ],
   tips: [
-    ["Only the administrator can approve or reject a purchase order.","مدير النظام وحده يمكنه الموافقة على أمر الشراء أو رفضه."]
+    ["The CFO approves or rejects a purchase order above the limit; the administrator can do it too.","المدير المالي يوافق على أمر الشراء الذي يتجاوز الحد أو يرفضه، ويستطيع مدير النظام ذلك أيضًا."]
   ],
 });
 H("losses", "ACCOUNTANT CFO ADMIN", {
@@ -364,6 +364,22 @@ H("requests/:id", "ADMIN", {
   ],
   tips: [
     ["After your approval, the CFO makes the transfer and marks it as paid.","بعد اعتمادك، يقوم المدير المالي بالتحويل ويحدده كمدفوع."]
+  ],
+});
+H("branch-invoices", "ACCOUNTANT CFO ADMIN HR_MANAGER", {
+  title: ["Branch Invoices","فواتير الفروع"],
+  what: ["Supplier invoices photographed at the branches, the suppliers’ statements matched against them, and the problems accounts and HR settle together.","فواتير الموردين المصوَّرة في الفروع، وكشوف الموردين مطابَقة معها، والمشكلات التي تسوّيها المحاسبة والموارد البشرية معًا."],
+  steps: [
+    ["**Suppliers & rules** first: which supplier delivers to which branch, how many invoices a day and on which weekdays. Until a rule exists, no order is held up.","**الموردون والقواعد** أولًا: أي مورد يورّد لأي فرع، وكم فاتورة في اليوم وفي أي أيام الأسبوع. ما لم توجد قاعدة لا يتوقف أي طلب."],
+    ["**Invoices** lists the photos by date, branch and supplier. **Check / edit** opens the photo to confirm or correct the number and total; **Excel** gives the list for the VAT schedule.","**الفواتير** تعرض الصور حسب التاريخ والفرع والمورد. **تدقيق / تعديل** يفتح الصورة لتأكيد الرقم والإجمالي أو تصحيحهما؛ و**إكسل** يعطي القائمة لجدول الضريبة."],
+    ["**Statements**: choose the supplier and the period, upload the statement (Excel or CSV) or paste its lines, check the columns, then **Import and match**.","**الكشوف**: اختر المورد والفترة، ارفع الكشف (إكسل أو CSV) أو الصق بنوده، راجع الأعمدة، ثم **استيراد ومطابقة**.","#bisf"],
+    ["Each line comes out **Agrees**, **Amount differs**, **No photo** or **Listed twice**; the photos the statement lacks are listed under it.","يخرج كل بند **مطابق** أو **المبلغ مختلف** أو **لا توجد صورة** أو **مكرر**؛ والصور التي يفتقدها الكشف تُدرج تحته."],
+    ["**Problems**: branches that uploaded fewer or more invoices than expected (checked every morning for the day before) and statement lines to settle. **Settle** records what was done.","**المشكلات**: فروع رفعت فواتير أقل أو أكثر من المتوقع (يُفحص كل صباح عن اليوم السابق) وبنود كشف للتسوية. **تسوية** تسجّل ما تم."],
+    ["**Month board** shows every branch’s expected and uploaded invoices for the month.","**لوحة الشهر** تعرض فواتير كل فرع المتوقعة والمرفوعة في الشهر."]
+  ],
+  tips: [
+    ["Only the accountant or the CFO sets rules and imports statements; HR settles problems with them.","المحاسب أو المدير المالي وحده يضع القواعد ويستورد الكشوف؛ وتسوّي الموارد البشرية المشكلات معهم."],
+    ["A statement line without an invoice number is matched by the same amount in the same branch on the same day.","بند الكشف بلا رقم فاتورة يُطابَق بالمبلغ نفسه في الفرع نفسه في اليوم نفسه."]
   ],
 });
 H("dashboard", "CFO ADMIN", {
@@ -1272,7 +1288,8 @@ H("petty", "CFO ADMIN", {
   what: ["The cash boxes at head office, what is in them and what was spent.","صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها."],
   steps: [
     ["Press a box to see only its records.","اضغط صندوقًا لرؤية سجلاته فقط."],
-    ["Use **Waiting for accounts** to see spending that is not posted yet.","استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد."]
+    ["Use **Waiting for a second person** to see spending above the second-person amount that another accountant or the CFO must post; the person who recorded it cannot.","استخدم **بانتظار شخص ثانٍ** لرؤية الصرف الذي يتجاوز مبلغ الشخص الثاني ويجب أن يرحّله محاسب آخر أو المدير المالي؛ ولا يستطيع من سجّله ترحيله."],
+    ["CFO: open a waiting record and press **Post** (or **Return** with a reason). **Change the amount** sets the amount above which a second person must post (SAR 500 to start).","المدير المالي: افتح السجل المنتظر واضغط **ترحيل** (أو **إعادة** مع ذكر السبب). و**تغيير المبلغ** يحدد المبلغ الذي يلزم فوقه شخص ثانٍ للترحيل (500 ريال في البداية)."]
   ],
   tips: [
     ["The CFO can cancel a posted record with a reason; the books are corrected by themselves.","يمكن للمدير المالي إلغاء سجل مرحّل مع ذكر السبب؛ وتُصحَّح الدفاتر تلقائيًا."]
@@ -1286,7 +1303,8 @@ H("receivables", "CFO ADMIN", {
     ["Press a customer to see its statement of account.","اضغط عميلًا لرؤية كشف حسابه."]
   ],
   tips: [
-    ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."]
+    ["The CFO can cancel an invoice or a receipt entered by mistake, with a reason.","يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب."],
+    ["An invoice that takes a customer over their credit limit is issued only by the CFO: accounts are stopped and the CFO is told. A customer with no limit is not checked.","الفاتورة التي تتجاوز بالعميل حد ائتمانه لا يصدرها إلا المدير المالي: تُوقف الحسابات ويُبلَّغ المدير المالي. والعميل بلا حد لا يُفحص."]
   ],
 });
 H("direct-sales", "ACCOUNTANT CFO ADMIN", {
@@ -1305,7 +1323,7 @@ H("direct-sales/:id", "ACCOUNTANT CFO ADMIN", {
   what: ["What is sold, the price against the list price and the cost, and what the customer already owes.","ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا."],
   steps: [
     ["The CFO presses **Approve price** or **Reject price** when a price is not the list price.","يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة."],
-    ["Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
+    ["Accounts press **Issue invoice** (over the customer’s credit limit, only the CFO can). The stock, the cost and what the customer owes change at once.","تضغط الحسابات **إصدار الفاتورة** (وإن تجاوز حد ائتمان العميل فالمدير المالي وحده). يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه."],
     ["Goods came back? Open the invoice and press **Return goods**.","عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**."]
   ],
   tips: [
@@ -1514,10 +1532,11 @@ H("social", "MARKETING ADMIN", {
 });
 H("instagram", "MARKETING ADMIN", {
   title: ["Marketing","التسويق"],
-  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
+  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Give a post its files and a time and the ERP publishes it, or copy the text and post it yourself.","خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. أعطِ المنشور ملفاته ووقته وينشره النظام، أو انسخ النص وانشره بنفسك."],
   steps: [
     ["The first time, press **Load the plan** on **Overview**: four weeks of posts and the open comments with drafted replies.","أول مرة، اضغط **تحميل الخطة** في **نظرة عامة**: منشورات أربعة أسابيع والتعليقات المفتوحة مع ردود مكتوبة."],
-    ["**Post plan**: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.","**خطة المنشورات**: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
+    ["**Post plan**: press **Publish from here** on a post, add the picture or video, choose the day and time, then **Schedule**. The ERP publishes it and tells you in the bell.","**خطة المنشورات**: اضغط **النشر من هنا** على المنشور، وأضف الصورة أو الفيديو، واختر اليوم والوقت، ثم **جدولة**. ينشره النظام ويخبرك في الجرس."],
+    ["To post it yourself: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.","للنشر بنفسك: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
     ["**Comments**: add new questions and complaints, press **Copy reply**, answer on Instagram, then **Done**.","**التعليقات**: أضف الأسئلة والشكاوى الجديدة، واضغط **نسخ الرد**، وردّ في إنستغرام، ثم **تم**."],
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.","**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
     ["**Branches post**: fill in each branch once, copy the text and pin the post.","**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
@@ -1630,6 +1649,7 @@ H("menu-screens", "MARKETING ADMIN", {
     ["**Play log** says what the screens showed, how many times and for how long. Use it to check that an offer really ran.","**سجل العرض** يبيّن ما عرضته الشاشات، وكم مرة، ولأي مدة. استخدمه للتأكد من أن العرض ظهر فعلًا."]
   ],
   tips: [
+    ["A new version of the TV app: the administrator uploads its file once under **TV app**, and the TVs install it by themselves at night. To update one TV at once, press Back on its remote and choose **Search for updates**.","إصدار جديد من تطبيق الشاشات: يرفع المدير الملف مرة واحدة في **تطبيق الشاشات**، وتثبّته الشاشات وحدها ليلًا. لتحديث تلفاز واحد فورًا اضغط زر الرجوع في الريموت واختر **البحث عن تحديثات**."],
     ["What plays first: closed hours, then an urgent message, a campaign, a time slot, the usual playlist, and last the default playlist.","ترتيب الأولوية: ساعات الإغلاق، ثم الرسالة العاجلة، ثم الحملة، ثم الفترة الزمنية، ثم قائمة العرض المعتادة، وأخيرًا القائمة الافتراضية."],
     ["A TV that is switched off shows as offline too. Set the closed hours so that you hear only about real problems.","التلفاز المطفأ يظهر غير متصل أيضًا. حدّد ساعات الإغلاق حتى تصلك المشاكل الحقيقية فقط."],
     ["Moving a TV to another screen, or replacing it: press **Unlink TV**, then link it again with the new code.","عند نقل تلفاز إلى شاشة أخرى أو استبداله: اضغط **فك ربط التلفاز** ثم اربطه من جديد بالرمز الجديد."],
@@ -1653,7 +1673,9 @@ H("sma-orders", "ADMIN", {
   what: ["Every order placed in the customer app, newest first, 50 to a page.","كل طلب في تطبيق العملاء، الأحدث أولًا، 50 في كل صفحة."],
   steps: [
     ["Search by order number, customer name or phone, or filter by status, branch, type and day.","ابحث برقم الطلب أو اسم العميل أو الجوال، أو صفِّ حسب الحالة والفرع والنوع واليوم."],
-    ["Press an order to see its items, payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["Press an order to see its items with their add-ons, the delivery address, the payment, discounts and whether it reached the POS.","اضغط على طلب لترى أصنافه وإضافاتها وعنوان التوصيل والدفع والخصومات وهل وصل إلى نقطة البيع."],
+    ["On an unpaid card order, **Check with Moyasar** asks whether the payment went through; if it did, the app marks the order paid.","في طلب بطاقة غير مدفوع، **تحقق من ميسّر** يسأل هل تمت الدفعة؛ وإذا تمت يسجّل التطبيق الطلب مدفوعًا."],
+    ["A new order rings and shows a strip at the top while any Spicy Meal App screen is open. The button at the top of this page turns the sound on or off on this device.","الطلب الجديد يصدر صوتًا ويظهر شريطًا في الأعلى ما دامت أي شاشة من تطبيق سبايسي ميل مفتوحة. الزر أعلى هذه الصفحة يشغّل الصوت أو يوقفه على هذا الجهاز."],
     ["The list refreshes by itself when an order is placed or changes. **Card payments that need attention** appears on top only when a card payment needs someone.","تتحدث القائمة تلقائيًا عند وصول طلب أو تغيّره. تظهر **مدفوعات بطاقات تحتاج إلى متابعة** في الأعلى فقط عندما تحتاج دفعة بطاقة إلى متابعة."]
   ],
   tips: [
@@ -1694,14 +1716,29 @@ H("sma-branches", "ADMIN", {
   what: ["Each branch in the app: shown or hidden, pickup and delivery, a delivery pause, the fee, minimum order and delivery time.","كل فرع في التطبيق: ظاهر أو مخفي، الاستلام والتوصيل، إيقاف التوصيل المؤقت، الرسوم والحد الأدنى للطلب ومدة التوصيل."],
   steps: [
     ["Press a branch's name to open it: change its details and press **Save**, or set its **Opening hours**.","اضغط اسم الفرع لفتحه: غيّر تفاصيله واضغط **حفظ**، أو اضبط **ساعات العمل**."],
-    ["**Delivery areas** are the neighbourhoods customers choose: add, rename, reorder or delete them.","**مناطق التوصيل** هي الأحياء التي يختارها العملاء: أضفها أو أعد تسميتها أو رتّبها أو احذفها."],
-    ["**Delivery zone**: draw the area at geojson.io, save the GeoJSON file, then **Upload a zone file**. **Download the zone** gives the current one to edit.","**نطاق التوصيل**: ارسم المنطقة في geojson.io واحفظ ملف GeoJSON، ثم **ارفع ملف نطاق**. **نزّل النطاق** يعطيك النطاق الحالي لتعديله."],
+    ["The branch opens and closes by itself at its **Opening hours**. A branch you closed yourself stays closed until you open it.","يفتح الفرع ويغلق تلقائيًا في **ساعات العمل**. الفرع الذي أغلقته بنفسك يبقى مغلقًا حتى تفتحه."],
+    ["**Delivery zone** shows whether the branch has one; **Open on the delivery map** is where you draw or change it.","**نطاق التوصيل** يبيّن هل للفرع نطاق؛ و**فتح في خريطة التوصيل** هو مكان رسمه أو تغييره."],
     ["**Requests to close delivery** at the top come from the branches: press **Close delivery** (you can change how long) or **Decline** with a reason.","**طلبات إيقاف التوصيل** في الأعلى تأتي من الفروع: اضغط **أوقف التوصيل** (ويمكنك تغيير المدة) أو **ارفض** مع ذكر السبب."],
     ["A branch's **Reference sheet** holds what its cashiers look up: notes, links, phone numbers and passwords. **Show** reveals a password for 30 seconds and is recorded.","**ورقة المعلومات** في صفحة الفرع فيها ما يرجع إليه الكاشيرون: ملاحظات وروابط وأرقام هواتف وكلمات مرور. **عرض** يُظهر كلمة المرور 30 ثانية ويُسجَّل."]
   ],
   tips: [
     ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
     ["Without a zone the app refuses delivery orders from that branch. A branch with orders cannot be deleted: hide it instead.","بدون نطاق يرفض التطبيق طلبات التوصيل من ذلك الفرع. والفرع الذي له طلبات لا يُحذف: أخفِه بدلًا من ذلك."]
+  ],
+});
+H("sma-map", "ADMIN", {
+  title: ["App Delivery Map","خريطة توصيل التطبيق"],
+  what: ["Every branch's delivery areas on one map, and the streets no branch delivers to.","مناطق التوصيل لكل الفروع في خريطة واحدة، والشوارع التي لا يوصّل إليها أي فرع."],
+  steps: [
+    ["**Draw an area**: tap the map to add pins, tap the first pin to close the shape, then choose its branch.","**ارسم منطقة**: اضغط على الخريطة لإضافة النقاط، ثم اضغط على أول نقطة لإغلاق الشكل، ثم اختر الفرع."],
+    ["Tap an area to change it: drag a pin, delete one, give the area to another branch or delete it.","اضغط على منطقة لتعديلها: اسحب نقطة أو احذفها، أو اربط المنطقة بفرع آخر، أو احذفها."],
+    ["To go to a place, type its name in the search box above the map and press Enter.","للذهاب إلى مكان، اكتب اسمه في خانة البحث فوق الخريطة واضغط Enter."],
+    ["**Try a customer** and tap a place to see which branch gets the order.","**جرّب موقع عميل** واضغط على مكان لترى أي فرع يستلم الطلب."],
+    ["Press **Save**. Until then customers see no change, and **Undo** takes back the last one.","اضغط **حفظ**. قبل ذلك لا يتغير شيء عند العملاء، و**تراجع** يلغي آخر تعديل."]
+  ],
+  tips: [
+    ["These screens read the customer app's own database. Changes you make here (order status, POS retry, the menu, the POS link, pausing delivery, comped customers) go through the app's own rules with the ERP account, and the ERP logs your name. Other changes still need the app's console for now.","هذه الشاشات تقرأ قاعدة بيانات تطبيق العملاء مباشرة. التغييرات التي تجريها هنا (حالة الطلب، إعادة الإرسال لنقطة البيع، المنيو، الربط مع الكاشير، إيقاف التوصيل، العملاء المجانيون) تمر بقواعد التطبيق نفسه عبر حساب ERP، ويسجل النظام اسمك. التغييرات الأخرى ما زالت من لوحة التطبيق حاليًا."],
+    ["When areas of several branches cover a place, the nearest open branch gets the order. Without an area the app refuses delivery orders from that branch.","إذا غطّى المكان أكثر من فرع، يستلم الطلب أقرب فرع مفتوح. وبدون منطقة يرفض التطبيق طلبات التوصيل من ذلك الفرع."]
   ],
 });
 H("sma-reports", "ADMIN", {
@@ -1719,6 +1756,7 @@ H("sma-coupons", "ADMIN", {
   what: ["The codes customers can enter at checkout, their limits, dates and how often each was used.","الرموز التي يدخلها العملاء عند الدفع، وحدودها وتواريخها وعدد مرات استخدام كل رمز."],
   steps: [
     ["**Add a promo code**: a percentage or a fixed amount, a minimum order, the most it takes off, how many times it can be used, and its dates.","**إضافة رمز خصم**: نسبة أو مبلغ ثابت، وحد أدنى للطلب، وأقصى خصم، وعدد مرات الاستخدام، وتواريخه."],
+    ["Tick **First-order gift** for a code the app applies by itself for a customer who has never ordered, once per phone number.","فعّل **هدية أول طلب** لرمز يطبّقه التطبيق تلقائيًا لمن لم يطلب من قبل، مرة واحدة لكل رقم جوال."],
     ["**Switch off** stops a code at once. **Now** shows whether it works today: live, not started, ended or used up.","**إيقاف** يوقف الرمز فورًا. **الآن** يبيّن هل يعمل اليوم: يعمل، لم يبدأ، انتهى أو استُنفد."]
   ],
   tips: [
@@ -1887,6 +1925,7 @@ H("hr/requests", "*", {
   ],
   tips: [
     ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When an advance is paid out, HR says whether by bank transfer or cash, and from which bank account or petty cash box; the books and the box follow.","عند صرف السلفة تحدد الموارد البشرية هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة؛ وتتبعها الدفاتر والصندوق."],
     ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
   ],
 });
@@ -2109,8 +2148,9 @@ H("sign", "*", {
     ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
   ],
   tips: [
-    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
-    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."]
+    ["Only the person who uploaded a document and the people asked to sign it can open it; nobody else, the administrator included. The administrator can still cancel a document by its link, with a reason, when asked.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ولا أحد غيرهم، ولا مدير النظام. ويستطيع مدير النظام إلغاء مستند من رابطه مع ذكر السبب عند الطلب."],
+    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."],
+    ["The administrator keeps the **Company stamps**: a PNG picture with a see-through background, and the list of people who may place it. Each placing is recorded like a signature.","يحتفظ المدير بـ**أختام الشركة**: صورة PNG بخلفية شفافة وقائمة من يحق لهم وضعها. ويُسجَّل كل وضع للختم كما يُسجَّل التوقيع."]
   ],
 });
 H("sign/:id", "*", {
@@ -2118,6 +2158,7 @@ H("sign/:id", "*", {
   what: ["The pages of the document with the signatures already on them. You place yours, move it where it belongs and save.","صفحات المستند مع التوقيعات الموجودة عليها. تضع توقيعك وتحرّكه إلى مكانه ثم تحفظ."],
   steps: [
     ["Press **Add my signature**. It appears in the middle of the page: drag it where it belongs, and pull the red corner to make it bigger or smaller.","اضغط **إضافة توقيعي**. يظهر في وسط الصفحة: اسحبه إلى مكانه، واسحب الزاوية الحمراء لتكبيره أو تصغيره."],
+    ["**Add the company stamp** places the company stamp, if the administrator allowed you to use it. It is moved and sized the same way.","**إضافة ختم الشركة** يضع ختم الشركة إن سمح لك المدير باستخدامه، ويُحرَّك ويُكبَّر بالطريقة نفسها."],
     ["**Add the date** and **Add my name** put a stamp beside it. Each can be moved the same way.","**إضافة التاريخ** و**إضافة اسمي** يضعان ختمًا بجانبه، ويمكن تحريك كل منهما بالطريقة نفسها."],
     ["Press **Save**. From then on the signature is part of the record and cannot be moved or removed.","اضغط **حفظ**. بعدها يصبح التوقيع جزءًا من السجل ولا يمكن تحريكه أو إزالته."],
     ["The person who uploaded the document presses **Mark as finished** when everyone has signed. **Download the signed PDF** gives the copy with every signature on it.","من رفع المستند يضغط **إنهاء المستند** عندما يوقّع الجميع. **تنزيل PDF الموقّع** يعطي النسخة بكل التوقيعات."]
@@ -2135,7 +2176,7 @@ H("panel", "*", {
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
     ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
-    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
+    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance, Payments) has pages: the buttons at the start of the row change page.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية، المدفوعات) له صفحات: الأزرار في أول الصف تنتقل بين الصفحات.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
     ["**Search** in the top bar (or Ctrl K on a keyboard) finds any screen from anywhere. Before you type, it lists your favourites and the screens you opened recently.","**بحث** في الشريط العلوي (أو Ctrl K في لوحة المفاتيح) يجد أي شاشة من أي مكان. وقبل أن تكتب، يعرض مفضلتك والشاشات التي فتحتها مؤخرًا.","#quick1"],
     ["To keep a screen under **Favourites** here, open it and tap the **star** next to its name in the top bar. Tap the star again to remove it.","لتبقى شاشة تحت **المفضلة** هنا، افتحها واضغط **النجمة** بجانب اسمها في الشريط العلوي. اضغط النجمة مرة أخرى لإزالتها."],

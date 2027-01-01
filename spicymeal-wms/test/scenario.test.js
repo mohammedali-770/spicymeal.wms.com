@@ -243,7 +243,7 @@ test('migration from the warehouse-only database keeps data', () => {
   assert.equal(openDb(file).migrated, false, 'second start does not migrate again');
 });
 
-test('branch open-order rules: edit until accepted, one open order per source', () => {
+test('branch open-order rules: edit until accepted, one order per day per source', () => {
   const { db, mgr, fmgr, user, item } = setup();
   const jish = user('jish');
   const FF = item('W0001'), OIL = item('W0009'), WINGS = item('F0006');
@@ -265,11 +265,15 @@ test('branch open-order rules: edit until accepted, one open order per source', 
   // Cannot add items from the other source to it
   assert.throws(() => S.saveBranchOrder(db, jish, { order_id: o.id, lines: [{ item_id: WINGS, quantity: 1 }] }), /not supplied/);
 
-  // A new warehouse order is refused while this one is open (any date)…
+  // Tomorrow's warehouse order can be started while this one still waits (one order per day per source, audit SC-9)…
   info = S.newOrderInfo(db, jish, 1);
-  assert.equal(info.open_order.id, o.id);
-  assert.throws(() => S.saveBranchOrder(db, jish, { date: next(1), source: 1, submit: false, lines: [{ item_id: FF, quantity: 1 }] }), /open order/);
-  // …but the factory is still free
+  assert.equal(info.open_order.id, o.id, 'the waiting order is still shown');
+  assert.ok(S.dayOrderDates(db, jish).free_dates.includes(next(1)), 'tomorrow is free');
+  const tmrw = S.saveBranchOrder(db, jish, { date: next(1), source: 1, submit: false, lines: [{ item_id: FF, quantity: 1 }] });
+  assert.equal(tmrw.status, 'DRAFT');
+  assert.ok(S.branchDayOrder(db, jish, next(1)).parts.find((p) => p.source.id === 1).editable, 'tomorrow stays editable');
+  db.prepare('DELETE FROM order_items WHERE order_id=?').run(tmrw.id); db.prepare('DELETE FROM orders WHERE id=?').run(tmrw.id);
+  // …and the factory is free too
   assert.equal(S.newOrderInfo(db, jish, 2).open_order, null);
   const f = S.saveBranchOrder(db, jish, { date: T, source: 2, submit: false, lines: [{ item_id: WINGS, quantity: 4 }] });
   assert.equal(f.status, 'DRAFT');
@@ -777,6 +781,7 @@ test('maintenance: requests, scoping, assignment, technician work, close', () =>
   assert.throws(() => M.finishJob(db, tech, j1.id, {}), /what was done/);
   j = M.finishJob(db, tech, j1.id, { work_note: 'Replaced starter and tube' });
   assert.equal(j.status, 'DONE');
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Work done on your request%'").get(jish.id), 'the branch that reported it hears that the work is done');
   assert.equal(j.can.close, false, 'technician cannot close');
   j = M.sendBack(db, sup, j1.id, { reason: 'Second light still off' });
   assert.equal(j.status, 'IN_PROGRESS');
@@ -1224,7 +1229,8 @@ test('purchase orders: approval above the limit, receiving, order/delivery/invoi
   assert.equal(big.total_h, 100 * 5200 + 40 * 4875);
   assert.throws(() => P.savePO(db, mgr, { po_id: big.id, supplier_name: 'ABC Food', lines: [{ item_id: FF, quantity: 1, unit_price: '1' }] }), /already been placed/);
   assert.throws(() => P.receivePO(db, mgr, big.id, { date: D, lines: [{ item_id: FF, quantity: 1 }] }), /waiting for approval/);
-  assert.throws(() => P.approvePO(db, mgr, big.id), /administrator/);
+  assert.throws(() => P.approvePO(db, mgr, big.id), /CFO or the administrator/);
+  assert.ok(db.prepare("SELECT 1 FROM notifications n JOIN users u ON u.id=n.user_id WHERE u.role='CFO' AND n.link=?").get(`#/po/${big.id}`), 'the CFO is asked (audit SC-10)');
   assert.throws(() => P.getPO(db, fmgr, big.id), /not found/i, 'the factory manager cannot see warehouse orders');
   assert.equal(P.approvePO(db, admin, big.id).status, 'APPROVED');
   assert.throws(() => P.approvePO(db, admin, big.id), /not waiting/);
@@ -1976,6 +1982,12 @@ test('Recurring payments stage 3 — bank statement import, duplicates, matching
   let rec = BK.reconciliation(db, acc, { account_id: account.id, month: M });
   assert.deepEqual([rec.figures.debit_h, rec.figures.matched_h, rec.figures.aside_h, rec.figures.open_count], [1490050, 1487550, 2500, 0]);
   assert.equal(rec.can_close, false);
+  // the POS settlement that came in is in nobody's books yet: the month waits for it too (audit MO-2)
+  assert.deepEqual([rec.figures.open_in_count, rec.figures.open_in_h], [1, 500000]);
+  assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, false);
+  assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: M }), /money-in line\(s\) of this month are not in the books yet/);
+  const GLX = require('../src/ledger');
+  GLX.bookLine(db, acc, inLine.id, { kind: 'ACCOUNT', account_id: GLX.accountFor(db, 'CASH_TRANSIT') });
   assert.equal(BK.reconciliation(db, cfo, { account_id: account.id, month: M }).can_close, true);
   assert.throws(() => BK.closeMonth(db, cfo, { account_id: account.id, month: D.slice(0, 7) }), /only after it has ended/);
   BK.closeMonth(db, cfo, { account_id: account.id, month: M });
@@ -3338,10 +3350,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   F.cancelRequest(db, acc, pr3.id);
   assert.deepEqual(to(fresh()), ['cfo']);
 
-  // purchase order above the limit: manager → administrator → manager
+  // purchase order above the limit: manager → CFO (and administrator) → manager
   const po = P.savePO(db, mgr, { supplier_name: 'ABC Food', place: true, lines: [{ item_id: FF, quantity: 200, unit_price: '52' }] });
   n = fresh(); noMoney(n);
-  assert.deepEqual(to(n), ['admin']);
+  assert.deepEqual(to(n), ['admin', 'cfo']);
   assert.equal(n[0].link, `#/po/${po.id}`);
   P.approvePO(db, adm, po.id);
   n = fresh(); noMoney(n);
@@ -3360,7 +3372,10 @@ test('notifications: every approval reaches the right people, and finance ones n
   M.updateJob(db, sup, j.id, { tech_id: tech.id });
   assert.deepEqual(to(fresh()), ['tech1']);
   M.finishJob(db, tech, j.id, { work_note: 'New starter' });
-  assert.deepEqual(to(fresh()), ['maintenance']);
+  n = fresh();
+  const reporter = db.prepare('SELECT u.email FROM maint_jobs mj JOIN users u ON u.id=mj.requested_by WHERE mj.id=?').get(j.id).email;
+  assert.deepEqual(to(n), [...new Set(['maintenance', reporter])].sort(), 'the supervisor, and the place that reported it');
+  assert.ok(n.some((x) => x.email === reporter && /^Work done on your request/.test(x.title)));
   M.sendBack(db, sup, j.id, { reason: 'Still flickering' });
   n = fresh();
   assert.deepEqual(to(n), ['tech1']);

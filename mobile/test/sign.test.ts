@@ -1,7 +1,7 @@
 // Signatures: the rules the phone screens share with the website (public/esign.js, src/esign.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jsonForScript, partyState, SG_STATUS, shortHash, signActions, signCount, signedPdfName, signFileProblem, signRoute, titleFromName, type SignParty } from '../src/lib/sign-core.ts';
+import { jsonForScript, markKind, partyState, SG_STATUS, shortHash, signActions, signCount, signedPdfName, signFileProblem, signRoute, titleFromName, type SignParty } from '../src/lib/sign-core.ts';
 import { padHtml, viewerHtml } from '../src/lib/sign-view.ts';
 import { nativeRoute } from '../src/lib/route-core.ts';
 import { hasArabic } from '../src/lib/i18n.ts';
@@ -76,4 +76,15 @@ test('the viewer page carries the document safely and talks to the screen', () =
 
 test('the Signatures wording is in Arabic', () => {
   for (const k of ['Signatures', 'Upload a document', 'My signature', 'Add my signature', 'Use this signature', 'Download the signed PDF', 'Ask someone to sign', '{a}/{b} signed', '{n} signatures to save']) assert.ok(hasArabic(k), k);
+});
+
+test('the company stamp: named in the record, placed through the viewer without sending its picture back', () => {
+  const base = { id: 1, kind: 'SIGNATURE' as const };
+  assert.equal(markKind({ ...base, stamp_id: 3 }), 'company stamp');
+  assert.equal(markKind({ ...base, stamp_id: null }), 'signature');
+  assert.equal(markKind({ id: 2, kind: 'TEXT', stamp_id: undefined }), 'stamp');
+  const html = viewerHtml({ api: 'https://example.test', token: 'tok', id: 5, mime: 'image/png', canSign: true, lang: 'en', marks: [], labels: { load: 'L', broken: 'B', remove: 'R', page: 'p' } });
+  assert.ok(html.includes('window.sgAdd = async (kind, imageOrText, stampId)'), 'the screen passes the stamp id');
+  assert.ok(html.includes('stamp_id: m.stamp_id, image: m.stamp_id ? undefined : m.image'), 'a stamp mark carries its id, not the picture');
+  for (const k of ['Stamp', 'Which stamp?', 'company stamp']) assert.ok(hasArabic(k), k);
 });

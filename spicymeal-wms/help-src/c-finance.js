@@ -352,6 +352,22 @@ H('budgets', 'ACCOUNTANT', {
 });
 
 // ───────────────────────── Checks and controls ─────────────────────────
+H('branch-invoices', 'ACCOUNTANT CFO ADMIN HR_MANAGER', {
+  title: ['Branch Invoices', 'فواتير الفروع'],
+  what: ['Supplier invoices photographed at the branches, the suppliers’ statements matched against them, and the problems accounts and HR settle together.', 'فواتير الموردين المصوَّرة في الفروع، وكشوف الموردين مطابَقة معها، والمشكلات التي تسوّيها المحاسبة والموارد البشرية معًا.'],
+  steps: [
+    ['**Suppliers & rules** first: which supplier delivers to which branch, how many invoices a day and on which weekdays. Until a rule exists, no order is held up.', '**الموردون والقواعد** أولًا: أي مورد يورّد لأي فرع، وكم فاتورة في اليوم وفي أي أيام الأسبوع. ما لم توجد قاعدة لا يتوقف أي طلب.'],
+    ['**Invoices** lists the photos by date, branch and supplier. **Check / edit** opens the photo to confirm or correct the number and total; **Excel** gives the list for the VAT schedule.', '**الفواتير** تعرض الصور حسب التاريخ والفرع والمورد. **تدقيق / تعديل** يفتح الصورة لتأكيد الرقم والإجمالي أو تصحيحهما؛ و**إكسل** يعطي القائمة لجدول الضريبة.'],
+    ['**Statements**: choose the supplier and the period, upload the statement (Excel or CSV) or paste its lines, check the columns, then **Import and match**.', '**الكشوف**: اختر المورد والفترة، ارفع الكشف (إكسل أو CSV) أو الصق بنوده، راجع الأعمدة، ثم **استيراد ومطابقة**.', '#bisf'],
+    ['Each line comes out **Agrees**, **Amount differs**, **No photo** or **Listed twice**; the photos the statement lacks are listed under it.', 'يخرج كل بند **مطابق** أو **المبلغ مختلف** أو **لا توجد صورة** أو **مكرر**؛ والصور التي يفتقدها الكشف تُدرج تحته.'],
+    ['**Problems**: branches that uploaded fewer or more invoices than expected (checked every morning for the day before) and statement lines to settle. **Settle** records what was done.', '**المشكلات**: فروع رفعت فواتير أقل أو أكثر من المتوقع (يُفحص كل صباح عن اليوم السابق) وبنود كشف للتسوية. **تسوية** تسجّل ما تم.'],
+    ['**Month board** shows every branch’s expected and uploaded invoices for the month.', '**لوحة الشهر** تعرض فواتير كل فرع المتوقعة والمرفوعة في الشهر.'],
+  ],
+  tips: [
+    ['Only the accountant or the CFO sets rules and imports statements; HR settles problems with them.', 'المحاسب أو المدير المالي وحده يضع القواعد ويستورد الكشوف؛ وتسوّي الموارد البشرية المشكلات معهم.'],
+    ['A statement line without an invoice number is matched by the same amount in the same branch on the same day.', 'بند الكشف بلا رقم فاتورة يُطابَق بالمبلغ نفسه في الفرع نفسه في اليوم نفسه.'],
+  ],
+});
 H('statement-check', 'ACCOUNTANT CFO', {
   title: ['Supplier Statement Check', 'مطابقة كشف حساب المورد'],
   what: ['Compare a supplier statement with our own records to find differences.', 'قارن كشف حساب المورد بسجلاتنا لاكتشاف الفروقات.'],
@@ -680,7 +696,7 @@ H('due-payments/:id', 'ACCOUNTANT', {
   what: ['One period of a recurring payment: its invoice, payments, cost centers and documents.', 'فترة واحدة من دفعة متكررة: فاتورتها ومدفوعاتها ومراكز التكلفة ووثائقها.'],
   steps: [
     ['For a variable bill, first press **Record the invoice** (or **Change the invoice**).', 'للفاتورة المتغيرة، اضغط أولًا **تسجيل الفاتورة** (أو **تغيير الفاتورة**).', '#inv'],
-    ['Press **Record a payment**; a smaller amount is saved as a part payment.', 'اضغط **تسجيل دفعة**؛ والمبلغ الأقل يُحفظ كدفعة جزئية.', '#pay'],
+    ['Press **Record a payment**; a smaller amount is saved as a part payment. A payment you type in shows **Waiting for the CFO**: it is in the books once the CFO confirms it, or a line of the uploaded bank statement is matched to it (a bank line typed in by hand does not count).', 'اضغط **تسجيل دفعة**؛ والمبلغ الأقل يُحفظ كدفعة جزئية. والدفعة التي تسجلها يدويًا تظهر **بانتظار المدير المالي**: تدخل الدفاتر بعد تأكيد المدير المالي لها أو مطابقتها بسطر من كشف البنك المرفوع (السطر البنكي المكتوب يدويًا لا يكفي).', '#pay'],
     ['Before the invoice is recorded, **Change the expected amount or due date** changes what this period expects. Once the invoice is in, the button becomes **Change the due date**: the amount comes from the invoice, so change it with **Change the invoice** or **Remove the invoice**.', 'قبل تسجيل الفاتورة، يغيّر زر **تغيير المبلغ المتوقع أو تاريخ الاستحقاق** ما هو متوقع لهذه الفترة. وبعد تسجيل الفاتورة يصبح الزر **تغيير تاريخ الاستحقاق**: فالمبلغ يُؤخذ من الفاتورة، ويُغيَّر عبر **تغيير الفاتورة** أو **إزالة الفاتورة**.', '#chg'],
     ['Use **Ask to adjust the amount**, **Ask to cancel** or **Ask to reverse**; the CFO decides, and you can **Withdraw** while it waits.', 'استخدم **طلب تعديل المبلغ** أو **طلب الإلغاء** أو **طلب العكس**؛ ويقرر المدير المالي، ويمكنك **سحب** الطلب ما دام منتظرًا.'],
     ['Press **Allocate to cost centers** or **Change the split**, then **Save the split**.', 'اضغط **التوزيع على مراكز التكلفة** أو **تغيير التوزيع**، ثم **حفظ التوزيع**.', '#aledit'],
@@ -698,6 +714,7 @@ H('due-payments/:id', 'CFO', {
   what: ['One period of a recurring payment: record, correct or reverse its money, and decide on requests.', 'فترة واحدة من دفعة متكررة: سجّل أموالها أو صحّحها أو اعكسها، وقرّر في الطلبات.'],
   steps: [
     ['Press **Record the invoice** (needed first for a variable bill), then **Record a payment**.', 'اضغط **تسجيل الفاتورة** (مطلوبة أولًا للفاتورة المتغيرة)، ثم **تسجيل دفعة**.', '#pay'],
+    ['On a payment the accountant typed in, marked **Waiting for the CFO**, press **Confirm**: it enters the books with the date it was paid. A payment you record, or one matched to a line of the uploaded bank statement, is in the books at once.', 'على الدفعة التي سجلها المحاسب وعليها **بانتظار المدير المالي**، اضغط **تأكيد**: تدخل الدفاتر بتاريخ دفعها. أما الدفعة التي تسجلها أنت، أو المطابقة بسطر من كشف البنك المرفوع، فتدخل الدفاتر فورًا.'],
     ['To correct it: before the invoice, **Change the expected amount or due date**; after the invoice, **Change the due date** for the date, and **Adjust the amount** for what is owed.', 'للتصحيح: قبل الفاتورة، **تغيير المبلغ المتوقع أو تاريخ الاستحقاق**؛ وبعد الفاتورة، **تغيير تاريخ الاستحقاق** للتاريخ، و**تعديل المبلغ** لما هو مستحق.', '#chg'],
     ['Press **Cancel this due payment** when nothing is paid, or **Restore** to bring it back.', 'اضغط **إلغاء هذه الدفعة المستحقة** إذا لم يُدفع شيء، أو **استعادة** لإرجاعها.', '#cx'],
     ['Press **Reverse** on a wrong payment; the amount becomes owed again.', 'اضغط **عكس** على الدفعة الخاطئة؛ ويعود المبلغ مستحقًا.'],

@@ -33,7 +33,7 @@ H('hr/requests', '*', {
     ['Press **Approve** or **Refuse**. A refusal needs a reason; the person sees it.', 'اضغط **موافقة** أو **رفض**. الرفض يحتاج سببًا يراه الموظف.'],
     ['For overtime you can approve fewer minutes than asked, with the reason.', 'في العمل الإضافي يمكنك اعتماد دقائق أقل من المطلوب مع ذكر السبب.'],
   ],
-  tips: [['Nobody can approve their own request.', 'لا أحد يعتمد طلبه بنفسه.'], ['When the manager has left or has no login, HR can decide straight away.', 'إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة.']],
+  tips: [['Nobody can approve their own request.', 'لا أحد يعتمد طلبه بنفسه.'], ['When an advance is paid out, HR says whether by bank transfer or cash, and from which bank account or petty cash box; the books and the box follow.', 'عند صرف السلفة تحدد الموارد البشرية هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة؛ وتتبعها الدفاتر والصندوق.'], ['When the manager has left or has no login, HR can decide straight away.', 'إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة.']],
 });
 
 H('hr/board', '*', {
@@ -53,7 +53,7 @@ H('hr/people/:id', 'HR_MANAGER', {
     ['**Edit the file** changes details, contract, direct manager, usual hours and IBAN.', '**تعديل الملف** يغيّر البيانات والعقد والمدير المباشر والدوام المعتاد والآيبان.'],
     ['**Change pay** adds a new pay from a date. If it starts in the middle of a month, each part of the month is paid at its own rate.', '**تغيير الراتب** يضيف راتبًا جديدًا من تاريخ. إذا بدأ في منتصف الشهر يُحسب كل جزء من الشهر براتبه.'],
     ['**Make an employee login** gives a username and a temporary password. A manager who already signs in uses **Link an existing login**.', '**إنشاء حساب دخول للموظف** يعطي اسم مستخدم وكلمة مرور مؤقتة. المدير الذي لديه حساب يُستخدم له **ربط حساب موجود**.'],
-    ['When the person leaves, press **Final settlement**. The CFO approves it.', 'عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي.'],
+    ['When the person leaves, press **Final settlement**. The CFO approves it. When it is paid, say whether by bank transfer or cash, and from which bank account or petty cash box.', 'عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي. وعند صرفها حدد هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة.'],
   ],
   tips: [['Each person has one login.', 'لكل موظف حساب دخول واحد.']],
 });
@@ -140,7 +140,7 @@ H('hr/payroll', 'HR_MANAGER', {
     ['Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don\'t deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.', 'تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية.'],
     ['Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.', 'أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب.'],
     ['Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.', 'اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد.'],
-    ['You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.', 'تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك.'],
+    ['You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid, choosing the bank account it was paid from.', 'تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك مع اختيار الحساب البنكي الذي صُرف منه.'],
   ],
   tips: [['Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.', 'قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد.'],
     ['**Upload pay from Excel** loads salaries, ID numbers and IBANs for many people at once, after a check screen.', '**رفع الرواتب من Excel** يحمّل الرواتب وأرقام الهوية والآيبان لعدة موظفين دفعة واحدة بعد شاشة مراجعة.'],

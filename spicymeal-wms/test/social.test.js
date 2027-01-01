@@ -630,15 +630,15 @@ test('social pages: marketing writes a public page once, customers read it at /i
   assert.throws(() => P.list(db, cfo), /administrator or marketing/);
   assert.throws(() => P.save(db, mkt, 'nope', {}), /not found/);
   assert.throws(() => P.save(db, mkt, 'order', { published: true }), /Write the text/);
-  assert.deepEqual(P.list(db, mkt).pages.map((p) => p.slug), ['offers', 'hours', 'order', 'menu', 'sources']);
+  assert.deepEqual(P.list(db, mkt).pages.map((p) => p.slug), ['offers', 'branches', 'hours', 'order', 'menu', 'sources']);
   // nothing is public until a page is shown
   assert.equal(P.page(db, 'order').status, 404);
   assert.equal(P.forAi(db), '');
   let d = P.save(db, mkt, 'order', { body_ar: 'TEST اطلب من الرابط\n\n- توصيل\n- استلام\nhttps://order.example.test/store', body_en: 'TEST order from the link <b>now</b>', published: false });
   assert.equal(P.page(db, 'order').status, 404, 'a hidden page cannot be opened');
   assert.ok(!SA.facts(db).includes('TEST order from the link'));
-  d = P.save(db, mkt, 'order', { ...d.pages[2], published: true });
-  assert.equal(d.pages[2].published, true); assert.equal(d.pages[2].updated_by, 'TEST Marketing');
+  d = P.save(db, mkt, 'order', { ...d.pages[3], published: true });
+  assert.equal(d.pages[3].published, true); assert.equal(d.pages[3].updated_by, 'TEST Marketing');
   const out = P.page(db, 'order');
   assert.equal(out.status, 200);
   assert.match(out.html, /<section id="ar" lang="ar" dir="rtl">\s*<h1>للطلب<\/h1>/);
@@ -664,10 +664,71 @@ test('social pages: marketing writes a public page once, customers read it at /i
   db.prepare('DELETE FROM mkt_offers').run();
   const empty = P.page(db, 'offers').html;
   assert.match(empty, /<h1>العروض<\/h1>[\s\S]*لا يوجد ما يُعرض حاليًا[\s\S]*<h1>Offers<\/h1>[\s\S]*Nothing to show at the moment/);
-  assert.equal(P.save(db, admin, 'sources', { auto_list: true, body_en: 'TEST local farms' }).pages[4].auto_list, false, 'only subjects the ERP keeps a list for');
+  assert.equal(P.save(db, admin, 'sources', { auto_list: true, body_en: 'TEST local farms' }).pages[5].auto_list, false, 'only subjects the ERP keeps a list for');
   // every change is logged with the text as it was
   P.save(db, mkt, 'order', { body_en: 'TEST new text', published: true });
   const last = db.prepare("SELECT summary, details FROM audit_log WHERE action='SOCIAL_PAGE' ORDER BY id DESC").get();
   assert.match(last.summary, /How to order.*text changed/);
   assert.equal(JSON.parse(last.details).before.body_en, 'TEST order from the link <b>now</b>');
+});
+
+const B = require('../src/socialbranches');
+const APP = { SMA_SUPABASE_URL: 'https://testref.supabase.co', SMA_PUBLIC_KEY: 'test-public' };
+const week = (id, from, to) => [0, 1, 2, 3, 4, 5, 6].map((d) => ({ branch_id: id, day_of_week: d, is_closed: false, opens_at: from, closes_at: to }));
+const appFetch = (data) => { const calls = []; const f = async (u, o) => { calls.push({ u: String(u), o }); const t = /rest\/v1\/([a-z_]+)/.exec(u)[1]; return { ok: data.status === undefined, status: data.status || 200, json: async () => data[t] }; }; f.calls = calls; return f; };
+const APP_ROWS = [
+  { id: 'a1', name_ar: 'سبايسي ميل - الجش', name_en: 'TEST Jish', address_ar: 'الجش، القطيف', address_en: 'Jish, Qatif', latitude: 26.5, longitude: 50.01, lazywait_branch_id: 'LW-TEST-1' },
+  { id: 'a2', name_ar: 'صفوى', name_en: 'TEST Safwa', address_ar: 'صفوى', address_en: 'Safwa', latitude: null, longitude: null, lazywait_branch_id: null }];
+test('social pages: branches and hours come from the ordering app, the same for customers and the AI', async () => {
+  const { db, mkt, branch } = setup();
+  // not connected: nothing is asked, Marketing's own details are used
+  const f = appFetch({ branches: APP_ROWS, branch_working_hours: [...week('a1', '12:00:00', '00:30:00'), ...week('a2', '12:00:00', '03:00:00').slice(0, 6), { branch_id: 'a2', day_of_week: 6, is_closed: true, opens_at: null, closes_at: null }] });
+  assert.equal(await B.refresh(db, { fetchImpl: f, env: {} }), false); assert.equal(f.calls.length, 0);
+  assert.ok(SA.facts(db).includes(`- ${branch.branch_name} | hours: not known`));
+  // the first name in the AI's list is our own name, so a complaint is filed at the right branch
+  db.prepare("INSERT INTO lw_branches (lw_id, name_en, branch_id, seen_at) VALUES ('LW-TEST-1', 'x', ?, ?)").run(branch.id, S.now());
+  assert.equal(await B.refresh(db, { fetchImpl: f, env: APP }), true);
+  assert.ok(f.calls.every((c) => c.o.method === 'GET' && c.u.startsWith('https://testref.supabase.co/rest/v1/')));
+  assert.equal(await B.refresh(db, { fetchImpl: f, env: APP }), false, 'not again within ten minutes'); assert.equal(f.calls.length, 2);
+  assert.equal(await B.refresh(db, { fetchImpl: f, env: APP, force: true }), false, 'nothing changed');
+  const facts = SA.facts(db);
+  assert.ok(facts.includes(`- ${branch.branch_name} | TEST Jish | الجش | area: Jish, Qatif | area: الجش، القطيف | hours: Daily 12:00 PM to 12:30 AM | map: https://www.google.com/maps/search/?api=1&query=26.5,50.01`), facts.slice(0, 600));
+  assert.ok(facts.includes('hours: Sunday to Friday: 12:00 PM to 3:00 AM, Saturday: closed'));
+  // the public pages
+  P.fill(db, mkt);
+  const br = P.page(db, 'branches').html, hr = P.page(db, 'hours').html;
+  assert.match(br, /<b>الجش<\/b><br>الجش، القطيف<br>يوميًا من 12:00 ظهرًا إلى 12:30 ليلًا<br><a href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=26\.5,50\.01" rel="noopener">الموقع على الخريطة<\/a>/);
+  assert.match(hr, /<li>صفوى: الأحد إلى الجمعة: من 12:00 ظهرًا إلى 3:00 فجرًا، السبت: مغلق<\/li>/);
+  assert.match(hr, /<li>TEST Jish: Daily 12:00 PM to 12:30 AM<\/li>/);
+  // a broken or empty answer never empties the pages
+  await assert.rejects(B.refresh(db, { fetchImpl: appFetch({ status: 500 }), env: APP, force: true }));
+  await assert.rejects(B.refresh(db, { fetchImpl: appFetch({ branches: [], branch_working_hours: [] }), env: APP, force: true }), /no branches/);
+  assert.equal(P.page(db, 'branches').html, br);
+});
+test('social pages: the agreed text fills only pages nobody wrote, and Marketing can add a page for another highlight', () => {
+  const { db, cfo, mkt } = setup();
+  P.save(db, mkt, 'order', { body_en: 'TEST mine', published: false });
+  assert.equal(P.list(db, mkt).to_fill, 5);
+  assert.throws(() => P.fill(db, cfo), /administrator or marketing/);
+  let d = P.fill(db, mkt);
+  assert.equal(d.to_fill, 0);
+  assert.equal(d.pages.find((p) => p.slug === 'order').body_en, 'TEST mine', 'what Marketing wrote stays');
+  assert.deepEqual(d.pages.filter((p) => p.published).map((p) => p.slug), ['offers', 'branches', 'hours', 'menu', 'sources']);
+  assert.match(P.page(db, 'branches').html, /<a href="tel:920031495">920031495<\/a>/);
+  assert.match(P.page(db, 'sources').html, /<h3>Chicken<\/h3>/);
+  // another highlight
+  assert.throws(() => P.add(db, cfo, { title_ar: 'x', title_en: 'x' }), /administrator or marketing/);
+  assert.throws(() => P.add(db, mkt, { title_ar: 'وظائف' }), /Arabic and in English/);
+  assert.throws(() => P.add(db, mkt, { title_ar: 'وظائف', title_en: 'وظائف' }), /English letters/);
+  assert.throws(() => P.add(db, mkt, { title_ar: 'قائمة', title_en: 'Menu' }), /already a page/);
+  d = P.add(db, mkt, { title_ar: 'وظائف <b>', title_en: 'Jobs & careers' });
+  assert.equal(d.added, 'jobs-careers');
+  assert.equal(P.page(db, 'jobs-careers').status, 404, 'hidden until it is written and shown');
+  P.save(db, mkt, 'jobs-careers', { body_ar: 'TEST أرسل السيرة', published: true });
+  assert.match(P.page(db, 'jobs-careers').html, /<h1>وظائف &lt;b&gt;<\/h1>/);
+  assert.match(P.page(db, 'menu').html, /href="\/info\/jobs-careers#ar"/);
+  assert.match(SA.facts(db), /Jobs & careers\nTEST أرسل السيرة/);
+  assert.throws(() => P.remove(db, mkt, 'menu'), /not found/);
+  d = P.remove(db, mkt, 'jobs-careers');
+  assert.equal(d.pages.length, 6); assert.equal(P.page(db, 'jobs-careers').status, 404);
 });

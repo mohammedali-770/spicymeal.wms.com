@@ -70,10 +70,17 @@ function staffPresent(o) {
   return null;
 }
 
+// Orders sent through LazyWait's API: its own app (LWAPI) and, under its own name, the Spicy Meal app. Until that name was used, the
+// Spicy Meal app's orders came as LWAPI too, so both are read by the same rules.
+const API_SOURCES = ['LWAPI', 'Spicy Meal App'];
+const fromApi = (source) => API_SOURCES.includes(source);
+// The sources whose generic deliveries need get_order, for the SQL of the collector and the order sync.
+const DETAIL_SOURCES_SQL = [...API_SOURCES, 'DELIVERECT'].map((s) => `'${s}'`).join(',');
+
 /** Does this generic delivery need get_order (payments, cashier) before it can be classified? */
 function needsDetail(o) {
   const tl = trim(o.order_type).toLowerCase();
-  return GENERIC_DELIVERY.has(tl) && (o.source === 'LWAPI' || o.source === 'DELIVERECT');
+  return GENERIC_DELIVERY.has(tl) && (fromApi(o.source) || o.source === 'DELIVERECT');
 }
 
 /** The three classification rules: { cls, flag, reason }. */
@@ -91,11 +98,11 @@ function classifyRules(o) {
     }
     const staff = staffPresent(o);
     const appPay = pays(o).some((p) => payText(p).includes('lazywait app'));
-    if ((src === 'LWAPI' && staff === false) || appPay) {
+    if ((fromApi(src) && staff === false) || appPay) {
       if (hasLocatePayment(o)) return { cls: 'OTH', flag: 'conflict', reason: 'Conflicting: LazyWait App and Locate indicators' };
       return { cls: 'LWA', flag: null, reason: 'Placed through the LazyWait app without staff' };
     }
-    if (src === 'LWAPI' && staff === null) return { cls: 'UNK', flag: 'app_check_missing', reason: 'LazyWait API delivery whose order detail could not be read' };
+    if (fromApi(src) && staff === null) return { cls: 'UNK', flag: 'app_check_missing', reason: 'LazyWait API delivery whose order detail could not be read' };
     return { cls: 'UNK', flag: 'staff_generic_delivery', reason: `Generic delivery entered by staff (${src || 'no source'}); no driver name` };
   }
   if (GENERIC_PICKUP.has(tl)) return { cls: 'PCK', flag: null, reason: 'Pickup / in-store' };
@@ -222,7 +229,7 @@ function similarPairs(names) {
 
 module.exports = {
   RULES_VERSION, CLASSES, STATUSES, SLOTS, PHONE_MIN_DIGITS, GENERIC_DELIVERY, GENERIC_PICKUP,
-  trim, digitCount, isPhoneLike, maskDigits, statusCode, isNameLike, classify, classifyRules, needsDetail, staffPresent, cleanOrder,
+  trim, digitCount, isPhoneLike, maskDigits, statusCode, isNameLike, classify, classifyRules, needsDetail, fromApi, DETAIL_SOURCES_SQL, staffPresent, cleanOrder,
   isDate, addDays, opDate, dayStart, dayEnd, slotAt, cutoff, resolveSlot, snapshotKind, canonical,
   compareKey, lev, similarPairs,
 };

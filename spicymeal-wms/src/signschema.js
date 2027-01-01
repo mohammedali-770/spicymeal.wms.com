@@ -64,6 +64,27 @@ CREATE TABLE IF NOT EXISTS sign_saved (
   image_name TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- The company's stamps (a PNG with a see-through background), kept by the administrator. A stamp placed on a document
+-- is a sign_mark with stamp_id set and its own copy of the picture, so removing the stamp here changes no document.
+CREATE TABLE IF NOT EXISTS sign_stamps (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  image_name TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  removed_by INTEGER REFERENCES users(id),
+  removed_at TEXT
+);
+-- Who may place each stamp (the administrator always may).
+CREATE TABLE IF NOT EXISTS sign_stamp_users (
+  stamp_id INTEGER NOT NULL REFERENCES sign_stamps(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  added_by INTEGER NOT NULL REFERENCES users(id),
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (stamp_id, user_id)
+);
 `;
 
 module.exports = { SQL };
