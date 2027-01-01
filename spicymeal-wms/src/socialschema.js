@@ -36,14 +36,14 @@ CREATE TABLE IF NOT EXISTS social_places (
 -- One conversation: a private chat, a comment with its replies, or a review.
 CREATE TABLE IF NOT EXISTS social_threads (
   id INTEGER PRIMARY KEY,
-  platform TEXT NOT NULL,                          -- INSTAGRAM, GOOGLE, WHATSAPP
+  platform TEXT NOT NULL,                          -- INSTAGRAM, GOOGLE, WHATSAPP, WEBSITE (its contact form)
   kind TEXT NOT NULL CHECK (kind IN ('DM','COMMENT','REVIEW')),
   external_id TEXT NOT NULL,
   account_id INTEGER REFERENCES social_accounts(id),
   place_id INTEGER REFERENCES social_places(id),
   branch_id INTEGER REFERENCES branches(id),
   customer_name TEXT,
-  customer_ref TEXT,                               -- where a private reply goes: the Instagram user id or the WhatsApp number
+  customer_ref TEXT,                               -- where a private reply goes: the Instagram user id or the WhatsApp number; WEBSITE: the phone number to call
   channel_ref TEXT,                                -- WhatsApp: which of our numbers the customer wrote to
   post_url TEXT,
   post_text TEXT,

@@ -143,6 +143,7 @@ const ES = require('./esign');
 const HV = require('./helpvideos');
 const BI = require('./branchinvoices');
 const CALLS = require('./calls');
+const WEBC = require('./webcontact');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -159,7 +160,7 @@ const routes = [];
 function route(method, pattern, roles, handler, opts = {}) {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw, quiet: !!opts.quiet });
+  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw, quiet: !!opts.quiet, cors: opts.cors || null });
 }
 
 // Until a temporary password is replaced, only these routes answer.
@@ -1264,6 +1265,8 @@ route('PUT', '/api/price-check/places/:id', [ADM, MKT], ({ db, user, params, bod
 route('PUT', '/api/price-check/places/:id/list', [ADM, MKT], ({ db, user, params, body }) => PCK.saveList(db, user, params.id, body));
 route('PUT', '/api/price-check/places/:id/price', [ADM, MKT], ({ db, user, params, body }) => PCK.typePrice(db, user, params.id, body));
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
+// the website's contact form, sent by the visitor's own browser from www.spicymeal.com.sa
+route('POST', '/api/public/contact', null, ({ db, body, req }) => WEBC.receive(db, body, ipHash(db, clientIp(req))), { cors: WEBC.allowed, maxBody: 20e3 });
 route('GET', '/api/social', IGR, ({ db, user, query }) => SOC.list(db, user, query));
 route('GET', '/api/social/connections', IGR, ({ db, user, req }) => SOC.connections(db, user, publicBase(req)));
 route('PUT', '/api/social/settings', IGR, ({ db, user, body }) => SOC.saveSettings(db, user, body));
@@ -2072,6 +2075,12 @@ function createServer({ dbFile, timers = true }) {
     let hit = null;
     try {
       let match, params = {};
+      // a route the public website may call from its own pages: the browser asks first (OPTIONS), then sends
+      const foreign = req.headers.origin, open = foreign && routes.some((x) => x.cors && x.re.test(url.pathname) && x.cors(foreign));
+      if (open) {
+        res.setHeader('Access-Control-Allow-Origin', foreign); res.setHeader('Vary', 'Origin');
+        if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }); return res.end(); }
+      }
       const r = routes.find((x) => x.method === req.method && (match = x.re.exec(url.pathname)));
       if (!r) return send(404, { error: 'This is no longer available here. Refresh the page or update the app.' }); // an older app asks for something that moved
       hit = r.pattern;
@@ -2089,8 +2098,8 @@ function createServer({ dbFile, timers = true }) {
         const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
         let originHost = null;
         try { originHost = origin === undefined ? null : new URL(origin).host; } catch { /* "null" or not an address */ }
-        if ((origin !== undefined && (!originHost || originHost.toLowerCase() !== String(req.headers.host || '').toLowerCase()))
-          || (site !== undefined && site !== 'same-origin' && site !== 'none')) {
+        if (!(open && r.cors) && ((origin !== undefined && (!originHost || originHost.toLowerCase() !== String(req.headers.host || '').toLowerCase()))
+          || (site !== undefined && site !== 'same-origin' && site !== 'none'))) {
           throw new S.AppError(403, 'This request did not come from the SpicyMeal ERP screens. Open the system from its own address and try again.');
         }
       }
