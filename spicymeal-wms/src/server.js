@@ -1039,7 +1039,7 @@ route('GET', '/api/drivers/range', DRIVERS_SEE, ({ db, user, query }) => DT.rang
 route('GET', '/api/drivers/registry', DRIVERS_SEE, ({ db, user }) => DT.registry(db, user));
 route('GET', '/api/drivers/quality', DRIVERS_SEE, ({ db, user, query }) => DT.quality(db, user, query));
 route('GET', '/api/drivers/monitor', DRIVERS_SEE, ({ db, user, query }) => ({ ...DT.monitoring(db, user, query), lazywait_connected: LM.configured(process.env, db), rebuild: DC.rebuildStatus(db) }));
-// Delivery Control Tower: the customer deliveries open now, and how long they took (src/tower.js)
+// Delivery Control Tower: the customer deliveries still open and our trucks (src/tower.js); reads only what the ERP already stores
 route('GET', '/api/tower', DRIVERS_SEE, ({ db, user }) => CT.live(db, user, { connected: LM.configured(process.env, db) }));
 route('GET', '/api/tower/trucks', DRIVERS_SEE, ({ db, user }) => CT.trucks(db, user));
 route('GET', '/api/tower/results', DRIVERS_SEE, ({ db, user, query }) => CT.results(db, user, query));

@@ -31,7 +31,7 @@ test('delivery control tower: late and watch orders are set apart, actions fit t
 
 test('delivery control tower: every word on the screen has Arabic', () => {
   const words = [...CT_TABS.map(([, l]) => l), ...Object.values(CT_WHO), ...Object.values(CT_FROM), ...Object.values(CT_DID), ...Object.values(CT_STAGE).map(([l]) => l), ...Object.values(CT_TRUCK).map(([l]) => l),
-    ...Object.values(CT_LEVEL).map(([l]) => l), 'Delivery Control Tower', 'Needs attention', 'Stops still to deliver', 'Time limits', 'Record what was done', 'Not timed', 'min', 'timed', 'on time',
+    ...Object.values(CT_LEVEL).map(([l]) => l), 'Delivery Control Tower', 'Needs attention', 'Stops still to deliver', 'Time limits', 'Record what was done', 'Not timed', 'min', 'Our drivers', 'From our app', 'From the call centre', 'Never closed', 'Never entered as paid (SAR)', 'Last read', 'Open for at least',
     'Minutes must be a whole number between 5 and 480', '“Watch” must be shorter than “late”'];
   for (const w of words) assert.notEqual(translate('ar', w), w, w);
 });

@@ -1,6 +1,6 @@
 // Delivery Control Tower in the app (the website's #/tower, CFO and administrator): the customer deliveries still open
-// across the branches (LazyWait), our trucks from the warehouse and the factory (the orders module), and how long
-// deliveries took. No value imports, so the tests run in node.
+// across the branches (from the orders the ERP reads from LazyWait once an hour), our trucks from the warehouse and
+// the factory (the orders module), and how the days went. No value imports, so the tests run in node.
 import type { NativeRoute } from './orders-core';
 
 export const CT_ROLES = ['ADMIN', 'CFO'];
@@ -24,20 +24,18 @@ export type Names = Record<string, { name_en: string | null; name_ar: string | n
 export interface CtSettings { own_watch: number; own_late: number; locate_watch: number; locate_late: number; truck_watch: number; truck_late: number }
 export interface CtNote { action: string; note: string | null; created_at: string; by_name: string }
 export interface CtOrder { order_ref: string; order_number: string | null; lw_branch: string; created_at: string; fleet: 'OWN' | 'LOCATE'; channel: string; driver: string | null;
-  total_h: number; paid: number; prepaid: number; stage: string; minutes: number; level: CtLevel; handled: CtNote | null }
-export interface CtBranch { lw_branch: string; open: number; watch: number; late: number; own_open: number; oldest: number | null; unsettled_h: number; today: number; done: number; drivers: number | null }
-export interface CtLive { now: string; as_of: string | null; stale: boolean; reading: boolean; error: string | null; connected: boolean; settings: CtSettings; names: Names;
-  total: { open: number; watch: number; late: number; unhandled: number; unsettled_h: number; no_end: number; today: number; done: number }; branches: CtBranch[]; orders: CtOrder[];
-  fleet: { at: string; drivers: number; assigned: number | null } | null }
+  total_h: number; paid: number; prepaid: number; stage: string; read_at: string; minutes: number; level: CtLevel; handled: CtNote | null }
+export interface CtBranch { lw_branch: string; open: number; watch: number; late: number; own_open: number; oldest: number | null; unsettled_h: number; today: number; done: number; read_at: string | null; behind: boolean }
+export interface CtLive { now: string; as_of: string | null; stale: boolean; failed: boolean; connected: boolean; settings: CtSettings; names: Names;
+  total: { open: number; watch: number; late: number; unhandled: number; unsettled_h: number; no_end: number; today: number; done: number }; branches: CtBranch[]; orders: CtOrder[] }
 export interface CtPart { section: string; driver_id: number | null; driver_name: string | null; sequence: number | null; loaded_at: string | null; delivered_at: string | null }
 export interface CtStop { order_id: number; order_date: string; branch_name: string; source_code: string; source_name: string; status: string; items: number; parts: CtPart[];
   stage: 'NO_CAR' | 'TO_LOAD' | 'ON_THE_WAY' | 'DELIVERED' | 'RECEIVED'; since: string | null; minutes: number | null; level: CtLevel; cars: string[]; old: boolean }
 export interface CtCar { driver_name: string | null; to_load: number; on_road: number; late: number; done: number; oldest: number | null }
 export interface CtTrucks { now: string; today: string; settings: CtSettings; stops: CtStop[]; done: CtStop[]; cars: CtCar[];
   total: { open: number; on_road: number; late: number; watch: number; to_load: number; old: number; done: number } }
-export interface CtSide { timed: number; late: number; on_time: number | null; median: number | null; slow: number | null }
-export interface CtGroup { orders: number; cancelled: number; no_end: number; never_closed: number; own: CtSide; locate: CtSide }
-export interface CtResults { from: string; to: string; settings: CtSettings; names: Names; total: CtGroup; branches: (CtGroup & { lw_branch: string })[]; hours: (CtGroup & { hour: number })[] }
+export interface CtGroup { orders: number; own: number; locate: number; app: number; call: number; cancelled: number; never_closed: number; unpaid_h: number }
+export interface CtResults { from: string; to: string; names: Names; total: CtGroup; branches: (CtGroup & { lw_branch: string })[]; hours: (CtGroup & { hour: number })[] }
 
 // the same words and colours as the website
 export const CT_WHO: Record<string, string> = { OWN: 'Our driver', LOCATE: 'Locate driver' };
@@ -55,7 +53,6 @@ export const ctBranch = (names: Names | undefined, id: string, lang: string) => 
 export const ctBranchChoices = (names: Names | undefined, lang: string) => Object.entries(names ?? {}).filter(([, b]) => !b.ignored)
   .sort((a, b) => String(a[1].name_en).localeCompare(String(b[1].name_en))).map(([id]) => ({ value: id, label: ctBranch(names, id, lang) }));
 export const ctMoney = (h: number) => (h / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const ctPct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
 export const ctNum = (v: number | null | undefined) => (v == null ? '—' : Number(v).toLocaleString('en-US'));
 /** Riyadh clock time of a moment, as the website shows it. */
 export const ctClock = (iso: string | null | undefined) => (iso && !Number.isNaN(Date.parse(iso)) ? new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(11, 16) : '—');

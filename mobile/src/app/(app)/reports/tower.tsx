@@ -1,6 +1,6 @@
 // Delivery Control Tower, native (the website's #/tower, CFO and administrator): every customer delivery still open
 // across the branches (late ones first, from LazyWait), our trucks from the warehouse and the factory (the orders
-// module), and how long deliveries took. The server reads LazyWait every 5 minutes; this screen reads the server.
+// module), and how the days went. The orders are the ones the ERP already reads from LazyWait once an hour.
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -15,14 +15,14 @@ import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { useSession } from '@/lib/session';
 import { color, space } from '@/lib/theme';
-import { CT_DID, CT_FROM, CT_LEVEL, CT_STAGE, CT_TABS, CT_TRUCK, CT_WHO, ctActions, ctBranch, ctBranchChoices, ctClock, ctDefaultRange, ctLimitsBody, ctMoney, ctNoteBody, ctNum, ctPct, ctSplit, ctTab,
-  type CtGroup, type CtLive, type CtOrder, type CtResults, type CtSettings, type CtSide, type CtStop, type CtTrucks } from '@/lib/tower-core';
+import { CT_DID, CT_FROM, CT_LEVEL, CT_STAGE, CT_TABS, CT_TRUCK, CT_WHO, ctActions, ctBranch, ctBranchChoices, ctClock, ctDefaultRange, ctLimitsBody, ctMoney, ctNoteBody, ctNum, ctSplit, ctTab,
+  type CtGroup, type CtLive, type CtOrder, type CtResults, type CtSettings, type CtStop, type CtTrucks } from '@/lib/tower-core';
 
 // a row of label and figure
 function Row({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return <View style={os.line}><T size="sm" muted style={{ flex: 1 }}>{label}</T><T size="sm" weight="500" color={tone}>{value}</T></View>;
 }
-const SUB: Record<string, string> = { live: 'Every customer delivery still open, late ones first', trucks: 'Our trucks from the warehouse and the factory to the branches, today', results: 'How long deliveries took' };
+const SUB: Record<string, string> = { live: 'Every customer delivery still open, late ones first', trucks: 'Our trucks from the warehouse and the factory to the branches, today', results: 'Deliveries per branch and hour, and the ones never closed' };
 
 export default function DeliveryTowerScreen() {
   const p = useLocalSearchParams<{ tab?: string; branch?: string }>();
@@ -45,7 +45,7 @@ export default function DeliveryTowerScreen() {
   const br = (id: string) => ctBranch(names, id, lang);
 
   const limits = (s: CtSettings) => setSheet({
-    title: t('Time limits'), ok: t('Save'), done: 'Saved', intro: t('Minutes since the order was made. The results use the same limits.'),
+    title: t('Time limits'), ok: t('Save'), done: 'Saved', intro: t('Minutes since the order was made.'),
     fields: ([['own_watch', 'Our driver: watch after (minutes)'], ['own_late', 'Our driver: late after (minutes)'], ['locate_watch', 'Locate: watch after (minutes)'], ['locate_late', 'Locate: late after (minutes)'],
       ['truck_watch', 'Truck: watch after (minutes on the road)'], ['truck_late', 'Truck: late after (minutes on the road)']] as [keyof CtSettings, string][])
       .map(([name, label]) => ({ name, label: t(label), kind: 'number' as const, required: true, value: String(s[name]) })),
@@ -76,12 +76,11 @@ export default function DeliveryTowerScreen() {
     const tt = d.total;
     return <>
       {!d.connected ? <Note tone="warn">{t('LazyWait is not connected, so no orders arrive here. The administrator connects it in Settings.')}</Note>
-        : d.error ? <Note tone="bad">{t('LazyWait could not be read. The next try is in a few minutes.')}</Note>
-        : !d.as_of ? <Note tone="info">{t('The first reading of today’s orders is on its way. This page fills by itself in a few minutes.')}</Note>
+        : !d.as_of ? <Note tone={d.failed ? 'bad' : 'info'}>{t(d.failed ? 'The last hourly reading of LazyWait did not work. It is tried again every hour.' : 'The first reading of today’s orders is on its way. This page fills by itself within the hour.')}</Note>
         : d.stale ? <Note tone="warn">{`${t('These figures are old: LazyWait was last read at')} ${ctClock(d.as_of)}. ${t('Orders finished since then still show as open.')}`}</Note>
-        : <Note tone="info">{`${t('LazyWait was last read at')} ${ctClock(d.as_of)}. ${t('It is read every 5 minutes and this page refreshes by itself.')}`}</Note>}
+        : <Note tone="info">{`${t('The orders were last read from LazyWait at')} ${ctClock(d.as_of)}. ${t('They are read once an hour, so this page shows how things stood then.')}`}</Note>}
       <Stats>
-        <Stat value={ctNum(tt.open)} label={t('Deliveries open now')} hot />
+        <Stat value={ctNum(tt.open)} label={t('Deliveries still open')} hot />
         <Stat value={ctNum(tt.late)} label={t('Late')} hot={tt.late > 0} />
         <Stat value={ctNum(tt.unhandled)} label={t('Late, nothing done yet')} hot={tt.unhandled > 0} />
         <Stat value={ctNum(tt.watch)} label={t('To watch')} />
@@ -95,14 +94,14 @@ export default function DeliveryTowerScreen() {
         {d.branches.map((b) => (
           <Pressable key={b.lw_branch} onPress={() => setBranch(b.lw_branch)} accessibilityRole="button" style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: color.line, gap: 2 }}>
             <View style={os.row}><T weight="700" style={{ flex: 1 }}>{br(b.lw_branch)}</T>{b.late ? <Badge label={`${t('Late')} ${b.late}`} tone="bad" /> : null}{b.watch ? <Badge label={`${t('Watch')} ${b.watch}`} tone="gold" /> : null}</View>
-            <T size="xs" muted>{[`${t('Open')} ${b.open}`, b.oldest != null ? `${t('Oldest')} ${min(b.oldest)}` : '', `${t('With our drivers')} ${b.own_open}`, b.drivers != null ? `${t('Drivers in LazyWait')} ${b.drivers}` : '', b.unsettled_h ? `${t('Not collected yet (SAR)')} ${ctMoney(b.unsettled_h)}` : '', `${t('Finished today')} ${b.done} / ${b.today}`].filter(Boolean).join(' · ')}</T>
+            <T size="xs" muted>{[`${t('Open')} ${b.open}`, b.oldest != null ? `${t('Oldest')} ${min(b.oldest)}` : '', `${t('With our drivers')} ${b.own_open}`, b.unsettled_h ? `${t('Not collected yet (SAR)')} ${ctMoney(b.unsettled_h)}` : '', `${t('Finished today')} ${b.done} / ${b.today}`, b.behind ? `${t('Last read')} ${ctClock(b.read_at)}` : ''].filter(Boolean).join(' · ')}</T>
           </Pressable>
         ))}
       </Card> : null}
       {rest.length ? <Card title={t('Other open deliveries')} right={<T weight="700">{ctNum(rest.length)}</T>} bodyStyle={{ gap: 0 }}>
         {rest.map((o) => <Row key={o.order_ref} label={`${o.order_number ?? '—'} · ${br(o.lw_branch)} · ${o.driver || t(CT_WHO[o.fleet])}`} value={o.level ? min(o.minutes) : t('Not timed')} />)}
       </Card> : null}
-      <T size="xs" muted>{`${t('Our drivers: LazyWait records no delivery time, so a delivery counts as finished when it is paid in LazyWait. A driver who returns late makes the delivery look late.')} ${t('Orders paid in our app before the delivery: LazyWait shows nothing after that, so they are not timed. They leave this page after 90 minutes.')} ${t('Locate: finished when LazyWait shows the order as delivered.')}\n${t('Late after:')} ${t('Our driver')} ${min(d.settings.own_late)} · ${t('Locate driver')} ${min(d.settings.locate_late)}`}</T>
+      <T size="xs" muted>{`${t('The minutes run from the order to the last reading. A late delivery was still open then; it may have been delivered since.')} ${t('Our drivers: LazyWait records no delivery time, so a delivery counts as finished when it is paid in LazyWait. A driver who returns late makes the delivery look late.')} ${t('Orders paid in our app: LazyWait shows nothing after the payment, so they are not timed. They leave this page after 90 minutes.')} ${t('Locate: finished when LazyWait shows the order as delivered.')}\n${t('Late after:')} ${t('Our driver')} ${min(d.settings.own_late)} · ${t('Locate driver')} ${min(d.settings.locate_late)}`}</T>
     </>;
   };
 
@@ -145,15 +144,12 @@ export default function DeliveryTowerScreen() {
     </>;
   };
 
-  const side = (x: CtSide, who: string) => <>
-    <Row label={`${t(who)}: ${t('on time')}`} value={x.timed ? `${ctPct(x.on_time)} · ${x.timed} ${t('timed')}` : '—'} />
-    <Row label={t('Usual time')} value={min(x.median)} />
-    <Row label={t('Slowest 10%')} value={min(x.slow)} />
-  </>;
   const groupCard = (title: string, g: CtGroup, key: string) => (
     <Card key={key} title={title} right={<T weight="700">{ctNum(g.orders)}</T>} bodyStyle={{ gap: 0 }}>
-      {side(g.own, 'Our drivers')}{side(g.locate, 'Locate')}
-      <Row label={t('Never closed')} value={ctNum(g.never_closed)} /><Row label={t('Cancelled')} value={ctNum(g.cancelled)} />
+      <Row label={t('Our drivers')} value={ctNum(g.own)} /><Row label={t('Locate')} value={ctNum(g.locate)} />
+      <Row label={t('From our app')} value={ctNum(g.app)} /><Row label={t('From the call centre')} value={ctNum(g.call)} />
+      <Row label={t('Cancelled')} value={ctNum(g.cancelled)} /><Row label={t('Never closed')} value={ctNum(g.never_closed)} tone={g.never_closed ? color.bad : undefined} />
+      {g.unpaid_h ? <Row label={t('Never entered as paid (SAR)')} value={ctMoney(g.unpaid_h)} /> : null}
     </Card>
   );
   const resultsBody = (d: CtResults) => <>
@@ -163,21 +159,21 @@ export default function DeliveryTowerScreen() {
     </Card>
     <Stats>
       <Stat value={ctNum(d.total.orders)} label={t('Deliveries')} hot />
-      <Stat value={ctPct(d.total.own.on_time)} label={t('Our drivers: on time')} />
-      <Stat value={min(d.total.own.median)} label={t('Our drivers: usual time')} />
-      <Stat value={ctPct(d.total.locate.on_time)} label={t('Locate: on time')} />
-      <Stat value={min(d.total.locate.median)} label={t('Locate: usual time')} />
+      <Stat value={ctNum(d.total.own)} label={t('Our drivers')} />
+      <Stat value={ctNum(d.total.locate)} label={t('Locate')} />
+      <Stat value={ctNum(d.total.never_closed)} label={t('Never closed')} hot={d.total.never_closed > 0} />
+      <Stat value={ctMoney(d.total.unpaid_h)} label={t('Never entered as paid (SAR)')} />
     </Stats>
-    {d.total.orders ? <>
+    {d.total.orders || d.total.cancelled ? <>
       <T weight="700">{t('Branches')}</T>
       {d.branches.map((b) => groupCard(br(b.lw_branch), b, b.lw_branch))}
       <T weight="700">{t('By hour of the order')}</T>
       {d.hours.map((h) => groupCard(`${String(h.hour).padStart(2, '0')}:00`, h, `h${h.hour}`))}
-    </> : <Empty icon="time-outline" text={t('No deliveries were followed on these days.')} />}
-    <T size="xs" muted>{`${t('Days run from 04:00 to 04:00. Times are right to about 5 minutes and start on the day this page was switched on.')} ${t('Our drivers’ time ends when the order is paid in LazyWait, so it includes the drive back. Orders paid in our app are counted but not timed.')} ${t('Usual time: half of the deliveries took this long or less. Never closed: still open 12 hours after the order.')}`}</T>
+    </> : <Empty icon="time-outline" text={t('No deliveries are stored for these days.')} />}
+    <T size="xs" muted>{`${t('Days run from 04:00 to 04:00. Cancelled orders are not counted as deliveries.')} ${t('Never closed: still open in LazyWait 12 hours after the order. For our drivers that means the money was never entered; the amount is shown beside it.')} ${t('How long a delivery took is not shown: the orders are read once an hour, which is too far apart to time them.')}`}</T>
   </>;
 
-  const settings = (live.data ?? trucks.data ?? results.data)?.settings;
+  const settings = (live.data ?? trucks.data)?.settings;
   return (
     <Screen>
       <TopBar title={t('Delivery Control Tower')} icon="car-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />

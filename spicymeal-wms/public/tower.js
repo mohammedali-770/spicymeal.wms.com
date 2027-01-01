@@ -1,7 +1,7 @@
 'use strict';
-/* SpicyMeal ERP — Delivery Control Tower: the customer deliveries open now across the branches (late ones first), and how long
-   deliveries took. For the CFO and the administrator. The server reads LazyWait every 5 minutes (src/tower.js); this page
-   refreshes by itself. The Trucks tab shows our own cars from the warehouse and the factory to the branches (the orders module). */
+/* SpicyMeal ERP — Delivery Control Tower: the customer deliveries still open across the branches (late ones first), and how the days
+   went. For the CFO and the administrator. It shows the orders the ERP already stores from LazyWait, read once an hour by the shared
+   sync (src/tower.js). The Trucks tab shows our own cars from the warehouse and the factory to the branches (the orders module). */
 
 const CT_WHO = { OWN: 'Our driver', LOCATE: 'Locate driver' };
 const CT_FROM = { CALL: 'Call centre', APP: 'Our app', TILL: 'Till', LOCATE: 'Locate app' };
@@ -22,32 +22,32 @@ async function ctLive(main, q, tabs) {
   const r = await GET('/api/tower'), s = r.settings, t = r.total;
   const mine = q.branch ? r.orders.filter((o) => o.lw_branch === q.branch) : r.orders;
   const late = mine.filter((o) => o.level === 'late' || o.level === 'watch'), rest = mine.filter((o) => !late.includes(o));
-  const table = (list) => `<div class="tbl-wrap"><table class="t"><thead><tr><th>Status</th><th class="num">Since the order</th><th>Order</th><th>Branch</th><th>Carried by</th><th>Step</th><th class="num">Amount (SAR)</th><th>What was done</th></tr></thead><tbody>
+  const table = (list) => `<div class="tbl-wrap"><table class="t"><thead><tr><th>Status</th><th class="num">Open for at least</th><th>Order</th><th>Branch</th><th>Carried by</th><th>Step</th><th class="num">Amount (SAR)</th><th>What was done</th></tr></thead><tbody>
     ${list.map((o) => `<tr><td>${ctBadge(o.level)}</td><td class="num"><b>${ctMin(o.minutes)}</b><div class="muted" data-noi18n>${dtClock(o.created_at)}</div></td><td><span data-noi18n>${esc(o.order_number || '—')}</span><div class="muted">${CT_FROM[o.channel]}</div></td>
       <td>${dtBranch(r.names, o.lw_branch)}</td><td>${CT_WHO[o.fleet]}${o.driver ? `<div>${dtName(o.driver)}</div>` : ''}</td><td><span class="badge ${CT_STAGE[o.stage][1]}">${CT_STAGE[o.stage][0]}</span></td>
       <td class="num">${amt(o.total_h)}${o.fleet === 'OWN' ? `<div class="muted">${o.paid ? 'Paid' : 'Not paid yet'}</div>` : ''}</td>
       <td>${o.handled ? `<div>${CT_DID[o.handled.action]}</div>${o.handled.note ? `<div data-noi18n dir="auto">${esc(o.handled.note)}</div>` : ''}<div class="muted" data-noi18n>${esc(o.handled.by_name)} · ${dtClock(o.handled.created_at)}</div>` : ''}
         ${o.level === 'late' || o.level === 'watch' ? `<button class="btn sm ${o.handled ? 'ghost' : ''} no-print" data-did="${esc(o.order_ref)}">${o.handled ? 'Add more' : 'Record what was done'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   const state = !r.connected ? '<div class="note warn"><span>LazyWait is not connected, so no orders arrive here. The administrator connects it in Settings.</span></div>'
-    : !r.as_of ? `<div class="note warn"><span>${r.error ? 'LazyWait could not be read. The next try is in a few minutes.' : 'The first reading of today’s orders is on its way. This page fills by itself in a few minutes.'}</span></div>`
+    : !r.as_of ? `<div class="note warn"><span>${r.failed ? 'The last hourly reading of LazyWait did not work. It is tried again every hour.' : 'The first reading of today’s orders is on its way. This page fills by itself within the hour.'}</span></div>`
     : r.stale ? `<div class="note bad"><span>These figures are old: LazyWait was last read at</span> <span data-noi18n>${dtClock(r.as_of)}</span>. <span>Orders finished since then still show as open.</span></div>`
-    : `<div class="note"><span>LazyWait was last read at</span> <span data-noi18n>${dtClock(r.as_of)}</span>. <span>It is read every 5 minutes and this page refreshes by itself.</span></div>`;
+    : `<div class="note"><span>The orders were last read from LazyWait at</span> <span data-noi18n>${dtClock(r.as_of)}</span>. <span>They are read once an hour, so this page shows how things stood then.</span></div>`;
   main.innerHTML = head('Delivery Control Tower', 'Every customer delivery still open, late ones first', '<button class="btn" id="ct-set">Time limits</button>') + tabs + `<div class="stack">
     ${state}
-    <div class="tiles">${ctTile(dtN(t.open), 'Deliveries open now')}${ctTile(dtN(t.late), 'Late', t.late)}${ctTile(dtN(t.unhandled), 'Late, nothing done yet', t.unhandled)}${ctTile(dtN(t.watch), 'To watch')}
+    <div class="tiles">${ctTile(dtN(t.open), 'Deliveries still open')}${ctTile(dtN(t.late), 'Late', t.late)}${ctTile(dtN(t.unhandled), 'Late, nothing done yet', t.unhandled)}${ctTile(dtN(t.watch), 'To watch')}
       <div class="card tile money-t"><div class="v">${sar(t.unsettled_h)}</div><div class="l">Not collected yet, our drivers (SAR)</div></div>${ctTile(`${dtN(t.done)} <small>/</small> ${dtN(t.today)}`, 'Finished of today’s deliveries')}</div>
     <div class="card"><div class="card-h"><h2>Needs attention</h2>${q.branch ? `<div class="row">${dtBranch(r.names, q.branch)} <a class="btn sm" href="#/tower">All branches</a></div>` : ''}</div>
       ${late.length ? table(late) : '<div class="empty">No late deliveries.</div>'}</div>
-    <div class="card"><div class="card-h"><h2>Branches</h2></div>${r.branches.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th class="num">Late</th><th class="num">To watch</th><th class="num">Open</th><th class="num">Oldest</th><th class="num">With our drivers</th><th class="num">Drivers in LazyWait</th><th class="num">Not collected yet (SAR)</th><th class="num">Finished today</th></tr></thead><tbody>
+    <div class="card"><div class="card-h"><h2>Branches</h2></div>${r.branches.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th class="num">Late</th><th class="num">To watch</th><th class="num">Open</th><th class="num">Oldest</th><th class="num">With our drivers</th><th class="num">Not collected yet (SAR)</th><th class="num">Finished today</th><th class="num">Last read</th></tr></thead><tbody>
       ${r.branches.map((b) => `<tr class="click ${b.late ? 'warnrow' : ''}" data-href="#/tower?${qs({ branch: b.lw_branch })}"><td><b>${dtBranch(r.names, b.lw_branch)}</b></td><td class="num">${b.late ? `<b class="neg" data-noi18n>${b.late}</b>` : dtN(0)}</td><td class="num">${dtN(b.watch)}</td><td class="num">${dtN(b.open)}</td><td class="num">${ctMin(b.oldest)}</td>
-        <td class="num">${dtN(b.own_open)}</td><td class="num">${dtN(b.drivers)}</td><td class="num">${amtOrBlank(b.unsettled_h)}</td><td class="num"><span data-noi18n>${b.done} / ${b.today}</span></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No deliveries yet today.</div>'}</div>
+        <td class="num">${dtN(b.own_open)}</td><td class="num">${amtOrBlank(b.unsettled_h)}</td><td class="num"><span data-noi18n>${b.done} / ${b.today}</span></td><td class="num ${b.behind ? 'bad' : ''}" data-noi18n>${dtClock(b.read_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No deliveries yet today.</div>'}</div>
     ${rest.length ? `<details class="card"><summary class="card-h"><h2>Other open deliveries</h2> <span data-noi18n>${rest.length}</span></summary>${table(rest)}</details>` : ''}
     <div class="card card-b muted"><div><b>How to read this</b></div>
+      <div>The minutes run from the order to the last reading. A late delivery was still open then; it may have been delivered since.</div>
       <div>Our drivers: LazyWait records no delivery time, so a delivery counts as finished when it is paid in LazyWait. A driver who returns late makes the delivery look late.</div>
-      <div>Orders paid in our app before the delivery: LazyWait shows nothing after that, so they are not timed. They leave this page after 90 minutes.</div>
+      <div>Orders paid in our app: LazyWait shows nothing after the payment, so they are not timed. They leave this page after 90 minutes.</div>
       <div>Locate: finished when LazyWait shows the order as delivered.</div>
-      <div><span>Late after:</span> <span>Our driver</span> ${ctMin(s.own_late)} · <span>Locate driver</span> ${ctMin(s.locate_late)}</div>
-      ${r.fleet ? `<div><span>Drivers registered in LazyWait’s driver app:</span> ${dtN(r.fleet.drivers)} · <span>Deliveries given to a driver there today:</span> ${dtN(r.fleet.assigned)}</div>` : ''}</div></div>`;
+      <div><span>Late after:</span> <span>Our driver</span> ${ctMin(s.own_late)} · <span>Locate driver</span> ${ctMin(s.locate_late)}</div></div></div>`;
   $('#ct-set', main).onclick = () => ctSettings(s);
   for (const b of main.querySelectorAll('[data-did]')) b.onclick = () => ctDid(r.orders.find((o) => o.order_ref === b.dataset.did));
   for (const tr of main.querySelectorAll('tr[data-href]')) tr.onclick = () => { location.hash = tr.dataset.href; };
@@ -60,7 +60,7 @@ async function ctDid(o) {
 }
 async function ctSettings(s) {
   const f = (name, label) => ({ name, label, type: 'number', value: s[name], required: true, attrs: 'min="5" max="480" step="1"' });
-  const v = await formModal({ title: 'Time limits', note: '<p>Minutes since the order was made. The results use the same limits.</p>',
+  const v = await formModal({ title: 'Time limits', note: '<p>Minutes since the order was made.</p>',
     fields: [f('own_watch', 'Our driver: watch after (minutes)'), f('own_late', 'Our driver: late after (minutes)'), f('locate_watch', 'Locate: watch after (minutes)'), f('locate_late', 'Locate: late after (minutes)'),
       f('truck_watch', 'Truck: watch after (minutes on the road)'), f('truck_late', 'Truck: late after (minutes on the road)')],
     save: (x) => api('PUT', '/api/tower/settings', x) });
@@ -97,20 +97,18 @@ async function ctTrucks(main, tabs) {
 
 // ───────────────────────── results ─────────────────────────
 async function ctResults(main, q, tabs) {
-  const r = await GET('/api/tower/results?' + qs({ from: q.from || '', to: q.to || '', branch: q.branch || '' }));
-  const heads = '<th class="num">Deliveries</th><th class="num">Our drivers: on time</th><th class="num">Usual time</th><th class="num">Slowest 10%</th><th class="num">Locate: on time</th><th class="num">Usual time</th><th class="num">Slowest 10%</th><th class="num">Never closed</th><th class="num">Cancelled</th>';
-  const side = (x) => `<td class="num">${dtPct(x.on_time)}${x.timed ? `<div class="muted"><span data-noi18n>${x.timed}</span> <span>timed</span></div>` : ''}</td><td class="num">${ctMin(x.median)}</td><td class="num">${ctMin(x.slow)}</td>`;
-  const cells = (g) => `<td class="num">${dtN(g.orders)}</td>${side(g.own)}${side(g.locate)}<td class="num">${dtN(g.never_closed)}</td><td class="num">${dtN(g.cancelled)}</td>`;
-  const t = r.total;
-  main.innerHTML = head('Delivery Control Tower', 'How long deliveries took', dtPrintBtn) + tabs + `<div class="stack">${dtFilters({ ...q, from: r.from, to: r.to }, 'results', r.names, { range: true })}
-    <div class="tiles">${ctTile(dtN(t.orders), 'Deliveries')}${ctTile(dtPct(t.own.on_time), 'Our drivers: on time')}${ctTile(ctMin(t.own.median), 'Our drivers: usual time')}${ctTile(dtPct(t.locate.on_time), 'Locate: on time')}${ctTile(ctMin(t.locate.median), 'Locate: usual time')}</div>
-    ${t.orders ? `<div class="card"><div class="card-h"><h2>Branches</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th>${heads}</tr></thead><tbody>
+  const r = await GET('/api/tower/results?' + qs({ from: q.from || '', to: q.to || '', branch: q.branch || '' })), t = r.total;
+  const heads = '<th class="num">Deliveries</th><th class="num">Our drivers</th><th class="num">Locate</th><th class="num">From our app</th><th class="num">From the call centre</th><th class="num">Cancelled</th><th class="num">Never closed</th><th class="num">Never entered as paid (SAR)</th>';
+  const cells = (g) => `<td class="num"><b>${dtN(g.orders)}</b></td><td class="num">${dtN(g.own)}</td><td class="num">${dtN(g.locate)}</td><td class="num">${dtN(g.app)}</td><td class="num">${dtN(g.call)}</td><td class="num">${dtN(g.cancelled)}</td><td class="num ${g.never_closed ? 'bad' : ''}">${dtN(g.never_closed)}</td><td class="num">${amtOrBlank(g.unpaid_h)}</td>`;
+  main.innerHTML = head('Delivery Control Tower', 'Deliveries per branch and hour, and the ones never closed', dtPrintBtn) + tabs + `<div class="stack">${dtFilters({ ...q, from: r.from, to: r.to }, 'results', r.names, { range: true })}
+    <div class="tiles">${ctTile(dtN(t.orders), 'Deliveries')}${ctTile(dtN(t.own), 'Our drivers')}${ctTile(dtN(t.locate), 'Locate')}${ctTile(dtN(t.never_closed), 'Never closed', t.never_closed)}<div class="card tile money-t"><div class="v">${sar(t.unpaid_h)}</div><div class="l">Never entered as paid (SAR)</div></div></div>
+    ${t.orders || t.cancelled ? `<div class="card"><div class="card-h"><h2>Branches</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th>${heads}</tr></thead><tbody>
       ${r.branches.map((b) => `<tr><td><b>${dtBranch(r.names, b.lw_branch)}</b></td>${cells(b)}</tr>`).join('')}<tr class="total"><td><b>Total</b></td>${cells(t)}</tr></tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>By hour of the order</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Hour</th>${heads}</tr></thead><tbody>
-      ${r.hours.map((h) => `<tr><td data-noi18n>${String(h.hour).padStart(2, '0')}:00</td>${cells(h)}</tr>`).join('')}</tbody></table></div></div>` : '<div class="card"><div class="empty">No deliveries were followed on these days.</div></div>'}
-    <div class="card card-b muted"><div>Days run from 04:00 to 04:00. Times are right to about 5 minutes and start on the day this page was switched on.</div>
-      <div>Our drivers’ time ends when the order is paid in LazyWait, so it includes the drive back. Orders paid in our app are counted but not timed.</div>
-      <div>Usual time: half of the deliveries took this long or less. Never closed: still open 12 hours after the order.</div></div></div>`;
+      ${r.hours.map((h) => `<tr><td data-noi18n>${String(h.hour).padStart(2, '0')}:00</td>${cells(h)}</tr>`).join('')}</tbody></table></div></div>` : '<div class="card"><div class="empty">No deliveries are stored for these days.</div></div>'}
+    <div class="card card-b muted"><div>Days run from 04:00 to 04:00. Cancelled orders are not counted as deliveries.</div>
+      <div>Never closed: still open in LazyWait 12 hours after the order. For our drivers that means the money was never entered; the amount is shown beside it.</div>
+      <div>How long a delivery took is not shown: the orders are read once an hour, which is too far apart to time them.</div></div></div>`;
   const f = $('#dt-f', main);
   f.onsubmit = (e) => { e.preventDefault(); location.hash = `#/tower?${qs({ tab: 'results', ...Object.fromEntries(new FormData(f)) })}`; };
   $('[data-print]', main).onclick = () => window.print();
