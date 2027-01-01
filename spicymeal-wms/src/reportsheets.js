@@ -46,6 +46,7 @@ const KIND = { WRITE_OFF: ['Written off', 'مشطوب'], SUPPLIER_RETURN: ['Retu
 const REASON = { SPILLED: ['Spilled or dropped', 'انسكب أو سقط'], OVERCOOKED: ['Overcooked or badly prepared', 'تحضير خاطئ أو طهي زائد'], RETURNED: ['Returned by a customer', 'أعاده العميل'],
    EXPIRED: ['Expired', 'منتهي الصلاحية'], DAMAGED: ['Damaged', 'تالف'], LOST: ['Lost or missing', 'مفقود أو ناقص'], QUALITY: ['Quality problem', 'مشكلة جودة'],
   OTHER: ['Other', 'أخرى'], WRONG_ITEM: ['Wrong item', 'صنف خاطئ'] };
+const SHORT = { LOADING: ['Loading mistake', 'خطأ في التحميل'], DRIVER: ['Driver', 'السائق'], DAMAGED: ['Damaged', 'تالف'], COUNTING: ['Counting mistake', 'خطأ في العدّ'] };
 const CHECK = { TODO: ['Not started', 'لم يبدأ'], OPEN: ['Started', 'بدأ'], DONE: ['Finished', 'منتهي'], DUE: ['Due today', 'مستحق اليوم'], MISSED: ['Missed', 'فائتة'] };
 const PAY_STATE = { UPCOMING: ['Upcoming', 'قادمة'], DUE: ['Due', 'مستحقة'], PARTIALLY_PAID: ['Partly paid', 'مدفوعة جزئيًا'], INVOICE_RECEIVED: ['Invoice received', 'وصلت الفاتورة'],
   PAID: ['Paid', 'مدفوعة'], OVERDUE: ['Overdue', 'متأخرة'], CANCELLED: ['Cancelled', 'ملغاة'] };
@@ -119,7 +120,10 @@ const REPORTS = [
       const r = require('./purchasing').lossesReport(db, user, { from, to });
       return { sheets: [{ name: w('Write-offs and returns', 'الشطب والمرتجعات'), header: [w('Date', 'التاريخ'), w('What', 'ماذا'), w('Source', 'المصدر'), w('Code', 'الرمز'), w('Item', 'الصنف'), w('Quantity', 'الكمية'), w('Value SAR', 'القيمة (ريال)'), w('Reason', 'السبب'), w('Note', 'ملاحظة'),
         w('Supplier', 'المورد'), w('Branch', 'الفرع'), w('By', 'بواسطة')],
-      rows: r.rows.map((x) => [x.adj_date, KIND[x.kind] ? w(...KIND[x.kind]) : x.kind, x.source_name, x.item_code, x.item_name, x.quantity, x.unit_cost_h == null ? '' : sar(x.unit_cost_h * x.quantity), REASON[x.reason] ? w(...REASON[x.reason]) : x.reason || '', x.note || '', x.supplier_name || '', x.branch_name || '', x.created_by_name || '']) }] };
+      rows: r.rows.map((x) => [x.adj_date, KIND[x.kind] ? w(...KIND[x.kind]) : x.kind, x.source_name, x.item_code, x.item_name, x.quantity, x.unit_cost_h == null ? '' : sar(x.unit_cost_h * x.quantity), REASON[x.reason] ? w(...REASON[x.reason]) : x.reason || '', x.note || '', x.supplier_name || '', x.branch_name || '', x.created_by_name || '']) },
+      { name: w('Short deliveries', 'النواقص في التوصيل'), header: [w('Date', 'التاريخ'), w('Order', 'الطلب'), w('Source', 'المصدر'), w('Branch', 'الفرع'), w('Code', 'الرمز'), w('Item', 'الصنف'), w('Sent', 'المُرسل'), w('Received', 'المُستلم'), w('Missing', 'الناقص'), w('Value SAR', 'القيمة (ريال)'), w('Reason', 'السبب'), w('Who pays', 'من يتحمل'), w('Note', 'ملاحظة')],
+        rows: r.short.rows.map((x) => [x.order_date, x.order_id, x.source_name, x.branch_name, x.item_code, x.item_name, x.sent, x.received, x.quantity, x.value_h == null ? '' : sar(x.value_h), w(...(SHORT[x.reason] || ['No reason yet', 'بلا سبب بعد'])),
+          x.paid_by === 'DEPARTMENT' ? w('Warehouse or factory pays', 'يتحملها المستودع أو المصنع') : w('Branch pays', 'يتحملها الفرع'), x.note || '']) }] };
     } },
   { id: 'profit-loss', name: ['Profit & Loss', 'الأرباح والخسائر'], path: '/api/gl/profit-loss', periods: ['month_so_far', 'last_month', 'last_week', 'last_30'], usual: 'last_month', href: ({ from, to }) => `#/profit-loss?from=${from}&to=${to}`,
     build(db, user, { from, to }, w) {

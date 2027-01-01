@@ -59,7 +59,7 @@ test('a short delivery asks the manager for a reason, once per item, and reminds
   assert.deepEqual([r.saved, r.left], [1, 0]);
   l = SHO.list(c.db, c.mgr);
   assert.equal(l.waiting.length, 0);
-  assert.deepEqual(l.by_reason.find((g) => g.reason === 'DRIVER'), { reason: 'DRIVER', items: 1, units: 2 });
+  assert.deepEqual(l.by_reason.find((g) => g.reason === 'DRIVER'), { reason: 'DRIVER', paid_by: 'DEPARTMENT', items: 1, units: 2, value_h: 0, unpriced: 1 });
   const line = S.getOrder(c.db, c.jish, o.id).lines.find((x) => x.item_id === c.FF);
   assert.deepEqual([line.short_asked, line.short_reason, line.short_note], [0, 'DRIVER', 'TEST left in the car']);
   assert.equal(SHO.remind(c.db, new Date(morning.getTime() + 864e5)), 0, 'nothing left to remind about');
@@ -186,4 +186,59 @@ test('monthly count: the branch is reminded at the end of the month, and the man
   const board = OA.countBoard(c.db, '2026-03');
   assert.deepEqual([board.counted, board.missing, board.branches[0].count_id === null], [1, branches - 1, true]);
   assert.equal(board.branches.at(-1).branch_name, 'Jish');
+});
+
+test('short deliveries cost the department for loading and driver mistakes, the branch for the rest, in the books and on the Losses page', () => {
+  const c = setup(), GL = require('../src/ledger'), P = require('../src/purchasing'), R = require('../src/glreports');
+  const acc = c.user('accounts'), cost = (i, h) => c.db.prepare('INSERT INTO item_costs (item_id, unit_cost_h, effective_from, created_by, created_at) VALUES (?,?,?,?,?)').run(i, h, '2026-01-01', c.admin.id, '2026-01-01T00:00:00Z');
+  cost(c.FF, 1000); cost(c.OIL, 300);
+  S.confirmStockCount(c.db, c.mgr, { date: D, reason: 'TEST opening', lines: [{ item_id: c.FF, physical_quantity: 50 }, { item_id: c.OIL, physical_quantity: 50 }] });
+  const o = delivered(c, c.jish, [[c.FF, 10], [c.OIL, 5]]);
+  S.confirmReceiving(c.db, c.jish, o.id, { lines: [{ item_id: c.FF, received_quantity: 8 }, { item_id: c.OIL, received_quantity: 4 }], notes: 'TEST short' });
+  const branchRow = () => { const r = R.branchResults(c.db, acc, { from: D, to: D }).rows; return [r.find((x) => x.branch_id === c.jish.branch_id).short_h, r.find((x) => x.branch_id === null)?.short_h || 0]; };
+  // no reason yet: all of it is the branch's, as before
+  assert.deepEqual(branchRow(), [2300, 0]);
+  const why = (ff, oil) => SHO.explain(c.db, c.mgr, o.id, { reasons: [{ item_id: c.FF, reason: ff }, { item_id: c.OIL, reason: oil }] });
+  why('DRIVER', 'DAMAGED');
+  assert.deepEqual(branchRow(), [300, 2000]);
+  // the branch keeps only the cost of what it received and of what was damaged
+  const food = c.db.prepare('SELECT SUM(l.amount_h) s FROM gl_lines l WHERE l.branch_id=? AND l.account_id=?').get(c.jish.branch_id, GL.accountFor(c.db, 'COGS_FOOD')).s;
+  assert.equal(food, 8 * 1000 + 4 * 300);
+  const e = c.db.prepare("SELECT SUM(l.amount_h) s, SUM(CASE WHEN l.warehouse_id=1 THEN l.amount_h ELSE 0 END) w FROM gl_lines l JOIN gl_entries x ON x.id=l.entry_id WHERE x.source LIKE 'RS:%'").get();
+  assert.deepEqual([e.s, e.w], [0, 2000], 'balanced, and the warehouse carries the driver part');
+
+  const s = P.lossesReport(c.db, acc, { from: D, to: D }).short;
+  assert.deepEqual([s.quantity, s.value_h, s.department_h, s.branch_h], [3, 2300, 2000, 300]);
+  assert.deepEqual(s.by_reason.map((x) => [x.key, x.paid_by, x.quantity, x.value_h]), [['DRIVER', 'DEPARTMENT', 2, 2000], ['DAMAGED', 'BRANCH', 1, 300]]);
+  assert.deepEqual(s.by_branch.map((x) => [x.label, x.value_h]), [['Jish', 2300]]);
+  assert.equal(P.lossesReport(c.db, c.fmgr, { from: D, to: D }).short.value_h, 0, 'the factory manager sees only its own');
+  assert.deepEqual(SHO.list(c.db, c.mgr).by_reason.map((g) => [g.reason, g.value_h]), [['LOADING', 0], ['DRIVER', 2000], ['DAMAGED', 300], ['COUNTING', 0]]);
+
+  // a corrected reason moves the cost again
+  why('COUNTING', 'LOADING');
+  assert.deepEqual(branchRow(), [2000, 300]);
+  // once the month is closed its entries stay as they are: the change is booked on the next open day
+  c.db.prepare('INSERT INTO periods (month, locked) VALUES (?,1)').run(D.slice(0, 7));
+  const frozen = () => c.db.prepare("SELECT COUNT(*) n FROM gl_entries WHERE source LIKE 'RS:%' AND entry_date=?").get(D).n;
+  const before = frozen();
+  why('LOADING', 'LOADING');
+  GL.sync(c.db);
+  assert.equal(frozen(), before);
+  const all = c.db.prepare("SELECT SUM(l.amount_h) s FROM gl_lines l JOIN gl_entries x ON x.id=l.entry_id WHERE x.source LIKE 'RS:%' AND l.warehouse_id=1").get().s;
+  assert.equal(all, 2300);
+});
+
+test('an orders table made before urgent orders is rebuilt once, with every row and every later column kept', { skip: !!process.env.TEST_DATABASE_URL && 'the rebuild is for the single-computer database' }, () => {
+  const file = require('node:path').join(require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'wms-old-')), 'old.db');
+  let db = openDb(file).db;
+  const jish = db.prepare("SELECT * FROM users WHERE email='jish'").get();
+  db.prepare("INSERT INTO orders (branch_id, warehouse_id, order_date, status, created_by, created_at, branch_cancelled_at) VALUES (?,1,'2026-12-01','REJECTED',?,'x','TEST kept')").run(jish.branch_id, jish.id);
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name='orders'").get().sql;
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec(`${sql.replace(/^CREATE TABLE "?orders"?/, 'CREATE TABLE orders_old').replace(/\)\s*$/, ', UNIQUE (branch_id, order_date, warehouse_id))')}; INSERT INTO orders_old SELECT * FROM orders; DROP TABLE orders; ALTER TABLE orders_old RENAME TO orders;`);
+  db.close();
+  db = openDb(file).db;
+  assert.ok(!/UNIQUE \(branch_id/.test(db.prepare("SELECT sql FROM sqlite_master WHERE name='orders'").get().sql), 'the old rule is gone');
+  assert.equal(db.prepare('SELECT branch_cancelled_at c FROM orders').get().c, 'TEST kept');
+  db.close();
 });

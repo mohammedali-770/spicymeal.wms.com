@@ -12,8 +12,9 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Button, Card, Field, Loading, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
-import { shortAnswers, shortByOrder, SHORT_REASON, type Shortages } from '@/lib/orders-core';
+import { shortAnswers, shortByOrder, SHORT_PAID, SHORT_REASON, type Shortages } from '@/lib/orders-core';
 import { useSession } from '@/lib/session';
+import { sar } from '@/lib/stock-core';
 import { color, space } from '@/lib/theme';
 
 export default function ShortDeliveries() {
@@ -76,7 +77,7 @@ export default function ShortDeliveries() {
             ))}
             {!groups.length ? <Empty icon="checkmark-circle-outline" text={t('Every short delivery has a reason.')} /> : null}
             <Card title={t('Reasons in the last {n} days', { n: d.days })}>
-              <Stats>{d.by_reason.map((g) => <Stat key={g.reason} value={String(g.units)} label={`${t(SHORT_REASON[g.reason] ?? g.reason)} · ${t('{n} item(s)', { n: g.items })}`} />)}</Stats>
+              <Stats>{d.by_reason.map((g) => <Stat key={g.reason} value={String(g.units)} label={`${t(SHORT_REASON[g.reason] ?? g.reason)} · ${t('{n} item(s)', { n: g.items })} · SAR ${sar(g.value_h)} · ${t(SHORT_PAID[g.paid_by])}`} />)}</Stats>
               {d.explained.map((r) => (
                 <View key={r.id} style={{ gap: 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
                   <View style={os.row}>
@@ -84,7 +85,7 @@ export default function ShortDeliveries() {
                     <T weight="700" color={color.bad}>{'−' + (r.sent - r.received)}</T>
                     <Button small kind="plain" label={t('Change')} onPress={() => change(r)} />
                   </View>
-                  <T size="xs" muted>{[fmtDate(r.order_date), r.branch_name, r.driver_name, t(SHORT_REASON[r.reason ?? ''] ?? r.reason ?? ''), r.note, r.decided_by_name].filter(Boolean).join(' · ')}</T>
+                  <T size="xs" muted>{[fmtDate(r.order_date), r.branch_name, r.driver_name, t(SHORT_REASON[r.reason ?? ''] ?? r.reason ?? ''), r.value_h == null ? null : 'SAR ' + sar(r.value_h), r.note, r.decided_by_name].filter(Boolean).join(' · ')}</T>
                 </View>
               ))}
               {!d.explained.length ? <T muted>{t('None yet.')}</T> : null}

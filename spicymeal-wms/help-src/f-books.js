@@ -109,6 +109,7 @@ H('branch-results', 'ACCOUNTANT CFO ADMIN', {
     ['The bars at the top rank the branches by total cost; point at one to see what its costs are made of.', 'الأشرطة في الأعلى ترتّب الفروع حسب إجمالي التكلفة؛ أشر إلى أحدها لترى مكوّنات تكاليفه.', '#br-viz'],
   ],
   tips: [
+    ['Short deliveries caused by loading or the driver are not a cost of the branch: they are in the line without a branch.', 'النواقص بسبب التحميل أو السائق ليست من تكلفة الفرع: تظهر في السطر الذي لا يخص فرعًا.'],
     ['Food cost % appears once the branch sales come from the tills.', 'نسبة تكلفة الطعام تظهر عندما تأتي مبيعات الفرع من الكاشير.'],
   ],
 });

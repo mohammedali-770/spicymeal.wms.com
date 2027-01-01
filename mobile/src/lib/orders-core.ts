@@ -225,9 +225,13 @@ export const SHORT_REASON: Record<string, string> = { LOADING: 'Loading mistake'
 export interface ShortRow {
   id: number; order_id: number; order_date: string; item_id: number; item_code: string; item_name: string; item_name_ar: string | null; unit: string;
   sent: number; received: number; reason: string | null; note: string | null; reported_at: string; decided_at: string | null; decided_by_name: string | null;
-  branch_name: string; receiving_notes: string | null; driver_name: string | null;
+  branch_name: string; receiving_notes: string | null; driver_name: string | null; value_h: number | null;
 }
-export interface Shortages { waiting: ShortRow[]; explained: ShortRow[]; by_reason: { reason: string; items: number; units: number }[]; days: number }
+export interface Shortages { waiting: ShortRow[]; explained: ShortRow[]; by_reason: { reason: string; paid_by: ShortPaidBy; items: number; units: number; value_h: number; unpriced: number }[]; days: number }
+// Who bears the cost: loading and driver mistakes the warehouse or factory, the rest the branch (src/shortreasons.js).
+export type ShortPaidBy = 'DEPARTMENT' | 'BRANCH';
+export const SHORT_PAID: Record<ShortPaidBy, string> = { DEPARTMENT: 'Warehouse or factory pays', BRANCH: 'Branch pays' };
+export const shortLabel = (k: string | null) => SHORT_REASON[k ?? ''] ?? 'No reason yet';
 // The items still without a reason, one group per order (as the website's cards).
 export function shortByOrder(rows: ShortRow[]): { order_id: number; branch_name: string; order_date: string; receiving_notes: string | null; items: ShortRow[] }[] {
   const out = new Map<number, { order_id: number; branch_name: string; order_date: string; receiving_notes: string | null; items: ShortRow[] }>();

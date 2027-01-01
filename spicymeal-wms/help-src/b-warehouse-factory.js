@@ -86,6 +86,7 @@ H('short-deliveries', 'WAREHOUSE_MANAGER', {
     ['The table below shows the reasons of the last 90 days; **Change** corrects one.', 'يعرض الجدول أدناه أسباب آخر 90 يومًا، و**تغيير** يصحح أحدها.'],
   ],
   tips: [
+    ['**Loading mistake** and **Driver** cost your warehouse or factory in the books; **Damaged**, **Counting mistake** and items without a reason cost the branch.', '**خطأ في التحميل** و**السائق** يتحمل تكلفتهما مستودعك أو مصنعك في الدفاتر؛ أما **تالف** و**خطأ في العدّ** والأصناف بلا سبب فيتحملها الفرع.'],
     ['The bell tells you when a branch confirms a short delivery, and reminds you each morning while items are still without a reason.', 'يخبرك الجرس عندما يؤكد فرع استلامًا ناقصًا، ويذكّرك كل صباح ما دامت هناك أصناف بلا سبب.'],
   ],
 });
@@ -480,6 +481,7 @@ H('losses', 'FACTORY WAREHOUSE_MANAGER', {
     ['Choose **From** and **To**, then tap **Show**. This month is shown at first.', 'اختر **من** و**إلى** ثم اضغط **عرض**. يظهر الشهر الحالي في البداية.', '#lf'],
     ['The tiles show the value and units written off, and the value returned to suppliers and from branches.', 'تعرض المربعات قيمة ووحدات المُتلف، وقيمة المرتجعات للموردين ومن الفروع.'],
     ['**By reason** and **By item** show where the losses come from.', '**حسب السبب** و**حسب الصنف** يوضحان مصدر الفاقد.'],
+    ['**Short deliveries by reason** shows what arrived short at the branches, its cost, and who pays: the warehouse or factory for loading and driver mistakes, the branch for the rest.', '**النواقص في التوصيل حسب السبب** يعرض ما وصل ناقصًا إلى الفروع وتكلفته ومن يتحملها: المستودع أو المصنع لأخطاء التحميل والسائق، والفرع للباقي.', '#short-costs'],
     ['**Every entry** lists each write-off and return with who recorded it.', '**كل القيود** تعرض كل شطب ومرتجع ومن سجّله.'],
     ['Tap **Excel** to download the list, or **Print / PDF**.', 'اضغط **إكسل** لتنزيل القائمة، أو **طباعة / PDF**.', '[data-xlsx]'],
   ],
@@ -496,6 +498,7 @@ H('losses', 'ACCOUNTANT CFO ADMIN', {
     ['Choose **From** and **To**, then tap **Show**. This month is shown at first.', 'اختر **من** و**إلى** ثم اضغط **عرض**. يظهر الشهر الحالي في البداية.', '#lf'],
     ['The tiles show the value and units written off, and the value returned to suppliers and from branches.', 'تعرض المربعات قيمة ووحدات المُتلف، وقيمة المرتجعات للموردين ومن الفروع.'],
     ['**By reason** and **By item** show where the losses come from.', '**حسب السبب** و**حسب الصنف** يوضحان مصدر الفاقد.'],
+    ['**Short deliveries by reason** shows what arrived short at the branches, its cost, and who pays: the warehouse or factory for loading and driver mistakes, the branch for the rest.', '**النواقص في التوصيل حسب السبب** يعرض ما وصل ناقصًا إلى الفروع وتكلفته ومن يتحملها: المستودع أو المصنع لأخطاء التحميل والسائق، والفرع للباقي.', '#short-costs'],
     ['**Every entry** shows each line, whether it was the warehouse or the factory, and who recorded it.', '**كل القيود** تعرض كل بند، وهل هو من المستودع أو المصنع، ومن سجّله.'],
     ['Tap **Excel** to download the list, or **Print / PDF**.', 'اضغط **إكسل** لتنزيل القائمة، أو **طباعة / PDF**.', '[data-xlsx]'],
   ],

@@ -268,6 +268,7 @@ H("losses", "ACCOUNTANT CFO ADMIN", {
     ["Choose **From** and **To**, then tap **Show**. This month is shown at first.","اختر **من** و**إلى** ثم اضغط **عرض**. يظهر الشهر الحالي في البداية.","#lf"],
     ["The tiles show the value and units written off, and the value returned to suppliers and from branches.","تعرض المربعات قيمة ووحدات المُتلف، وقيمة المرتجعات للموردين ومن الفروع."],
     ["**By reason** and **By item** show where the losses come from.","**حسب السبب** و**حسب الصنف** يوضحان مصدر الفاقد."],
+    ["**Short deliveries by reason** shows what arrived short at the branches, its cost, and who pays: the warehouse or factory for loading and driver mistakes, the branch for the rest.","**النواقص في التوصيل حسب السبب** يعرض ما وصل ناقصًا إلى الفروع وتكلفته ومن يتحملها: المستودع أو المصنع لأخطاء التحميل والسائق، والفرع للباقي."],
     ["**Every entry** shows each line, whether it was the warehouse or the factory, and who recorded it.","**كل القيود** تعرض كل بند، وهل هو من المستودع أو المصنع، ومن سجّله."],
     ["Tap **Excel** to download the list, or **Print / PDF**.","اضغط **إكسل** لتنزيل القائمة، أو **طباعة / PDF**.","[data-xlsx]"]
   ],
@@ -1234,6 +1235,7 @@ H("branch-results", "ACCOUNTANT CFO ADMIN", {
     ["The bars at the top rank the branches by total cost; point at one to see what its costs are made of.","الأشرطة في الأعلى ترتّب الفروع حسب إجمالي التكلفة؛ أشر إلى أحدها لترى مكوّنات تكاليفه.","#br-viz"]
   ],
   tips: [
+    ["Short deliveries caused by loading or the driver are not a cost of the branch: they are in the line without a branch.","النواقص بسبب التحميل أو السائق ليست من تكلفة الفرع: تظهر في السطر الذي لا يخص فرعًا."],
     ["Food cost % appears once the branch sales come from the tills.","نسبة تكلفة الطعام تظهر عندما تأتي مبيعات الفرع من الكاشير."]
   ],
 });

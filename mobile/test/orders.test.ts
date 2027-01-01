@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   badgeOf, dayAction, dayWord, fillFrom, lifecycle, nextMonth, openByDay, ordersQuery, ordersRoute, parseQty, prevMonth, readArrived, readDay, readReceive, readReview,
-  returnShort, reviewEditable, reviewStart, sectionCar, sentAllOf, shortAnswers, shortByOrder, showCars, startQty, stepQty, type DayPart, type Item, type Order, type OrderLine, type OrderRow,
+  returnShort, reviewEditable, reviewStart, sectionCar, sentAllOf, shortAnswers, shortByOrder, shortLabel, SHORT_PAID, showCars, startQty, stepQty, type DayPart, type Item, type Order, type OrderLine, type OrderRow,
 } from '../src/lib/orders-core.ts';
 
 const row = (id: number, date: string, status: OrderRow['status'], wh = 1, tooLate = 0): OrderRow => ({
@@ -124,6 +124,11 @@ test('short deliveries: grouped per order, only the answered items are sent', ()
   const g = shortByOrder([r(5, 1), r(7, 2, { branch_name: 'Jish' }), r(5, 3)]);
   assert.deepEqual(g.map((x) => [x.order_id, x.branch_name, x.items.map((i) => i.item_id)]), [[5, 'Alsaif', [1, 3]], [7, 'Jish', [2]]]);
   assert.deepEqual(shortAnswers(g[0].items, { 1: 'DRIVER' }, { 1: ' fell off ', 3: 'ignored' }), [{ item_id: 1, reason: 'DRIVER', note: 'fell off' }]);
+});
+
+test('short deliveries: a missing reason is named, and who pays has words', () => {
+  assert.deepEqual([shortLabel('DRIVER'), shortLabel('NONE'), shortLabel(null)], ['Driver', 'No reason yet', 'No reason yet']);
+  assert.deepEqual(SHORT_PAID, { DEPARTMENT: 'Warehouse or factory pays', BRANCH: 'Branch pays' });
 });
 
 test('a return: what arrived is read from the sheet, empty means nothing, wrong entries are counted; months step back and forward', () => {

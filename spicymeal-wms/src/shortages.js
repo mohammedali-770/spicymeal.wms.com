@@ -7,6 +7,7 @@ const N = require('./notify');
 
 const { AppError, bad, notFound, id, audit, whOf } = S;
 const REASONS = ['LOADING', 'DRIVER', 'DAMAGED', 'COUNTING'];
+const { DEPT_REASONS } = require('./shortreasons'); // the warehouse or factory bears these; the branch bears the others
 const REMIND_AT = '08:00'; // Riyadh time of the morning reminder
 const HISTORY_DAYS = 90;
 const LINK = '#/short-deliveries';
@@ -32,14 +33,42 @@ function rows(db, where, params) {
     WHERE ${where} ORDER BY s.reported_at DESC, s.order_id DESC, i.sort_order`).all(...params);
 }
 
+const paidBy = (reason) => (DEPT_REASONS.includes(reason) ? 'DEPARTMENT' : 'BRANCH');
+const priced = (cost, x) => { const c = cost(x.item_id, x.order_date); return c === null ? null : c * (x.sent - x.received); };
+
+// What short deliveries cost in a period (by the day of the order, as in the books), by reason and by branch, for the
+// Losses page. A delivery received before reasons were asked for has none and stays with the branch.
+function costs(db, user, { from, to }, cost = require('./ledger').internal.bookCost(db)) {
+  const mine = user.role === 'WAREHOUSE_MANAGER';
+  const lines = db.prepare(`SELECT o.id AS order_id, o.order_date, o.branch_id, b.branch_name, w.code AS source_code, w.name AS source_name, ri.item_id, i.item_code, i.item_name, i.item_name_ar,
+      ri.accepted_quantity AS sent, ri.received_quantity AS received, s.reason, s.note
+    FROM receiving_items ri JOIN receivings r ON r.id=ri.receiving_id JOIN orders o ON o.id=r.order_id JOIN items i ON i.id=ri.item_id
+    JOIN branches b ON b.id=o.branch_id JOIN warehouses w ON w.id=o.warehouse_id LEFT JOIN delivery_shortages s ON s.order_id=o.id AND s.item_id=ri.item_id
+    WHERE ri.received_quantity < ri.accepted_quantity AND o.order_date BETWEEN ? AND ?${mine ? ' AND o.warehouse_id=?' : ''} ORDER BY o.order_date DESC, o.id DESC, i.sort_order`).all(from, to, ...(mine ? [whOf(user)] : []));
+  const zero = () => ({ quantity: 0, value_h: 0, unpriced: 0 });
+  const add = (g, x) => { g.quantity += x.quantity; g.value_h += x.value_h || 0; if (x.value_h === null) g.unpriced++; };
+  const total = zero(), department = zero(), branch = zero(), reasons = new Map(), branches = new Map();
+  for (const x of lines) {
+    x.quantity = x.sent - x.received; x.value_h = priced(cost, x); x.paid_by = paidBy(x.reason);
+    const k = x.reason || 'NONE';
+    if (!reasons.has(k)) reasons.set(k, { key: k, label: k, paid_by: x.paid_by, ...zero() });
+    if (!branches.has(x.branch_id)) branches.set(x.branch_id, { key: x.branch_id, label: x.branch_name, ...zero() });
+    for (const g of [total, x.paid_by === 'DEPARTMENT' ? department : branch, reasons.get(k), branches.get(x.branch_id)]) add(g, x);
+  }
+  const sorted = (m) => [...m.values()].sort((a, b) => b.value_h - a.value_h || b.quantity - a.quantity);
+  return { ...total, department_h: department.value_h, branch_h: branch.value_h, by_reason: sorted(reasons), by_branch: sorted(branches), rows: lines };
+}
+
 // The manager's page: what still needs a reason, and the last 90 days with a total per reason.
 function list(db, user) {
   mgrOnly(user);
   const wh = whOf(user), since = new Date(Date.now() - HISTORY_DAYS * 864e5).toISOString();
   const waiting = rows(db, 's.warehouse_id=? AND s.reason IS NULL', [wh]);
   const explained = rows(db, 's.warehouse_id=? AND s.reason IS NOT NULL AND s.reported_at>=?', [wh, since]);
-  const by = new Map(REASONS.map((r) => [r, { reason: r, items: 0, units: 0 }]));
-  for (const x of explained) { const g = by.get(x.reason); g.items++; g.units += x.sent - x.received; }
+  const cost = require('./ledger').internal.bookCost(db);
+  for (const x of [...waiting, ...explained]) x.value_h = priced(cost, x);
+  const by = new Map(REASONS.map((r) => [r, { reason: r, paid_by: paidBy(r), items: 0, units: 0, value_h: 0, unpriced: 0 }]));
+  for (const x of explained) { const g = by.get(x.reason); g.items++; g.units += x.sent - x.received; g.value_h += x.value_h || 0; if (x.value_h === null) g.unpriced++; }
   return { waiting, explained, by_reason: [...by.values()], days: HISTORY_DAYS };
 }
 
@@ -94,4 +123,4 @@ function remind(db, at = new Date()) {
   return n;
 }
 
-module.exports = { REASONS, report, list, explain, waitingCount, forOrder, remind };
+module.exports = { REASONS, DEPT_REASONS, report, list, costs, explain, waitingCount, forOrder, remind };

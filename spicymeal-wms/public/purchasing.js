@@ -292,6 +292,7 @@ async function LossesReport(main, params, query) {
     ${r.written_off.unpriced ? `<div class="note warn">${r.written_off.unpriced} written-off line(s) have no cost price, so they count as SAR 0. Accounts can set costs under Item Costs.</div>` : ''}
     ${tbl('By reason', r.by_reason, 'Reason', (x) => REASON_LABEL[x.key] || esc(x.key))}
     ${tbl('By item', r.by_item, 'Item', (x) => esc(x.label))}
+    ${shortCosts(r.short)}
     <div class="card"><div class="card-h"><h2>Every entry</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th>Item</th><th class="num">Quantity</th><th class="num">Value SAR</th><th>Reason</th><th>By</th></tr></thead><tbody>
     ${r.rows.map((x) => `<tr><td>${fmtDate(x.adj_date)}</td><td>${KIND_LABEL[x.kind]} ${srcTag(x.source_code, x.source_name)}${x.supplier_name ? `<div class="muted">${esc(x.supplier_name)}</div>` : ''}${x.branch_name ? `<div class="muted">${esc(x.branch_name)}</div>` : ''}</td>
       <td><span class="code">${esc(x.item_code)}</span> ${iName(x)}</td><td class="num">${n0(x.quantity)}</td><td class="num">${x.unit_cost_h == null ? '—' : sar(x.unit_cost_h * x.quantity)}</td>
@@ -300,5 +301,7 @@ async function LossesReport(main, params, query) {
   $('#lf', main).onsubmit = (e) => { e.preventDefault(); location.hash = '#/losses?' + qs(Object.fromEntries(new FormData(e.target))); };
   wireExport(main, `losses-${r.from}-to-${r.to}`, () => [{ name: 'Losses', title: `Write-offs and returns — ${r.from} to ${r.to}`,
     header: ['Date', 'What', 'Source', 'Code', 'Item', 'Quantity', 'Value SAR', 'Reason', 'Note', 'Supplier', 'Branch', 'By'],
-    rows: r.rows.map((x) => [x.adj_date, KIND_LABEL[x.kind], x.source_name, x.item_code, x.item_name, x.quantity, x.unit_cost_h == null ? '' : sarNum(x.unit_cost_h * x.quantity), REASON_LABEL[x.reason] || x.reason, x.note || '', x.supplier_name || '', x.branch_name || '', x.created_by_name]) }]);
+    rows: r.rows.map((x) => [x.adj_date, KIND_LABEL[x.kind], x.source_name, x.item_code, x.item_name, x.quantity, x.unit_cost_h == null ? '' : sarNum(x.unit_cost_h * x.quantity), REASON_LABEL[x.reason] || x.reason, x.note || '', x.supplier_name || '', x.branch_name || '', x.created_by_name]) },
+    { name: 'Short deliveries', title: `Short deliveries — ${r.from} to ${r.to}`, header: ['Date', 'Order', 'Source', 'Branch', 'Code', 'Item', 'Sent', 'Received', 'Missing', 'Value SAR', 'Reason', 'Who pays', 'Note'],
+      rows: r.short.rows.map((x) => [x.order_date, x.order_id, x.source_name, x.branch_name, x.item_code, x.item_name, x.sent, x.received, x.quantity, x.value_h == null ? '' : sarNum(x.value_h), shortLabel(x.reason), SHORT_PAID[x.paid_by], x.note || '']) }]);
 }

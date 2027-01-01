@@ -135,8 +135,9 @@ Each person has their own login and sees only the applications and screens their
 - **Short Deliveries.** When a branch confirms it received less than was sent, the manager of that warehouse or factory
   is told and must choose the reason for each item: loading mistake, driver, damaged or counting mistake, with an
   optional note. Items without a reason are counted on the Overview and reminded every morning. The reason shows
-  under the item on the order page, for the branch and for accounts. A 90-day table of reasons shows where losses come
-  from.
+  under the item on the order page, for the branch and for accounts. A 90-day table of reasons, with its cost, shows
+  where losses come from. The reason also decides who pays in the books: loading mistakes and the driver cost the
+  warehouse or factory that sent the goods; damaged, counting mistakes and items without a reason cost the branch.
 - **Branch Returns.** Returns on their way from branches, with photos; confirm the arrived quantities or refuse.
 - **Monthly counts.** Branch Stock > Monthly counts (managers, accounts, CFO, administrator) shows which branches
   counted their stock in a month and which did not. On the 1st the warehouse manager and the administrator are told who
@@ -174,7 +175,8 @@ Each person has their own login and sees only the applications and screens their
   than send it. The bell warns the manager 3 days before a lot expires, and again when it has.
 - **Write-offs & Returns.** Stock written off (expired, damaged, lost), returned to a supplier or returned by a
   branch.
-- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item.
+- **Losses.** Write-offs valued at the same cost as in the books, by reason and by item. Short deliveries are shown
+  beside them at cost, by reason and by branch, with who pays.
 - **Branch stock, waste and transfers.**
   - Branches count their stock at closing time and log waste with a reason and an optional photo.
   - After two counts the system shows what each branch used, beside what its sales should have taken: portions sold on
