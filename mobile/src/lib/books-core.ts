@@ -364,7 +364,7 @@ export interface LwOverview extends LwPeriod {
 }
 export interface LwClosing extends LwName {
   closing_id: string; business_date: string; terminal: string | null; opened_at: string | null; closed_at: string | null; cashier: string | null;
-  sales_h: number | null; cash_system_h: number | null; cash_counted_h: number | null; cash_diff_h: number | null; cards_system_h: number | null; other_system_h: number | null;
+  sales_h: number | null; cash_system_h: number | null; cash_counted_h: number | null; cash_diff_h: number | null; cards_system_h: number | null; other_system_h: number | null; app_h?: number;
   tenders: { name: string; amount_h: number }[]; reason: string | null; review: 'OK' | 'HR' | null; review_note: string | null; reviewed_by_name: string | null; reviewed_at: string | null; hr_action: string | null;
 }
 export interface LwClosings extends LwPeriod { rows: LwClosing[]; can: { review: boolean }; totals: { sales_h: number; short_h: number; over_h: number; todo: number; hr: number } }

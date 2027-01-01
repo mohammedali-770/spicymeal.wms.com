@@ -227,7 +227,9 @@ Each person has their own login and sees only the applications and screens their
   request made for that supplier in the next 30 days says "Bank details changed on … by …" beside the bank details. A request
   cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
-  differs and what is missing on either side.
+  differs and what is missing on either side. A line without an invoice number is given by its date and amount
+  (`05/12/2026, 480.00`) and matched with a record of ours of the same amount within 3 days. A number we do not have is
+  matched the same way with a delivery we entered without a number. Both show "Agrees by amount".
 - **Branch supplier invoices by photo** (bread, buns and drinks delivered straight to a branch with a daily invoice; about 90 a month
   per branch). Instead of typing each into the VAT schedule:
   - **Rules** (accountant or CFO, Branch Invoices → Suppliers & rules): which supplier delivers to every branch or to one branch, how
@@ -388,6 +390,13 @@ Each person has their own login and sees only the applications and screens their
   to HR with a note. A Cashiers view shows each cashier's closings, shortages and a flag when shortages repeat.
   HR records its action (for example a warning) on the closing; once it does, the review can't be changed.
   When LazyWait later changes the money on a closing marked fine, it waits for a review again.
+- **Paid in our own app (Jan 2027).** LazyWait writes payments made in the Spicy Meal app in capitals (`MADA`, `VISA`,
+  `APPLE PAY - MADA`…). They count in the till's expected total, but the cashier has no line for them, so closings looked short.
+  Each closing now shows "Paid in our app", and Sales Intelligence shows the difference without it. LazyWait gives the amount per
+  branch and day, not per shift: with two shifts it goes first to the one whose own lines leave something unexplained. These
+  payments are in the report's "Online card" group, not among the card machines; App payments and Money Received count them as
+  Moyasar's; in the books each has its own line, with an account the CFO can choose, instead of being spread over the cashier's
+  card machine and Locate lines. Cash short or over is unchanged.
 - **Card machines (CFO, administrator, accountants), a tab of Till Sales.** Bring in the bank's card machine report
   (ReconciliationDetails, Excel): what each machine settled. Each branch and business day then shows the bank's amount
   against the card sales the cashiers entered at closing, with the difference, the machines and the times they settled.

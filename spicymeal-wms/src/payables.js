@@ -154,6 +154,7 @@ const overBudget = (db, user) => budgetReport(db, user, {}).areas.filter((a) => 
 // records for the same supplier and dates. Nothing is stored.
 const norm = (s) => String(s || '').toUpperCase().replace(/[\s\-_/.]/g, '').replace(/^0+(?=\d)/, '');
 const TOLERANCE_H = 10; // 0.10 SAR — rounding of VAT
+const NEAR_DAYS = 3;    // a line matched by its amount: how far its date may be from ours
 
 function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat = true }) {
   finOnly(user);
@@ -189,29 +190,45 @@ function statementCheck(db, user, { supplier_id, from, to, lines, includes_vat =
   for (const o of ours) if (o.invoice_no) { const k = norm(o.invoice_no); if (!byNo.has(k)) byNo.set(k, []); byNo.get(k).push(o); }
   const used = new Set();
   const out = []; const seen = new Set();
+  const take = (row, mine, by) => {
+    used.add(mine);
+    const diff = mine.amount_h == null ? null : row.statement_h - mine.amount_h;
+    Object.assign(row, { ours_h: mine.amount_h, diff_h: diff, our_invoice_no: mine.invoice_no || null, our_date: mine.date, href: mine.href, ref: mine.ref, paid: mine.paid, request_number: mine.request_number,
+      result: by || (mine.amount_h == null ? 'NOT_PRICED' : Math.abs(diff) <= TOLERANCE_H ? 'MATCH' : 'AMOUNT_DIFFERS') });
+  };
+  // first by invoice number
   for (const l of lines) {
-    const no = String(l.invoice_no ?? '').trim().slice(0, 60);
-    const amount = money(l.amount, `amount for ${no || 'a line'}`);
-    if (!no || amount === null) throw bad('Every statement line needs an invoice number and an amount');
+    const no = String(l.invoice_no ?? '').trim().slice(0, 60), on = l.date ? reqDate(l.date, 'date on the statement') : null;
+    const amount = money(l.amount, `amount for ${no || on || 'a line'}`);
+    if ((!no && !on) || amount === null) throw bad('Every statement line needs an invoice number and an amount (or a date and an amount)');
+    const row = { invoice_no: no, statement_date: on, statement_h: amount };
+    out.push(row);
+    if (!no) continue;
     const k = norm(no);
-    const row = { invoice_no: no, statement_h: amount };
-    if (seen.has(k)) { out.push({ ...row, result: 'DUPLICATE' }); continue; }
+    if (seen.has(k)) { row.result = 'DUPLICATE'; continue; }
     seen.add(k);
     const mine = (byNo.get(k) || []).find((o) => !used.has(o));
-    if (!mine) { out.push({ ...row, result: 'NOT_IN_OUR_RECORDS' }); continue; }
-    used.add(mine);
-    const diff = mine.amount_h == null ? null : amount - mine.amount_h;
-    out.push({ ...row, ours_h: mine.amount_h, diff_h: diff, date: mine.date, href: mine.href, ref: mine.ref, paid: mine.paid, request_number: mine.request_number,
-      result: mine.amount_h == null ? 'NOT_PRICED' : Math.abs(diff) <= TOLERANCE_H ? 'MATCH' : 'AMOUNT_DIFFERS' });
+    if (mine) take(row, mine);
   }
+  // then what is left, by amount: a line with a date takes the nearest record within a few days; a line with a number that we do not
+  // have takes only a record of ours without a number, and without a date only when a single one has that amount
+  const apart = (x, y) => Math.abs(Date.parse(x) - Date.parse(y)) / 864e5;
+  for (const row of out) {
+    if (row.result) continue;
+    let fits = ours.filter((o) => !used.has(o) && o.amount_h != null && Math.abs(o.amount_h - row.statement_h) <= TOLERANCE_H && (!row.invoice_no || !o.invoice_no));
+    if (row.statement_date) fits = fits.filter((o) => apart(o.date, row.statement_date) <= NEAR_DAYS).sort((x, y) => apart(x.date, row.statement_date) - apart(y.date, row.statement_date));
+    else if (fits.length > 1) fits = [];
+    if (fits.length) take(row, fits[0], 'MATCH_AMOUNT'); else row.result = 'NOT_IN_OUR_RECORDS';
+  }
+  for (const row of out) row.date = row.our_date || null;
   const missing = ours.filter((o) => !used.has(o)).map((o) => ({ ...o, result: o.invoice_no ? 'NOT_ON_STATEMENT' : 'NO_INVOICE_NUMBER' }));
   const payments = db.prepare(`SELECT number, paid_date, payment_ref, total_h FROM payment_requests WHERE supplier_id=? AND status='PAID' AND paid_date BETWEEN ? AND ? ORDER BY paid_date`).all(sid, f, t);
   const count = (r) => out.filter((x) => x.result === r).length;
   return { supplier: sup, from: f, to: t, includes_vat: !!includes_vat, vat_rate_bp: bp, lines: out, missing, payments,
     totals: { statement_h: out.reduce((a, x) => a + x.statement_h, 0), ours_h: ours.reduce((a, o) => a + (o.amount_h || 0), 0),
       paid_h: payments.reduce((a, p) => a + p.total_h, 0), unpaid_h: ours.filter((o) => !o.paid).reduce((a, o) => a + (o.amount_h || 0), 0) },
-    counts: { match: count('MATCH'), differs: count('AMOUNT_DIFFERS'), not_ours: count('NOT_IN_OUR_RECORDS'), duplicate: count('DUPLICATE'), not_priced: count('NOT_PRICED'), missing: missing.length },
-    clean: out.every((x) => x.result === 'MATCH') && !missing.length };
+    counts: { match: count('MATCH'), by_amount: count('MATCH_AMOUNT'), differs: count('AMOUNT_DIFFERS'), not_ours: count('NOT_IN_OUR_RECORDS'), duplicate: count('DUPLICATE'), not_priced: count('NOT_PRICED'), missing: missing.length },
+    clean: out.every((x) => x.result === 'MATCH' || x.result === 'MATCH_AMOUNT') && !missing.length };
 }
 
 module.exports = { paymentSettings, setPaymentSettings, waitingOwnerCount, payables, budgetReport, setBudgets, overBudget, statementCheck, AREAS };

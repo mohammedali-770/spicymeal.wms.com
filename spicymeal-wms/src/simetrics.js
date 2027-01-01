@@ -427,8 +427,11 @@ function payments(db, q, nowMs) {
   const methods = db.prepare(`SELECT pm.method, pm.pay_class, count(*) lines, sum(pm.amount_h) v, count(DISTINCT o.lw_branch) branches FROM lw_order_payments pm JOIN lw_orders o ON o.order_ref = pm.order_ref
       WHERE o.status IN ('PAID','REFUND','VOID_REVERSAL') AND o.biz_date BETWEEN ? AND ?${bWhere(p, 'o.')} GROUP BY pm.method, pm.pay_class ORDER BY v DESC`).all(p.from, p.to, ...bArgs(p));
   // till closings (PR 5 table), by their business day; staff names as recorded
-  const cl = db.prepare(`SELECT business_date, lw_branch, closed_at, closed_by, sales_h, cash_system_h, cash_counted_h, difference_h FROM lw_closings
+  const cl = db.prepare(`SELECT closing_id, business_date, lw_branch, closed_at, closed_by, sales_h, cash_system_h, cash_counted_h, difference_h FROM lw_closings
       WHERE business_date BETWEEN ? AND ?${bWhere(p)} ORDER BY closed_at DESC LIMIT 500`).all(p.from, p.to, ...bArgs(p));
+  // paid in our own app: in the till's expected total, with no line for the cashier, so it is taken off the difference
+  const app = require('./sales').appPaid(db, p.from, p.to);
+  for (const c of cl) { c.app_h = (app.get(c.closing_id) || []).reduce((s, x) => s + x.amount_h, 0); c.left_h = c.difference_h == null ? null : c.difference_h + c.app_h; delete c.closing_id; }
   return { period: pub(p), kpis: withCompare(db, p), trend: series(db, p, p.from, p.to, p.days > 120 ? 'week' : 'day'), status, methods, closings: cl };
 }
 

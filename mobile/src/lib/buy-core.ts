@@ -148,20 +148,31 @@ export function readInvoice(lines: { item_id: number; quantity: number }[], pric
 
 // ── Statement check (POST /api/finance/statement-check) ──
 export const ST_RESULT: Record<string, [string, Tone]> = {
-  MATCH: ['Agrees', 'ok'], AMOUNT_DIFFERS: ['Amount differs', 'bad'], NOT_IN_OUR_RECORDS: ['Not in our records', 'bad'], DUPLICATE: ['Listed twice', 'bad'],
+  MATCH: ['Agrees', 'ok'], MATCH_AMOUNT: ['Agrees by amount', 'info'], AMOUNT_DIFFERS: ['Amount differs', 'bad'], NOT_IN_OUR_RECORDS: ['Not in our records', 'bad'], DUPLICATE: ['Listed twice', 'bad'],
   NOT_PRICED: ['We have no price yet', 'info'], NOT_ON_STATEMENT: ['Not on the statement', 'info'], NO_INVOICE_NUMBER: ['We have no invoice number', 'plain'],
 };
-// One statement line per row: invoice number, then the amount (comma, tab or spaces between; pasting from Excel works).
+// A date at the start or the end of what stands before the amount (2026-12-05, 05/12/2026 or 5-12-2026: day first).
+function stDate(s: string) {
+  const f = s.match(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})(?=$|[\s,;])/) || s.match(/[\s,;](\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})$/);
+  if (!f) return { date: null, rest: s };
+  const p = f[1].split(/[/-]/), [y, m, d] = p[0].length === 4 ? p : [p[2], p[1], p[0]], iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const at = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== iso) return { date: null, rest: s };
+  return { date: iso, rest: s.replace(f[1], '').replace(/^[\s,;]+|[\s,;]+$/g, '') };
+}
+// One statement line per row: invoice number (or date, or both), then the amount (comma, tab or spaces between; pasting from Excel works).
 export function parseStatement(text: string) {
-  const lines: { invoice_no: string; amount: string }[] = [], bad: string[] = [];
+  const lines: { invoice_no: string; date?: string; amount: string }[] = [], bad: string[] = [];
   for (const raw of String(text).split(/\r?\n/)) {
     const t = raw.trim(); if (!t) continue;
     const m = t.match(/^(.+?)[\s,;]+((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)$/);
-    if (m) lines.push({ invoice_no: m[1].replace(/[\s,;]+$/, ''), amount: m[2].replace(/,/g, '') }); else bad.push(t);
+    if (!m) { bad.push(t); continue; }
+    const { date, rest } = stDate(m[1].replace(/[\s,;]+$/, ''));
+    lines.push({ invoice_no: rest, ...(date ? { date } : {}), amount: m[2].replace(/,/g, '') });
   }
   return { lines, bad };
 }
-export interface StLine { invoice_no: string; result: string; ref?: string; href?: string; date?: string; statement_h: number; ours_h: number | null; diff_h: number | null; paid?: boolean; request_number?: string | null }
+export interface StLine { invoice_no: string; statement_date?: string | null; result: string; ref?: string; href?: string; date?: string; statement_h: number; ours_h: number | null; diff_h: number | null; paid?: boolean; request_number?: string | null }
 export interface StResult {
   clean: boolean; supplier: { supplier_name: string }; from: string; to: string; includes_vat: boolean; vat_rate_bp: number;
   counts: { differs: number; not_ours: number; duplicate: number; not_priced: number; missing: number };

@@ -70,7 +70,7 @@ async function lwClosings(main, q, top) {
   main.innerHTML = top + `<div class="stack">${lwPeriod(q, c, 'closings')}
     ${q.cashier ? `<div class="note"><span>Cashier</span>: <b data-noi18n>${esc(q.cashier)}</b> · <a href="#/lazywait?${qs({ tab: 'closings', from: c.from, to: c.to, branch: q.branch || '' })}">Show all cashiers</a></div>` : ''}
     <div class="tiles"><div class="card tile money-t"><div class="v">${sar(c.totals.sales_h)}</div><div class="l">Sales on these closings (SAR)</div></div>
-      <div class="card tile money-t ${c.totals.short_h ? 'hot' : ''}"><div class="v">${sar(-c.totals.short_h)}</div><div class="l">Cash short (SAR)</div></div>
+      <div class="card tile money-t ${c.totals.short_h ? 'hot' : ''}"><div class="v">${sar(Math.abs(c.totals.short_h))}</div><div class="l">Cash short (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${sar(c.totals.over_h)}</div><div class="l">Cash over (SAR)</div></div>
       <div class="card tile"><div class="v" data-noi18n>${c.rows.length}</div><div class="l">Closings</div></div>
       <div class="card tile ${c.totals.todo ? 'hot' : ''}"><div class="v" data-noi18n>${c.totals.todo}</div><div class="l">Not reviewed yet</div></div>
@@ -79,8 +79,9 @@ async function lwClosings(main, q, top) {
       ${c.rows.map((x) => `<tr class="${x.cash_diff_h < 0 ? 'warnrow' : ''}"><td class="nowrap" data-noi18n>${fmtDate(x.business_date)}</td><td>${lwBranch(x)}</td>
         <td><span data-noi18n>${esc(x.terminal || '')}</span><div class="muted" data-noi18n>${esc(x.opened_at || '')} → ${esc(x.closed_at || '')}</div>${x.cashier ? `<div><a data-noi18n href="#/lazywait?${qs({ tab: 'closings', from: c.from, to: c.to, cashier: x.cashier })}">${esc(x.cashier)}</a></div>` : ''}</td>
         ${x.sales_h == null ? '<td colspan="6" class="muted">No amounts (moved over from the old till system)</td>' : `<td class="num">${amt(x.sales_h)}</td><td class="num">${amt(x.cash_system_h)}</td><td class="num">${amt(x.cash_counted_h)}</td><td class="num">${x.cash_diff_h ? amt(x.cash_diff_h) : '<span class="muted">—</span>'}</td>
-        <td class="num">${amt(x.cards_system_h)}</td><td class="num">${amt(x.other_system_h)}${tenders(x)}</td>`}<td data-noi18n>${esc(x.reason || '')}</td><td>${lwReview(x)}${acts(x)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No till closings in this period.</div>'}</div>
+        <td class="num">${amt(x.cards_system_h)}</td><td class="num">${amt(x.other_system_h)}${tenders(x)}${x.app_h ? `<div class="muted"><span>Paid in our app</span>: ${sar(x.app_h)}</div>` : ''}</td>`}<td data-noi18n>${esc(x.reason || '')}</td><td>${lwReview(x)}${acts(x)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No till closings in this period.</div>'}</div>
     <div class="muted"><span>Only cash is booked as short or over. Cards and other payments are booked as the tills recorded them and are settled when the bank receives them.</span>
+      <span>“Paid in our app” is money customers paid in the Spicy Meal app. The cashier has no line to enter it, so it is not a shortage.</span>
       <span>A closing sent to HR stays on HR’s list until HR records what it did.</span></div></div>`;
   const f = $('#lw-f', main);
   f.onsubmit = (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); location.hash = `#/lazywait?${qs({ tab: 'closings', ...v })}`; };

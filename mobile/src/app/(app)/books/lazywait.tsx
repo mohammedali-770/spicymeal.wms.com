@@ -162,6 +162,7 @@ export default function TillSalesScreen() {
                     <AmtRow label={t('Cash counted')} values={[x.cash_counted_h ?? 0]} />
                     <AmtRow label={t('Cards')} values={[x.cards_system_h ?? 0]} />
                     <AmtRow label={t('Other payments')} values={[x.other_system_h ?? 0]} sub={x.tenders.map((tn) => `${tn.name}: ${sar(tn.amount_h)}`).join(' · ') || undefined} />
+                    {x.app_h ? <AmtRow label={t('Paid in our app')} values={[x.app_h]} /> : null}
                   </View>}
                   {x.reason ? <T size="sm">{`${t('Reason given')}: ${x.reason}`}</T> : null}
                   {rv ? <Badge label={t(rv[0])} tone={rv[1]} /> : null}

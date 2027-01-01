@@ -315,6 +315,8 @@ function overview(db, user, q = {}) {
 // ───────────────────────── the branch report: how each branch sold and was paid ─────────────────────────
 // LazyWait's names differ from branch to branch ("جهاز جيديا", "Gedia POS"…), so each name is put in a group for the report.
 // The groups below are the starting point; the CFO or administrator can move any name to another group (or a new one).
+// Paid in our own customer app. LazyWait writes these in capitals ("MADA", "APPLE PAY - VISA"); "Mada" is the branch's card machine.
+const isOwnAppPay = (name) => /^(APPLE PAY\b.*|STC PAY|MADA|VISA|MASTER ?CARD|AMEX|AMERICAN EXPRESS)$/.test(String(name || '').trim());
 const GROUP_KINDS = { pay: 'payments', source: 'sources', type: 'order_types' };
 const DEFAULT_GROUPS = {
   pay: [[/^cash$|نقد|كاش/i, 'Cash'], [/جيد|جيديا|gedia|geidea|mada|مدى/i, 'Geidea'], [/locate|لوكيت/i, 'Locate'], [/online/i, 'Online card'],
@@ -324,6 +326,7 @@ const DEFAULT_GROUPS = {
 };
 const savedGroups = (db) => { try { return JSON.parse(meta(db, 'lw.groups') || '{}'); } catch { return {}; } };
 function defaultGroup(kind, name, payKind) {
+  if (kind === 'pay' && isOwnAppPay(name)) return 'Online card';
   for (const [re, g] of DEFAULT_GROUPS[kind]) if (re.test(name)) return g;
   if (kind === 'pay' && payKind === 'cash') return 'Cash';
   if (kind === 'pay' && payKind === 'card') return 'Card terminal';
@@ -402,15 +405,52 @@ function report(db, user, q = {}) {
     branches: [...per.values()].sort((a, b) => b.gross_h - a.gross_h), totals: total, days: [...byDay.values()].sort((a, b) => (a.date < b.date ? 1 : -1)) };
 }
 
+// ───────────────────────── paid in our own app, on a till closing ─────────────────────────
+// An order paid in our app counts in the till's expected total, but the cashier has no line to enter it on, so the closing looks
+// short by that much. The day's payments say how much it was per branch; it is laid on the day's closings, first where the cashier's
+// own lines leave something unexplained, never more than the closing's other payments.
+/** closing_id → [{name, amount_h}] for closings (rows of lw_closings; every closing of a branch and day is needed for the split). */
+function appPaid(db, from, to, lw = null) {
+  const out = new Map(), args = [from, to, ...(lw ? [lw] : [])], only = lw ? 'AND lw_branch=?' : '';
+  const pays = new Map();
+  for (const d of db.prepare(`SELECT lw_branch, business_date, payments FROM lw_days WHERE payments IS NOT NULL AND business_date BETWEEN ? AND ? ${only}`).all(...args)) {
+    const own = JSON.parse(d.payments).filter((p) => isOwnAppPay(p.name) && p.amount_h > 0);
+    if (own.length) pays.set(`${d.lw_branch}|${d.business_date}`, own);
+  }
+  if (!pays.size) return out;
+  const shifts = new Map();
+  for (const c of db.prepare(`SELECT closing_id, lw_branch, business_date, other_system_h, tenders FROM lw_closings WHERE sales_h IS NOT NULL AND business_date BETWEEN ? AND ? ${only} ORDER BY opened_at, id`).all(...args)) {
+    const k = `${c.lw_branch}|${c.business_date}`;
+    if (!pays.has(k)) continue;
+    if (!shifts.has(k)) shifts.set(k, []);
+    shifts.get(k).push({ id: c.closing_id, other: Math.max(0, c.other_system_h || 0), tenders: JSON.parse(c.tenders || '[]').filter((t) => t.kind === 'OTHER'), got: 0 });
+  }
+  for (const [k, list] of shifts) {
+    const entered = new Set(list.flatMap((c) => c.tenders.map((t) => t.name)));   // a name the cashiers do enter needs no help
+    const own = pays.get(k).filter((p) => !entered.has(p.name)).map((p) => ({ name: p.name, left: p.amount_h }));
+    let left = own.reduce((s, p) => s + p.left, 0);
+    const take = (c, room) => { const v = Math.min(left, Math.max(0, room)); c.got += v; left -= v; };
+    for (const c of list) take(c, c.other - c.tenders.reduce((s, t) => s + t.amount_h, 0));
+    for (const c of list) take(c, c.other - c.got);
+    for (const c of list) {
+      const parts = [];
+      for (const p of own) { const v = Math.min(p.left, c.got); if (v > 0) { parts.push({ name: p.name, amount_h: v }); p.left -= v; c.got -= v; } }
+      if (parts.length) out.set(c.id, parts);
+    }
+  }
+  return out;
+}
+
 // The cashier of a closing: whoever closed the shift (counted the cash), else whoever opened it.
 const cashierOf = (c) => c.closed_by || c.opened_by || '';
 const BIG_SHORT_H = 1000;   // a shortage of SAR 10 or more is worth a look
 function closingRows(db, from, to, lw) {
+  const app = appPaid(db, from, to, lw);
   return db.prepare(`SELECT c.*, l.name_en AS lw_name, b.branch_name, r.status AS review, r.note AS review_note, r.reviewed_at, u.name AS reviewed_by_name, r.hr_action, r.hr_at
     FROM lw_closings c JOIN lw_branches l ON l.lw_id=c.lw_branch LEFT JOIN branches b ON b.id=l.branch_id
     LEFT JOIN lw_closing_reviews r ON r.closing_id=c.closing_id LEFT JOIN users u ON u.id=r.reviewed_by
     WHERE l.ignored=0 AND c.business_date BETWEEN ? AND ? ${lw ? 'AND c.lw_branch=?' : ''} ORDER BY c.business_date DESC, c.closed_at DESC`).all(...[from, to, ...(lw ? [lw] : [])])
-    .map((c) => ({ ...c, tenders: JSON.parse(c.tenders || '[]'), cash_diff_h: cashDiff(c), cashier: cashierOf(c) }));
+    .map((c) => ({ ...c, tenders: JSON.parse(c.tenders || '[]'), cash_diff_h: cashDiff(c), cashier: cashierOf(c), app_h: (app.get(c.closing_id) || []).reduce((s, p) => s + p.amount_h, 0) }));
 }
 const branchChoices = (db) => branchRows(db).filter((b) => !b.ignored).map((b) => ({ lw_id: b.lw_id, branch_name: b.branch_name, name_en: b.name_en }));
 
@@ -537,6 +577,12 @@ function tendersSeen(db) {
     const k = tenderKey(t.kind, t.name), s = seen.get(k) || { kind: t.kind, name: t.name, amount_h: 0 };
     s.amount_h += t.amount_h; seen.set(k, s);
   }
+  // paid in our app: never on a closing's own lines, but the CFO chooses its account like the others
+  for (const r of db.prepare('SELECT payments FROM lw_days WHERE payments IS NOT NULL').all()) for (const p of JSON.parse(r.payments)) {
+    if (!isOwnAppPay(p.name)) continue;
+    const k = tenderKey('OTHER', p.name), s = seen.get(k) || { kind: 'OTHER', name: p.name, amount_h: 0 };
+    s.amount_h += p.amount_h; seen.set(k, s);
+  }
   return seen;
 }
 function settingsView(db) {
@@ -634,13 +680,16 @@ function glEntries(ctx) {
       { a: ctx.acc('LW_UNCLOSED'), v: d.gross_h, b }, { a: ctx.acc('SALES_FOOD'), v: -d.net_h, b },
       { a: ctx.acc('VAT_OUTPUT'), v: -d.vat_h, b, vb: 'SALES', base: d.net_h }, { a: ctx.acc('LW_SALES_GAP'), v: -gap, b }] });
   }
+  const app = appPaid(db, from, '9999-12-31');
   for (const c of db.prepare('SELECT * FROM lw_closings WHERE business_date>=? AND sales_h IS NOT NULL ORDER BY id').all(from)) {
     const br = ours.get(c.lw_branch);
     if (!br) continue;
     const b = br.branch_id, tenders = JSON.parse(c.tenders || '[]');
     const cards = c.cards_system_h || 0, other = c.other_system_h || 0, diff = cashDiff(c);
     const lines = [{ a: ctx.acc(`TILL:${b}`), v: c.sales_h - cards - other + diff, b }, { a: ctx.acc('LW_UNCLOSED'), v: -c.sales_h, b }, { a: ctx.acc('CASH_DIFF'), v: -diff, b }];
-    for (const [kind, total] of [['CARD', cards], ['OTHER', other]]) for (const s of splitOver(total, tenders.filter((t) => t.kind === kind))) lines.push({ a: tenderAcc(kind, s.name), v: s.v, b });
+    const own = app.get(c.closing_id) || [], own_h = own.reduce((s, p) => s + p.amount_h, 0);   // what was paid in our app is not split over the cashier's lines
+    for (const p of own) lines.push({ a: tenderAcc('OTHER', p.name), v: p.amount_h, b });
+    for (const [kind, total] of [['CARD', cards], ['OTHER', other - own_h]]) for (const s of splitOver(total, tenders.filter((t) => t.kind === kind))) lines.push({ a: tenderAcc(kind, s.name), v: s.v, b });
     ctx.add({ source: `LWC:${c.id}`, date: c.business_date, ref: `LW ${c.terminal || 'till'}`, memo: `Till closed ${br.branch_name} ${c.business_date}${c.closed_by ? ` by ${c.closed_by}` : ''}${diff ? ` — cash ${diff < 0 ? 'short' : 'over'} ${sar(Math.abs(diff))}` : ''}`, lines });
   }
 }
@@ -659,5 +708,5 @@ function missingDays(db) {
   return out;
 }
 
-module.exports = { importSales, push, saveAutomatic, newPushKey, overview, report, items, saveGroups, cashiers, reviewClosing, listClosings, listImports, getSettings, saveBranches, saveSettings, glEntries, linked, missingDays, canSee,
-  internal: { readFile, skeleton, suggestBranch, splitOver, closedDay, defaultGroup, FORMAT } };
+module.exports = { importSales, push, saveAutomatic, newPushKey, overview, report, items, saveGroups, cashiers, reviewClosing, listClosings, listImports, getSettings, saveBranches, saveSettings, glEntries, linked, missingDays, canSee, appPaid,
+  internal: { readFile, skeleton, suggestBranch, splitOver, closedDay, defaultGroup, isOwnAppPay, FORMAT } };

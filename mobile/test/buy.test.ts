@@ -91,6 +91,8 @@ test('statement lines from typing or Excel', () => {
   const r = parseStatement('INV-1001, 1150.00\nINV 1002\t2,300.5\n\nnonsense');
   assert.deepEqual(r.lines, [{ invoice_no: 'INV-1001', amount: '1150.00' }, { invoice_no: 'INV 1002', amount: '2300.5' }]);
   assert.deepEqual(r.bad, ['nonsense']);
+  assert.deepEqual(parseStatement('5/12/2026, 480.00\n2026-12-06 INV-3, 20\nINV-4\t07-12-2026\t30\n31/02/2026, 1').lines, [{ invoice_no: '', date: '2026-12-05', amount: '480.00' },
+    { invoice_no: 'INV-3', date: '2026-12-06', amount: '20' }, { invoice_no: 'INV-4', date: '2026-12-07', amount: '30' }, { invoice_no: '31/02/2026', amount: '1' }]);
   assert.equal(stProblems({ counts: { differs: 1, not_ours: 2, duplicate: 0, not_priced: 1, missing: 3 } }), 7);
   assert.deepEqual(lastMonth('2026-12-21'), { from: '2026-11-01', to: '2026-11-30' });
   assert.deepEqual(lastMonth('2027-01-05'), { from: '2026-12-01', to: '2026-12-31' });
