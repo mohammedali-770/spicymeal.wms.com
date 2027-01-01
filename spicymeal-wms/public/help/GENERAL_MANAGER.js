@@ -624,14 +624,14 @@ H("statement-check", "ACCOUNTANT CFO", {
   what: ["Compare a supplier statement with our own records to find differences.","قارن كشف حساب المورد بسجلاتنا لاكتشاف الفروقات."],
   steps: [
     ["Choose the **Supplier**, **From** and **To**.","اختر **المورد** و**من** و**إلى**.","#stf"],
-    ["Paste the statement lines from Excel, one per row: invoice number, then amount.","الصق بنود الكشف من إكسل، بندًا في كل سطر: رقم الفاتورة ثم المبلغ."],
+    ["Paste the statement lines from Excel, one per row: invoice number, then amount. For a line without a number, put its date first (day/month/year).","الصق بنود الكشف من إكسل، بندًا في كل سطر: رقم الفاتورة ثم المبلغ. والبند الذي بلا رقم ضع تاريخه أولًا (يوم/شهر/سنة)."],
     ["Tick **The statement amounts include VAT** if they do, then press **Compare**.","فعّل **مبالغ الكشف تشمل الضريبة** إن كانت كذلك، ثم اضغط **قارن**."],
     ["Read each line result, such as **Agrees**, **Amount differs**, **Not in our records** or **Listed twice**.","اقرأ نتيجة كل بند، مثل **مطابق** أو **المبلغ مختلف** أو **غير موجود في سجلاتنا** أو **مكرر**.","#stout"],
     ["Check **In our records, not on the statement** and **Payments we made in these dates**.","راجع **في سجلاتنا وليس في الكشف** و**مدفوعاتنا خلال هذه الفترة**."],
     ["Press **Excel** or **Print / PDF** to keep the result.","اضغط **إكسل** أو **طباعة / PDF** للاحتفاظ بالنتيجة."]
   ],
   tips: [
-    ["Nothing is saved; this is only a comparison. Tiny rounding differences count as agreeing.","لا يُحفظ شيء؛ هذه مقارنة فقط. فروقات التقريب الصغيرة جدًا تُعدّ مطابقة."]
+    ["Nothing is saved; this is only a comparison. A line without a number is matched by amount, within 3 days of its date. Tiny rounding differences count as agreeing.","البند الذي بلا رقم يُطابَق بالمبلغ خلال 3 أيام من تاريخه. لا يُحفظ شيء؛ هذه مقارنة فقط. فروقات التقريب الصغيرة جدًا تُعدّ مطابقة."]
   ],
 });
 H("periods", "CFO", {

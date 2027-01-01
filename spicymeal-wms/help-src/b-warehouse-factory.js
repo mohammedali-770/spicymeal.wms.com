@@ -604,7 +604,7 @@ H('recipes/:id', 'FACTORY', {
   tips: [
     ['Quantities must be above 0, with up to 3 decimals.', 'يجب أن تكون الكميات أكبر من صفر، وبثلاث خانات عشرية كحد أقصى.'],
     ['Saving with every line removed deletes the recipe.', 'الحفظ بعد إزالة كل البنود يحذف الوصفة.'],
-    ['Yield Check always uses the current recipe, also for earlier batches.', 'فحص الإنتاجية يستخدم دائمًا الوصفة الحالية، حتى للدفعات السابقة.'],
+    ['Changing a recipe does not change earlier batches: Yield Check compares each batch with the recipe in force when it was recorded.', 'تغيير الوصفة لا يغيّر الدفعات السابقة: فحص الإنتاجية يقارن كل دفعة بالوصفة المعمول بها وقت تسجيلها.'],
   ],
 });
 

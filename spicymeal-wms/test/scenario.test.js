@@ -1576,6 +1576,15 @@ test('payables calendar, second approval above a limit, budgets and the supplier
   assert.deepEqual(st.missing.map((x) => x.result).sort(), ['NOT_ON_STATEMENT', 'NO_INVOICE_NUMBER'].sort());
   assert.equal(st.payments.length, 1);
   assert.equal(st.clean, false);
+  // by amount: a line without a number finds our record by its date; a number we do not have finds only our record without a number
+  const bare = { date: T, ref: `#${S.supplierReceipt(db, mgr, { supplier_name: 'ABC Food', date: T, lines: [{ item_id: FF, quantity: 7, unit_price: '10' }] }).id}` }, sum = '80.50';
+  const check = (line) => PY.statementCheck(db, acc, { supplier_id: abc, from, to: T, lines: [line] }).lines[0];
+  const near = check({ date: S.addDays(bare.date, -2), amount: sum });
+  assert.deepEqual([near.result, near.ref, near.diff_h], ['MATCH_AMOUNT', bare.ref, 0]);
+  assert.equal(check({ date: S.addDays(bare.date, -4), amount: sum }).result, 'NOT_IN_OUR_RECORDS', 'too far from our date');
+  assert.deepEqual([check({ invoice_no: 'INV-77', amount: sum }).result, check({ invoice_no: 'INV-77', amount: '1150' }).result], ['MATCH_AMOUNT', 'NOT_IN_OUR_RECORDS'], 'INV-1 has its own number');
+  const twice = PY.statementCheck(db, acc, { supplier_id: abc, from, to: T, lines: [{ date: bare.date, amount: sum }, { date: bare.date, amount: sum }] });
+  assert.deepEqual([twice.lines.map((l) => l.result), twice.counts.by_amount], [['MATCH_AMOUNT', 'NOT_IN_OUR_RECORDS'], 1], 'one record answers one line');
   assert.throws(() => PY.statementCheck(db, acc, { supplier_id: abc, from, to: T, lines: [{ invoice_no: '', amount: '5' }] }), /invoice number and an amount/);
   assert.throws(() => PY.statementCheck(db, mgr, { supplier_id: abc, from, to: T, lines: [{ invoice_no: 'A', amount: '5' }] }), /Accounts/);
 });

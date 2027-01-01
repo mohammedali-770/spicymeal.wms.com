@@ -14,6 +14,7 @@ const S = require('./services');
 const PDF = require('./moyasarpdf');
 const { putFile, readFile } = require('./filestore');
 const { fromApi } = require('./dtrules');
+const { isOwnAppPay } = require('./sales').internal;
 
 const { AppError, bad, notFound, conflict, id, audit, now, reqDate, addDays } = S;
 const READERS = ['ACCOUNTANT', 'CFO', 'ADMIN'], KEEPERS = ['CFO', 'ADMIN'];
@@ -231,7 +232,8 @@ function getFile(db, user, tid) {
 
 // ───────────────────────── the payments against the app's orders ─────────────────────────
 // How LazyWait names a payment made in its app. Locate's "Online - Locate" is not one.
-const isAppPay = (name) => /^online credit card$|moyasar|ميسر/i.test(String(name || '').trim());
+// Our own app's payments (MADA, APPLE PAY - VISA…) also go through Moyasar.
+const isAppPay = (name) => isOwnAppPay(name) || /^online credit card$|moyasar|ميسر/i.test(String(name || '').trim());
 const minutes = (at) => Date.parse(`${at.slice(0, 16).replace(' ', 'T')}:00Z`) / 60000;
 /** The app's orders by branch. An order read in detail tells how it was paid; until then an order from the API (not the call centre) counts. */
 function appOrders(db, from, to) {

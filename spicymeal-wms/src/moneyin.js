@@ -15,7 +15,8 @@ const CM = require('./cardmachines');
 const MOY = require('./moyasar');
 const CC = require('./cashcollect');
 const { normText } = require('./bank').internal;
-const { closedDay, defaultGroup } = require('./sales').internal;
+const SL = require('./sales');
+const { closedDay, defaultGroup } = SL.internal;
 
 const { AppError, bad, notFound, id, audit, now, today, addDays } = S;
 const { meta, setMeta, str, sar } = GL.internal;
@@ -107,7 +108,7 @@ function settle(sent, lines, ends) {
 // ───────────────────────── the month ─────────────────────────
 function tills(db, from, to) {
   const t = { MACHINES: 0, MOYASAR: 0, LOCATE: 0, CASH: 0, closings: 0, first: null, last: null, days: new Map() };
-  const cash = [];
+  const cash = [], app = SL.appPaid(db, from, to);
   for (const c of db.prepare(`SELECT c.closing_id, c.business_date, c.tenders, c.cash_system_h, c.cash_counted_h, h.handover_id, h.expected_h FROM lw_closings c JOIN lw_branches l ON l.lw_id=c.lw_branch
     LEFT JOIN cash_handover_closings h ON h.closing_id=c.closing_id WHERE l.ignored=0 AND c.sales_h IS NOT NULL AND c.business_date BETWEEN ? AND ?`).all(from, to)) {
     t.closings++;
@@ -117,6 +118,7 @@ function tills(db, from, to) {
     const day = t.days.get(c.business_date);
     t.CASH += c.cash_system_h ?? c.cash_counted_h ?? 0;
     cash.push({ ...c, cash_h: c.expected_h ?? CC.internal.closingCash(c) });
+    for (const x of app.get(c.closing_id) || []) { t.MOYASAR += x.amount_h; day.MOYASAR += x.amount_h; }   // the cashier has no line for it
     for (const x of JSON.parse(c.tenders || '[]')) {
       if (CM.internal.isMachine(x.kind, x.name)) { t.MACHINES += x.amount_h; day.MACHINES += x.amount_h; }
       else if (MOY.internal.isAppPay(x.name)) { t.MOYASAR += x.amount_h; day.MOYASAR += x.amount_h; }

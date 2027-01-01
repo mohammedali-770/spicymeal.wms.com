@@ -50,8 +50,8 @@ export default function StatementCheck() {
             <Choose label={t('Supplier')} required value={sup} onChange={setSup} placeholder={t('Select supplier')}
               options={(sups.data ?? []).filter((x) => x.active !== 0).map((x) => ({ value: String(x.id), label: x.supplier_name }))} />
             <DateRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b > today ? today : b); }} />
-            <Field label={t('Statement lines — one per row: invoice number, amount')} value={text} onChangeText={setText} multiline
-              placeholder={'INV-1001, 1150.00\nINV-1002, 2300.00'} autoCapitalize="none" autoCorrect={false} style={{ minHeight: 130, textAlignVertical: 'top', writingDirection: 'ltr' }} />
+            <Field label={t('Statement lines — one per row: invoice number or date, amount')} value={text} onChangeText={setText} multiline
+              placeholder={'INV-1001, 1150.00\nINV-1002, 2300.00\n05/12/2026, 480.00'} autoCapitalize="none" autoCorrect={false} style={{ minHeight: 130, textAlignVertical: 'top', writingDirection: 'ltr' }} />
             <Toggle on={vat} onChange={setVat} label={t('The statement amounts include VAT')} />
             <T size="xs" muted>{t('You can paste two columns straight from Excel. Nothing is saved — this only compares.')}</T>
             <Button label={t('Compare')} icon="git-compare-outline" onPress={() => { void compare(); }} busy={busy} disabled={!sup || !text.trim()} />
@@ -67,7 +67,7 @@ export default function StatementCheck() {
             <Card title={t('Statement lines')}>
               {r.lines.map((l, k) => (
                 <View key={k} style={{ gap: 3, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: color.line }}>
-                  <View style={os.row}><T weight="700" style={{ flex: 1 }}>{l.invoice_no}</T><StBadge result={l.result} /></View>
+                  <View style={os.row}><T weight="700" style={{ flex: 1 }}>{l.invoice_no || (l.statement_date ? fmtDate(l.statement_date) : '')}</T><StBadge result={l.result} /></View>
                   <T size="sm">{[t('Statement {v}', { v: sar(l.statement_h) }), t('Ours {v}', { v: sar(l.ours_h) }), l.diff_h ? t('Difference {v}', { v: sar(l.diff_h) }) : null].filter(Boolean).join(' · ')}</T>
                   {l.ref ? <T size="xs" muted>{[l.ref, l.date ? fmtDate(l.date) : null, pay(l)].filter(Boolean).join(' · ')}</T> : null}
                 </View>
@@ -93,7 +93,7 @@ export default function StatementCheck() {
                 ))}
               </Card>
             ) : null}
-            <T size="xs" muted>{(r.includes_vat ? t('Our amounts are shown with {n}% VAT added to compare like with like.', { n: r.vat_rate_bp / 100 }) : t('Amounts are compared before VAT.')) + ' ' + t('Differences of up to SAR 0.10 count as agreeing.')}</T>
+            <T size="xs" muted>{(r.includes_vat ? t('Our amounts are shown with {n}% VAT added to compare like with like.', { n: r.vat_rate_bp / 100 }) : t('Amounts are compared before VAT.')) + ' ' + t('Differences of up to SAR 0.10 count as agreeing.') + ' ' + t('A line without an invoice number is matched by its amount, to one of our records within 3 days of its date.')}</T>
           </>) : null}
         </ScrollView>
       </KeyboardAvoidingView>

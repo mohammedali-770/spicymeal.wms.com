@@ -914,16 +914,27 @@ async function Budgets(main, _p, query) {
 }
 
 // ───────────────────────── supplier statement check ─────────────────────────
-const ST_RESULT = { MATCH: ['Agrees', 'b-RECEIVED'], AMOUNT_DIFFERS: ['Amount differs', 'b-REJECTED'], NOT_IN_OUR_RECORDS: ['Not in our records', 'b-REJECTED'], DUPLICATE: ['Listed twice', 'b-REJECTED'], NOT_PRICED: ['We have no price yet', 'b-SUBMITTED'],
+const ST_RESULT = { MATCH: ['Agrees', 'b-RECEIVED'], MATCH_AMOUNT: ['Agrees by amount', 'b-SUBMITTED'], AMOUNT_DIFFERS: ['Amount differs', 'b-REJECTED'], NOT_IN_OUR_RECORDS: ['Not in our records', 'b-REJECTED'], DUPLICATE: ['Listed twice', 'b-REJECTED'], NOT_PRICED: ['We have no price yet', 'b-SUBMITTED'],
   NOT_ON_STATEMENT: ['Not on the statement', 'b-SUBMITTED'], NO_INVOICE_NUMBER: ['We have no invoice number', 'b-DRAFT'] };
 const stBadge = (r) => `<span class="badge ${ST_RESULT[r]?.[1] || ''}">${ST_RESULT[r]?.[0] || esc(r)}</span>`;
-// One statement line per row: invoice number, then the amount (comma, tab or spaces between; pasting from Excel works).
+// A date at the start or the end of what stands before the amount (2026-12-05, 05/12/2026 or 5-12-2026: day first).
+function stDate(s) {
+  const f = s.match(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})(?=$|[\s,;])/) || s.match(/[\s,;](\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})$/);
+  if (!f) return { date: null, rest: s };
+  const p = f[1].split(/[/-]/), [y, m, d] = p[0].length === 4 ? p : [p[2], p[1], p[0]], iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const at = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== iso) return { date: null, rest: s };
+  return { date: iso, rest: s.replace(f[1], '').replace(/^[\s,;]+|[\s,;]+$/g, '') };
+}
+// One statement line per row: invoice number (or date, or both), then the amount (comma, tab or spaces between; pasting from Excel works).
 function parseStatement(text) {
   const lines = [], bad = [];
   for (const raw of String(text).split(/\r?\n/)) {
     const t = raw.trim(); if (!t) continue;
     const m = t.match(/^(.+?)[\s,;]+((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)$/);
-    if (m) lines.push({ invoice_no: m[1].replace(/[\s,;]+$/, ''), amount: m[2].replace(/,/g, '') }); else bad.push(t);
+    if (!m) { bad.push(t); continue; }
+    const { date, rest } = stDate(m[1].replace(/[\s,;]+$/, ''));
+    lines.push({ invoice_no: rest, ...(date ? { date } : {}), amount: m[2].replace(/,/g, '') });
   }
   return { lines, bad };
 }
@@ -934,7 +945,7 @@ async function StatementCheck(main) {
     <form class="card card-b stack no-print" id="stf">
       <div class="filters" style="padding:0;border:0;box-shadow:none"><label class="f">Supplier<select class="input" name="supplier_id" required>${opt('', 'Select supplier ▾', '')}${sups.map((s) => opt(s.id, s.supplier_name, '')).join('')}</select></label>
         <label class="f">From<input class="input" type="date" name="from" value="${m0}-01" required></label><label class="f">To<input class="input" type="date" name="to" value="${monthEndC(m0)}" max="${t}" required></label></div>
-      <label class="f">Statement lines — one per row: invoice number, amount<textarea class="input" name="text" rows="7" dir="ltr" placeholder="INV-1001, 1150.00&#10;INV-1002, 2300.00" required></textarea></label>
+      <label class="f">Statement lines — one per row: invoice number or date, amount<textarea class="input" name="text" rows="7" dir="ltr" placeholder="INV-1001, 1150.00&#10;INV-1002, 2300.00&#10;05/12/2026, 480.00" required></textarea></label>
       <label class="row" style="gap:6px;font-weight:600"><input type="checkbox" name="vat" checked> The statement amounts include VAT</label>
       <div class="row"><div class="grow muted">You can paste two columns straight from Excel. Nothing is saved — this only compares.</div><button class="btn primary">Compare</button></div></form>
     <div id="stout"></div></div>`;
@@ -956,15 +967,15 @@ async function StatementCheck(main) {
           <div class="card tile money-t ${r.totals.statement_h !== r.totals.ours_h ? 'hot' : ''}"><div class="v">${sar(r.totals.statement_h - r.totals.ours_h)}</div><div class="l">Difference (SAR)</div></div>
           <div class="card tile money-t"><div class="v">${sar(r.totals.unpaid_h)}</div><div class="l">We still owe, by our records (SAR)</div></div></div>
         <div class="card"><div class="card-h"><h2>Statement lines</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Invoice</th><th>Result</th><th>Our record</th><th class="num">Statement</th><th class="num">Ours</th><th class="num">Difference</th><th>Payment</th></tr></thead><tbody>
-          ${r.lines.map((l) => `<tr class="${l.result === 'MATCH' ? '' : 'row-bad'}"><td data-noi18n><b>${esc(l.invoice_no)}</b></td><td>${stBadge(l.result)}</td><td>${l.href ? `${link(l)} <span class="muted">${fmtDate(l.date)}</span>` : '—'}</td>
+          ${r.lines.map((l) => `<tr class="${l.result === 'MATCH' || l.result === 'MATCH_AMOUNT' ? '' : 'row-bad'}"><td data-noi18n><b>${esc(l.invoice_no || (l.statement_date ? fmtDate(l.statement_date) : ''))}</b></td><td>${stBadge(l.result)}</td><td>${l.href ? `${link(l)} <span class="muted">${fmtDate(l.date)}</span>` : '—'}</td>
             <td class="num">${sar(l.statement_h)}</td><td class="num">${sar(l.ours_h)}</td><td class="num ${l.diff_h ? 'neg' : ''}">${l.diff_h ? sar(l.diff_h) : '—'}</td><td>${l.href ? pay(l) : ''}</td></tr>`).join('')}</tbody></table></div></div>
         ${r.missing.length ? `<div class="card"><div class="card-h"><h2>In our records, not on the statement</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Our record</th><th>Invoice</th><th>Result</th><th class="num">Amount SAR</th><th>Payment</th></tr></thead><tbody>
           ${r.missing.map((x) => `<tr><td>${fmtDate(x.date)}</td><td>${link(x)}</td><td data-noi18n>${esc(x.invoice_no || '—')}</td><td>${stBadge(x.result)}</td><td class="num">${sar(x.amount_h)}</td><td>${pay(x)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
         ${r.payments.length ? `<div class="card"><div class="card-h"><h2>Payments we made in these dates</h2><span class="muted">SAR ${sar(r.totals.paid_h)}</span></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Paid on</th><th>Request</th><th>Bank reference</th><th class="num">Amount SAR</th></tr></thead><tbody>
           ${r.payments.map((x) => `<tr><td>${fmtDate(x.paid_date)}</td><td data-noi18n>${esc(x.number)}</td><td data-noi18n>${esc(x.payment_ref || '')}</td><td class="num">${sar(x.total_h)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-        <div class="muted">${r.includes_vat ? `Our amounts are shown with ${r.vat_rate_bp / 100}% VAT added to compare like with like.` : 'Amounts are compared before VAT.'} Differences of up to SAR 0.10 count as agreeing.</div></div>`;
+        <div class="muted">${r.includes_vat ? `Our amounts are shown with ${r.vat_rate_bp / 100}% VAT added to compare like with like.` : 'Amounts are compared before VAT.'} Differences of up to SAR 0.10 count as agreeing. <span>A line without an invoice number is matched by its amount, to one of our records within 3 days of its date.</span></div></div>`;
       wireExport($('#stout', main), `statement-check-${r.supplier.supplier_name}-${r.to}`, () => [{ name: 'Statement check', title: `${r.supplier.supplier_name} — ${r.from} to ${r.to}`, header: ['Invoice', 'Result', 'Our record', 'Date', 'Statement', 'Ours', 'Difference'],
-        rows: [...r.lines.map((l) => [l.invoice_no, ST_RESULT[l.result][0], l.ref || '', l.date || '', sarNum(l.statement_h), sarNum(l.ours_h), sarNum(l.diff_h)]),
+        rows: [...r.lines.map((l) => [l.invoice_no || l.statement_date || '', ST_RESULT[l.result][0], l.ref || '', l.date || '', sarNum(l.statement_h), sarNum(l.ours_h), sarNum(l.diff_h)]),
           ...r.missing.map((x) => [x.invoice_no || '', ST_RESULT[x.result][0], x.ref, x.date || '', '', sarNum(x.amount_h), ''])] }]);
     });
   };

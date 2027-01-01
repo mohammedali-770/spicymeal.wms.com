@@ -253,9 +253,9 @@ export function SiPaymentsTab({ f, meta, onPeriod }: SiTabProps) {
     </SiCard>
     <SiCard title={t('Till closings')} sub={t('By business day, from the Till Sales (LazyWait) screen')} right={<SiCsv name="closings" period={P} rows={d.closings}
       cols={[['Business day', (x) => String(x.business_date)], ['Closed at', (x) => String(x.closed_at ?? '')], ['Branch', B], ['User', (x) => String(x.closed_by ?? '')], ['Sales (SAR)', (x) => csvSar(x.sales_h)],
-        ['Cash expected (SAR)', (x) => csvSar(x.cash_system_h)], ['Cash counted (SAR)', (x) => csvSar(x.cash_counted_h)], ['Difference (SAR)', (x) => csvSar(x.difference_h)]]} />}>
+        ['Cash expected (SAR)', (x) => csvSar(x.cash_system_h)], ['Cash counted (SAR)', (x) => csvSar(x.cash_counted_h)], ['Difference (SAR)', (x) => csvSar(x.difference_h)], ['Paid in our app (SAR)', (x) => csvSar(x.app_h)], ['Difference without it (SAR)', (x) => csvSar(x.left_h)]]} />}>
       <RowList rows={d.closings} empty="No till closings brought in for this period (Till Sales screen)." title={(x) => `${day(String(x.business_date), lang)} · ${B(x)}`} main={(x) => money(x.difference_h as number | null)}
-        figures={(x) => [['User', exactName(String(x.closed_by ?? ''))], ['Sales', money(x.sales_h as number | null)], ['Cash expected', money(x.cash_system_h as number | null)], ['Cash counted', money(x.cash_counted_h as number | null)]]} />
+        figures={(x) => [['User', exactName(String(x.closed_by ?? ''))], ['Sales', money(x.sales_h as number | null)], ['Cash expected', money(x.cash_system_h as number | null)], ['Cash counted', money(x.cash_counted_h as number | null)], ...(x.app_h ? [['Paid in our app', money(x.app_h as number)], ['Difference without it', money(x.left_h as number | null)]] as [string, string][] : [])]} />
       <T size="xs" muted>{t('The figure on the right is the difference.')}</T>
     </SiCard>
   </>;
