@@ -103,6 +103,7 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   const r1 = S.supplierReceipt(db, mgr, { supplier_name: 'TEST Meat Co', invoice_no: 'TEST-M-1', date: D, lines: [{ item_id: FF, quantity: 10, unit_price: '40' }] });
   const r2 = S.supplierReceipt(db, mgr, { supplier_name: 'TEST Meat Co', invoice_no: 'TEST-M-2', date: D, lines: [{ item_id: FF, quantity: 5, unit_price: '40' }] });
   const sup = db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Meat Co'").get().id;
+  F.saveSupplier(db, acc, sup, { vat_number: '300012345600003' }); // a registered supplier: its deliveries carry VAT (PR 231 review, rule 4)
   let list = SA.listSupplierAccounts(db, acc, {});
   let row = list.rows.find((x) => x.id === sup);
   assert.equal(row.owed_h, 69000, 'owed at the invoice prices plus the VAT booked on the invoice date');
@@ -116,13 +117,14 @@ test('supplier accounts: one page per supplier — owed, open invoices, requests
   BK.matchRequest(db, cfo, lineByRef(db, 'TEST-FT-20'), { pr_id: pr.id });
 
   const a = SA.getSupplierAccount(db, acc, sup, {});
-  assert.equal(a.summary.owed_h, 20000, 'only the second delivery is still owed');
-  assert.equal(a.summary.ready_h, 20000, 'checked and ready for a payment request');
+  // the second delivery keeps its own VAT: the first request's "no VAT" covers only the invoices in it (audit MO-1)
+  assert.equal(a.summary.owed_h, 23000, 'only the second delivery is still owed, with its VAT');
+  assert.equal(a.summary.ready_h, 20000, 'checked and ready for a payment request (before VAT)');
   assert.equal(a.summary.paid_in_range_h, 40000);
   assert.equal(a.invoices.find((x) => x.id === r1.id).state, 'PAID');
   assert.equal(a.requests[0].bank_line_code, db.prepare("SELECT code FROM bank_lines WHERE reference='TEST-FT-20'").get().code);
-  assert.equal(a.statement.closing_h, 20000);
-  assert.deepEqual(a.statement.rows.map((x) => [x.charged_h, x.paid_h]), [[40000, 0], [20000, 0], [0, 40000]]);
+  assert.equal(a.statement.closing_h, 23000);
+  assert.deepEqual(a.statement.rows.map((x) => [x.charged_h, x.paid_h]), [[40000, 0], [3000, 0], [20000, 0], [0, 40000]]);
   list = SA.listSupplierAccounts(db, acc, { search: 'meat' });
   assert.deepEqual(list.rows.map((x) => x.id), [sup]);
   assert.equal(list.rows[0].last_paid, D);

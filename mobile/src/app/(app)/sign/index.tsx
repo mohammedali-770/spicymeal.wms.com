@@ -89,7 +89,7 @@ export default function SignDocs() {
           {waiting.length && rest.length ? <T weight="700">{t('Other documents')}</T> : null}
           {rest.map(row)}
           {!d.docs.length ? <Empty icon="create-outline" text={t('No documents yet. Upload a PDF or a picture to sign it.')} /> : null}
-          <T size="xs" muted>{t(user?.role === 'ADMIN' ? 'Only the person who uploaded a document and the people asked to sign it can open it.' : 'Only the person who uploaded a document and the people asked to sign it can open it; the administrator sees all documents.')}</T>
+          <T size="xs" muted>{t('Only the person who uploaded a document and the people asked to sign it can open it.')}</T>
         </> : null}
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); Alert.alert(t(msg)); }} />

@@ -180,3 +180,15 @@ export function custodyStart(kind: 'GIVEN' | 'RETURNED', held_h: number, today: 
   const day = kind === 'GIVEN' && startDate && startDate <= today ? startDate : today;
   return { amount: kind === 'RETURNED' && held_h > 0 ? (held_h / 100).toFixed(2) : '', day };
 }
+
+// ── where HR money is paid from (the website's paySourceFields) ──
+// The bank account of a transfer, the petty cash box of cash: asked only once the company has one, then the server insists.
+export interface PaySources { banks: { id: number; name: string; last4: string | null }[]; boxes: { id: number; name: string }[] }
+export function paySourceFields(src: PaySources, kinds: ('BANK' | 'CASH')[], t: (p: string) => string, back = false) {
+  const both = kinds.length > 1;
+  const field = (name: string, label: string, options: { value: string; label: string }[]) => ({ name, label: t(label), kind: 'choose' as const, required: !both, value: options.length === 1 ? options[0].value : undefined, options });
+  return [
+    ...(kinds.includes('BANK') && src.banks.length ? [field('bank_account_id', both ? 'Bank account (if by bank transfer)' : 'Paid from bank account', src.banks.map((b) => ({ value: String(b.id), label: `${b.name}${b.last4 ? ` ····${b.last4}` : ''}` })))] : []),
+    ...(kinds.includes('CASH') && src.boxes.length ? [field('box_id', both ? 'Petty cash box (if in cash)' : back ? 'Petty cash box the cash goes back to' : 'Petty cash box the cash comes from', src.boxes.map((b) => ({ value: String(b.id), label: b.name })))] : []),
+  ];
+}

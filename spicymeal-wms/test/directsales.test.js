@@ -218,6 +218,7 @@ test('direct sale: who may do what, a closed month, and the price list', async (
       assert.equal(await call(k, 'POST', '/api/selling-prices', {}), 403, 'only the CFO sets prices');
       assert.equal(await call(k, 'POST', '/api/direct-sales/1/price', { approve: true }), 403, 'only the CFO approves a price');
     }
-    for (const k of [br, m, cf, ad]) assert.equal(await call(k, 'POST', '/api/direct-sales/1/invoice', {}), 403, 'only accounts issue the invoice');
+    for (const k of [br, m, ad]) assert.equal(await call(k, 'POST', '/api/direct-sales/1/invoice', {}), 403, 'only accounts or the CFO issue the invoice');
+    assert.equal(await call(cf, 'POST', '/api/direct-sales/1/invoice', {}), 404, 'the CFO may (over the credit limit only the CFO does, audit MO-6)');
   } finally { server.close(); if (server.closeAllConnections) server.closeAllConnections(); }
 });

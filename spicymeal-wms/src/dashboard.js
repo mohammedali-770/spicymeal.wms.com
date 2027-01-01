@@ -77,7 +77,7 @@ function branchScorecard(db, user, { from, to } = {}) {
   const waste = map(`SELECT branch_id, SUM(quantity) AS qty, SUM(quantity * COALESCE(unit_cost_h,0)) AS h FROM branch_waste w WHERE NOT EXISTS (SELECT 1 FROM branch_waste_cancelled x WHERE x.waste_id=w.id) AND waste_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   for (const g of require('./branchstock').wasteReport(db, { ...user, role: CFO }, { from: f, to: t }).by_branch) if (waste.has(g.key)) waste.get(g.key).h = g.value_h; // valued as in the waste report and the books
   const counts = map(`SELECT branch_id, COUNT(*) AS n, MAX(count_date) AS last FROM branch_counts WHERE count_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
-  const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
+  const rejected = map(`SELECT branch_id, COUNT(*) AS n FROM orders WHERE status='REJECTED' AND branch_cancelled_at IS NULL AND order_date BETWEEN ? AND ? GROUP BY branch_id`, f, t);
   const maint = map(`SELECT branch_id, COUNT(*) AS n FROM maint_jobs WHERE location_type='BRANCH' AND ${RIYADH('requested_at')} BETWEEN ? AND ? AND status NOT IN ('REJECTED','CANCELLED') GROUP BY branch_id`, f, t);
   const ratings = require('./ratings').scorePart(db, f, t); // what customers answered when asked about their order
   const complaints = require('./complaints').scorePart(db, f, t); // complaints of the period, and the ones the branch was at fault for
@@ -111,9 +111,9 @@ function branchScorecard(db, user, { from, to } = {}) {
   });
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.value_h - a.value_h);
   const scored = rows.filter((r) => r.score != null);
-  const departments = db.prepare(`SELECT w.id, w.code, w.name, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.status='REJECTED' THEN 1 ELSE 0 END),0) AS rejected
+  const departments = db.prepare(`SELECT w.id, w.code, w.name, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.status='REJECTED' AND o.branch_cancelled_at IS NULL THEN 1 ELSE 0 END),0) AS rejected
     FROM warehouses w LEFT JOIN orders o ON o.warehouse_id=w.id AND o.status <> 'DRAFT' AND o.order_date BETWEEN ? AND ? GROUP BY w.id, w.code, w.name ORDER BY w.id`).all(f, t);
-  const by = db.prepare(`SELECT u.name, COUNT(*) AS n FROM orders o JOIN users u ON u.id=o.accepted_by WHERE o.status='REJECTED' AND o.warehouse_id=? AND o.order_date BETWEEN ? AND ?
+  const by = db.prepare(`SELECT u.name, COUNT(*) AS n FROM orders o JOIN users u ON u.id=o.accepted_by WHERE o.status='REJECTED' AND o.branch_cancelled_at IS NULL AND o.warehouse_id=? AND o.order_date BETWEEN ? AND ?
     GROUP BY u.id, u.name ORDER BY n DESC, u.name`);
   for (const d of departments) d.rejected_by = by.all(d.id, f, t);
   return { from: f, to: t, days, waste_free_pct: WASTE_FREE_PCT, use_free_pct: BST.USE_FREE_PCT, checklist_points: lists.size ? require('./checklists').SCORE_POINTS : 0, use_points: rows.some((r) => r.use_pct != null) ? BST.USE_POINTS : 0, branches: rows, departments,

@@ -99,3 +99,33 @@ test('receipts: a supplier invoice is matched to the goods received, with differ
   assert.equal(db.prepare('SELECT invoice_no FROM supplier_receipts WHERE id=?').get(rid).invoice_no, null);
   await assert.rejects(AIR.readInvoice(db, role(db, 'CFO'), rid, { data: JPEG }, ENV), /Only accounts/);
 });
+
+test('branch invoices: a branch reads a supplier invoice photo; number and total prefilled, odd supplier or branch doubted; branch only', async () => {
+  const db = setup();
+  const br = db.prepare("SELECT * FROM users WHERE role='BRANCH' AND active=1 AND branch_id IS NOT NULL ORDER BY id LIMIT 1").get();
+  const sup = db.prepare('SELECT id, supplier_name FROM suppliers WHERE active=1 ORDER BY id LIMIT 1').get();
+  const fc = fakeClient({ is_invoice: true, supplier_name: sup.supplier_name, invoice_number: '94 621', date: '2026-12-01', buyer_branch: 'NASRA', total_with_vat: 102.81, vat: 13.41, doubts: ['The 6 may be an 8'] });
+  AI.setClient(fc);
+  const r = await AIR.readBranchInvoice(db, br, { data: JPEG, supplier_id: sup.id }, ENV);
+  assert.equal(r.fields.total, '102.81');
+  assert.equal(r.fields.invoice_no, '94621');
+  assert.equal(r.date, '2026-12-01');
+  assert.equal(r.vat, '13.41');
+  assert.ok(r.doubts.includes('The 6 may be an 8'));
+  assert.ok(r.doubts.some((x) => x.includes('NASRA')), 'a branch name that is not this branch is doubted');
+  assert.match(fc.calls[0].messages[0].content[1].text, new RegExp(sup.supplier_name));
+  assert.equal(db.prepare("SELECT feature FROM ai_usage ORDER BY id DESC LIMIT 1").get().feature, 'branch_invoices');
+  // another supplier's name on the paper is pointed out
+  AI.setClient(fakeClient({ is_invoice: true, supplier_name: 'Some Other Bakery', invoice_number: '1', date: '2026-12-01', buyer_branch: '', total_with_vat: 10, vat: 1.3, doubts: [] }));
+  const r2 = await AIR.readBranchInvoice(db, br, { data: JPEG, supplier_id: sup.id }, ENV);
+  assert.match(r2.doubts[0], /Some Other Bakery/);
+  // not an invoice; only a branch; the feature switch; the button is offered to branches only
+  AI.setClient(fakeClient({ is_invoice: false, supplier_name: '', invoice_number: '', date: '', buyer_branch: '', total_with_vat: 0, vat: 0, doubts: [] }));
+  await assert.rejects(AIR.readBranchInvoice(db, br, { data: JPEG }, ENV), /does not look like an invoice/);
+  await assert.rejects(AIR.readBranchInvoice(db, role(db, 'ACCOUNTANT'), { data: JPEG }, ENV), /Only a branch/);
+  assert.equal(AI.available(db, br, ENV).branch_invoices, true);
+  assert.equal(AI.available(db, role(db, 'ACCOUNTANT'), ENV).branch_invoices, false);
+  AI.setSettings(db, role(db, 'ADMIN'), { branch_invoices_enabled: false });
+  assert.equal(AI.available(db, br, ENV).branch_invoices, false);
+  await assert.rejects(AIR.readBranchInvoice(db, br, { data: JPEG }, ENV), /switched off/);
+});

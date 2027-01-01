@@ -49,11 +49,21 @@ test('branches: orders, counts, waste, photos, transfers, requests, checklists a
   assert.equal((await ok(a, 'GET', `/api/orders/${o.id}`)).id, o.id, 'its own branch opens it');
   await refuse(b, 'GET', `/api/orders/${o.id}`);
   await refuse(fac, 'GET', `/api/orders/${o.id}`, {}, 'the factory');
+  assert.ok((await ok(a, 'GET', `/api/history/order/${o.id}`)).lines.some((l) => l.action === 'ORDER_SENT'), 'its own branch reads the history');
+  await refuse(b, 'GET', `/api/history/order/${o.id}`);
+  await refuse(fac, 'GET', `/api/history/order/${o.id}`, {}, 'the factory');
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/receive`, { lines: [{ item_id: W, received_quantity: 5 }] });
   await refuse(b, 'POST', `/api/branch/orders/${o.id}/cancel-late`);
   await refuse(fac, 'POST', `/api/orders/${o.id}/accept`, { lines: [{ item_id: W, accepted_quantity: 5 }] });
   await refuse(fac, 'POST', `/api/orders/${o.id}/reject`, { reason: 'TEST' });
   await refuse(fac, 'POST', `/api/orders/${o.id}/assign`, { driver_id: db.prepare('SELECT id FROM drivers LIMIT 1').get().id });
+  // a supplier invoice photographed at branch a (src/branchinvoices.js)
+  const bsup = ins('suppliers', { supplier_name: 'TEST Branch supplier', active: 1 });
+  const binv = require('../src/branchinvoices').addInvoice(db, a, { supplier_id: bsup, date: D, total: '10', photo: JPEG }).id;
+  assert.equal((await ok(a, 'GET', `/api/branch-invoices/${binv}`)).id, binv, 'its own branch opens its invoice');
+  await refuse(b, 'GET', `/api/branch-invoices/${binv}`);
+  await refuse(b, 'GET', `/api/branch-invoices/${binv}/photo`);
+  await refuse(b, 'POST', `/api/branch-invoices/${binv}/cancel`, { reason: 'TEST' });
 
   await ok(a, 'POST', '/api/branch-stock/counts', { date: D, lines: [{ item_id: W, quantity: 9 }] });
   const count = db.prepare('SELECT id FROM branch_counts ORDER BY id DESC LIMIT 1').get().id;
@@ -200,6 +210,24 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
   await refuse(u2, 'PUT', `/api/calendar/${ev}`, { title: 'TEST' });
   await refuse(u2, 'POST', `/api/calendar/${ev}/delete`);
   await refuse(u2, 'POST', `/api/calendar/${ev}/respond`, { response: 'YES' });
+  // a purchase paid from someone's own pocket, and its settlement, open only for that person and accounts (src/expenseclaims.js)
+  const hq1 = person('T-HQ1', null), hq2 = person('T-HQ2', null), e1 = login('u.id=?', H.linkLogin(db, hr, hq1, {}).user_id), e2 = login('u.id=?', H.linkLogin(db, hr, hq2, {}).user_id);
+  const acc = login("u.email='accounts'") || mk('ACCOUNTANT', 'test.acc');
+  const cat = db.prepare('SELECT id FROM expense_categories WHERE active=1 ORDER BY id LIMIT 1').get()?.id ?? ins('expense_categories', { name_en: 'TEST', name_ar: 'TEST', active: 1, sort_order: 1 });
+  const EC = require('../src/expenseclaims');
+  const cl = EC.createClaim(db, e1, { purchase_date: D, amount: '23.00', what: 'TEST', why: 'TEST', category_id: cat, photos: [JPEG] }).id;
+  const pid = db.prepare('SELECT id FROM ec_photos WHERE claim_id=?').get(cl).id;
+  await ok(e1, 'GET', `/api/claims/${cl}`);
+  await refuse(e2, 'GET', `/api/claims/${cl}`);
+  await refuse(e2, 'PUT', `/api/claims/${cl}`, { what: 'TEST 2' });
+  await refuse(e2, 'GET', `/api/claims/${cl}/files`);
+  await refuse(e2, 'GET', `/api/claims/files/${pid}`);
+  await refuse(e2, 'POST', `/api/claims/${cl}/files`, { data: JPEG });
+  await refuse(e2, 'POST', `/api/claims/${cl}/cancel`, { reason: 'TEST' });
+  EC.acceptClaim(db, acc, cl, {});
+  const es = EC.createSettlement(db, acc, { staff_id: hq1 }).id;
+  await ok(e1, 'GET', `/api/claims/settlements/${es}`);
+  await refuse(e2, 'GET', `/api/claims/settlements/${es}`);
   // a document to sign opens only for the person who uploaded it and the people asked to sign it (src/esign.js)
   const sd = require('../src/esign').upload(db, u1, { data: PNG, title: 'TEST sign' }).id;
   await ok(u1, 'GET', `/api/sign/docs/${sd}`);
@@ -213,6 +241,10 @@ test('people: files, requests, letters, reviews, warnings, clock-ins, swaps, mes
   await refuse(u2, 'POST', `/api/sign/docs/${sd}/cancel`, { reason: 'TEST' });
   const mk1 = ins('sign_marks', { doc_id: sd, user_id: u1.id, kind: 'SIGNATURE', page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1, image_name: 'test.png', sha256: 'TEST', signed_at: t });
   await refuse(u2, 'GET', `/api/sign/marks/${mk1}/image`);
+  // a company stamp is placed only by the people the administrator chose (the picture is fetched to place it)
+  const stp = ins('sign_stamps', { name: 'TEST stamp', image_name: 'test-stamp.png', sha256: 'TEST', created_by: admin.id, created_at: t });
+  ins('sign_stamp_users', { stamp_id: stp, user_id: u1.id, added_by: admin.id, added_at: t });
+  await refuse(u2, 'GET', `/api/sign/stamps/${stp}/image`);
   const box = ins('mail_accounts', { kind: 'PERSONAL', owner_user_id: u1.id, label: 'TEST', email: 'test@example.com', imap_host: 'imap.example.com', imap_port: 993, smtp_host: 'smtp.example.com', smtp_port: 465, username: 'test', secret: 'TEST', created_by: u1.id, created_at: t, updated_at: t });
   for (const [m, x] of [['PUT', `accounts/${box}`], ['POST', `accounts/${box}/test`], ['POST', `accounts/${box}/remove`], ['GET', `${box}/messages`], ['GET', `${box}/message?uid=1`], ['GET', `${box}/attachment?uid=1&part=1`],
     ['POST', `${box}/flags`], ['POST', `${box}/move`], ['POST', `${box}/send`], ['POST', `${box}/draft`]]) await refuse(u2, m, `/api/mail/${x}`, { to: 'x@example.com', subject: 'TEST', text: 'TEST', uids: [1] });
@@ -233,6 +265,7 @@ const SHARED = [
   [/^\/api\/ai\/mail\//, 'opens the message through the mailbox rules (aimail.test.js)'],
   [/^\/api\/(item-suppliers|supplier-contacts|supplier-scores|quotes\/files|factory\/recipes|menu-recipes|drivers|tasks|branches|items)\//, 'shared by the stores: suppliers, recipes, drivers, routes, item pictures'],
   [/^\/api\/maint\/assets\/:id\/(scan|report)$/, 'anyone who scans the label may see the simple page and report a problem'],
+  [/^\/api\/help\/videos\/:key\/file$/, 'the teaching videos are the same for everyone in the head office (helpvideos.test.js)'],
 ];
 test('every address with an id that a role below head office can reach is tried above or explained', () => {
   const below = ['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE', 'CASH_COLLECTOR', 'MARKETING', 'CALL_CENTER', 'GR_OFFICER', 'SCREEN'];

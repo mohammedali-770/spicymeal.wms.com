@@ -41,8 +41,12 @@ function addCustody(db, user, sidRaw, body) {
     const s = staffRow(db, sid);
     if (!s) throw notFound('Not found');
     if (kind === 'GIVEN' && s.status !== 'ACTIVE') throw conflict('This person has left, so custody can only be returned');
-    const cid = lastId(db.prepare('INSERT INTO hr_custody (staff_id, kind, amount_h, day, note, created_by, created_at) VALUES (?,?,?,?,?,?,?)').run(sid, kind, amount, day, note, user.id, now()));
+    // the cash comes out of a petty cash box and goes back into one (audit PA-5); the box records it
+    const from = require('./paysource').paidFrom(db, body, 'CASH');
+    const cid = lastId(db.prepare('INSERT INTO hr_custody (staff_id, kind, amount_h, day, note, created_by, created_at, box_id) VALUES (?,?,?,?,?,?,?,?)').run(sid, kind, amount, day, note, user.id, now(), from.box_id));
     assertCovered(db, sid);
+    if (from.box_id) require('./pettycash').hrMove(db, user, { box_id: from.box_id, kind: kind === 'GIVEN' ? 'EXPENSE' : 'TOPUP', date: day, amount_h: amount, account_id: require('./ledger').accountFor(db, 'CASH_STAFF'),
+      description: `Cashier custody ${kind === 'GIVEN' ? 'given to' : 'returned by'} ${s.staff_no}`, hr_ref: `HC:${cid}` });
     audit(db, user, 'HR_CUSTODY', 'hr_person', sid, `Cashier custody ${kind === 'GIVEN' ? 'given' : 'returned'} on ${day}: SAR ${sar(amount)}`);
     return { id: cid, held_h: heldOf(db, sid) };
   });
@@ -57,6 +61,7 @@ function cancelCustody(db, user, cidRaw, body) {
     if (c.cancelled_at) throw conflict('Already cancelled');
     db.prepare('UPDATE hr_custody SET cancelled_at=?, cancelled_by=?, cancel_reason=? WHERE id=?').run(now(), user.id, reason, cid);
     assertCovered(db, c.staff_id);
+    if (c.box_id) require('./pettycash').cancelHrMove(db, user, `HC:${c.id}`, reason);
     audit(db, user, 'HR_CUSTODY', 'hr_person', c.staff_id, `Cashier custody record of ${c.day} cancelled (SAR ${sar(c.amount_h)}): ${reason}`);
     return { ok: true, held_h: heldOf(db, c.staff_id) };
   });
@@ -82,7 +87,8 @@ const leftHolding = (db) => db.prepare(`SELECT COUNT(*) n FROM (SELECT c.staff_i
 
 // Each custody record is one entry: money moves between head office cash and "cash held by cashiers". A cancelled record books nothing.
 function glEntries(ctx) {
-  for (const c of ctx.db.prepare('SELECT c.id, c.kind, c.amount_h, c.day, s.name FROM hr_custody c JOIN staff s ON s.id=c.staff_id WHERE c.cancelled_at IS NULL').all()) {
+  // custody that went through a petty cash box is booked by the box's record (src/pettycash.js)
+  for (const c of ctx.db.prepare('SELECT c.id, c.kind, c.amount_h, c.day, s.name FROM hr_custody c JOIN staff s ON s.id=c.staff_id WHERE c.cancelled_at IS NULL AND c.box_id IS NULL').all()) {
     const given = c.kind === 'GIVEN';
     ctx.add({ source: `HC:${c.id}`, date: c.day, ref: `Custody #${c.id}`, memo: `Change money ${given ? 'given to' : 'returned by'} ${c.name}`,
       lines: [{ a: ctx.acc('CASH_STAFF'), v: given ? c.amount_h : -c.amount_h }, { a: ctx.acc('CASH_HQ'), v: given ? -c.amount_h : c.amount_h }] });

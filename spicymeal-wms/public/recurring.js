@@ -177,6 +177,7 @@ async function RecurringDetail(main, { id }) {
     ${done.length ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${done.map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'recurring_payment', d.id);
   // accounts send changes to the whole payment to the CFO, with a reason; the CFO's own are made straight away
   const askReason = (title, body) => modal({ title, body, ok: 'Send to the CFO', input: 'Reason' });
   const sent = (r, msg) => { toast(r.request_id ? 'Sent to the CFO for approval' : msg); router(); };
@@ -357,7 +358,7 @@ function filesCard(files, canEdit, kinds) {
       ${files.map((f) => `<tr class="${f.removed ? 'muted' : ''}"><td data-noi18n>${f.removed ? `<s>${esc(f.original_name)}</s>` : `<a href="/api/finance-files/${f.id}" target="_blank" rel="noopener"><b>${esc(f.original_name)}</b></a>`} <span class="muted">${fileSize(f.size)}</span></td>
         <td>${FILE_KIND[f.kind]}</td><td>${esc(f.by_name)}<div class="muted">${fmtTime(f.uploaded_at)}</div></td>
         <td>${f.removed ? `<span class="badge b-DRAFT">Removed</span><div class="muted">${esc(f.remove_reason || '')}</div>` : canEdit ? `<button class="btn sm danger no-print" data-frm="${f.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-    : '<div class="empty">No documents attached. PDF, JPEG or PNG, up to 5 MB each.</div>'}</div>`;
+    : '<div class="empty">No documents attached. PDF, JPEG or PNG, up to 4 MB each; photos are made smaller before they are sent.</div>'}</div>`;
 }
 function wireFiles(main, owner) {
   const add = $('#fadd', main), input = $('#ffile', main);
@@ -366,7 +367,13 @@ function wireFiles(main, owner) {
     input.onchange = async () => {
       const file = input.files[0]; if (!file) return;
       if (file.size > 5e6) return toast('The file is too large (at most 5 MB)', true);
-      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(file); });
+      // photos are made smaller in the browser first: the hosted site refuses a request over 4.5 MB before the ERP sees it
+      let data;
+      try {
+        data = /^image\/(jpeg|png)$/.test(file.type) && typeof shrinkPhoto === 'function' ? await shrinkPhoto(file, 1600)
+          : await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(file); });
+      } catch (e) { return toast(e.message, true); }
+      if (data.length > 4e6) return toast('The file is too large to upload (at most 4 MB). Shrink the PDF or take the photo again at a lower quality.', true);
       await busy(add, async () => { await api('POST', '/api/finance-files', { ...owner, kind: $('#fkind', main).value, file_name: file.name, data }); toast('Document attached'); router(); });
     };
   }
@@ -428,28 +435,30 @@ async function DuePaymentDetail(main, { id }) {
       ${o.adjustments.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Adjustment</th><th class="num">Amount SAR</th><th>Reason</th><th>Asked by</th><th>Approved by</th></tr></thead><tbody>
         ${o.adjustments.map((a) => `<tr><td>${a.amount_h < 0 ? 'Reduction' : 'Increase'}</td><td class="num"><b data-noi18n>${a.amount_h < 0 ? '−' : '+'}${sar(Math.abs(a.amount_h))}</b></td><td>${esc(a.reason)}</td><td>${esc(a.requested_by_name)}</td><td>${esc(a.approved_by_name)}<div class="muted">${fmtTime(a.approved_at)}</div></td></tr>`).join('')}
         </tbody><tfoot><tr><td>Amount to pay</td><td class="num">${sar(o.payable_h)}</td><td colspan="3"></td></tr></tfoot></table></div>` : ''}</div>
-    <div class="card"><div class="card-h"><h2>Payments made</h2></div>${o.payments.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Paid on</th><th class="num">Amount SAR</th><th>Method</th><th>Reference</th><th>Note</th><th>Recorded by</th><th></th></tr></thead><tbody>
+    <div class="card"><div class="card-h"><h2>Payments made</h2></div>${o.waiting_h ? `<div class="note warn"><span>A payment typed in by accounts is in the books only once the CFO confirms it or a line of an imported bank statement is matched to it.</span> <span>Waiting</span>: <b data-noi18n>SAR ${sar(o.waiting_h)}</b></div>` : ''}${o.payments.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Paid on</th><th class="num">Amount SAR</th><th>Method</th><th>Reference</th><th>Note</th><th>Recorded by</th><th></th></tr></thead><tbody>
       ${o.payments.map((p) => `<tr class="${p.reversed_at ? 'muted' : ''}"><td>${fmtDate(p.paid_date)}</td><td class="num">${p.reversed_at ? `<s>${sar(p.amount_h)}</s>` : `<b>${sar(p.amount_h)}</b>`}</td><td>${RC_METHOD[p.method] || esc(p.method)}</td><td><span data-noi18n>${esc(p.reference || '')}</span>${p.bank_code ? `<div><a class="code" href="#/bank/lines/${p.bank_line_id}" data-noi18n>${esc(p.bank_code)}</a></div>` : ''}</td>
         <td>${esc(p.note || '')}${p.dup_reason ? `<div class="muted"><span>Duplicate warning accepted</span>: ${esc(p.dup_reason)}</div>` : ''}</td>
         <td>${esc(p.by_name)}<div class="muted">${fmtTime(p.recorded_at)}</div></td>
-        <td>${p.reversed_at ? `<span class="badge b-REJECTED">Reversed</span><div class="muted">${esc(p.reversed_by_name || '')}: ${esc(p.reverse_reason || '')}</div>` : o.can_reverse ? `<button class="btn sm danger no-print" data-rev="${p.id}">Reverse</button>` : o.can_request ? `<button class="btn sm no-print" data-askrev="${p.id}">Ask to reverse</button>` : ''}</td></tr>`).join('')}
+        <td>${p.reversed_at ? `<span class="badge b-REJECTED">Reversed</span><div class="muted">${esc(p.reversed_by_name || '')}: ${esc(p.reverse_reason || '')}</div>` : p.confirm_state === 'WAITING' ? `<span class="badge b-PENDING">Waiting for the CFO</span>${o.can_confirm ? ` <button class="btn sm primary no-print" data-confirm="${p.id}">Confirm</button>` : ''}` : ''}${!p.reversed_at && o.can_reverse ? `<button class="btn sm danger no-print" data-rev="${p.id}">Reverse</button>` : o.can_request ? `<button class="btn sm no-print" data-askrev="${p.id}">Ask to reverse</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">No payment recorded yet.</div>'}</div>
     ${allocCard(o.allocation, o.can_edit, o.cancelled)}
     ${filesCard(o.files, o.can_edit, ['INVOICE', 'PAYMENT_PROOF', 'OTHER'])}
     ${o.requests.some((q) => q.status !== 'PENDING') ? `<div class="card"><div class="card-h"><h2>Earlier requests</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Asked</th><th>Request</th><th>Reason</th><th>Result</th></tr></thead><tbody>
       ${o.requests.filter((q) => q.status !== 'PENDING').map((q) => `<tr><td>${esc(q.requested_by_name)}<div class="muted">${fmtTime(q.requested_at)}</div></td><td>${CR_TYPE[q.type]}<div>${crDetail(q)}</div></td><td>${esc(q.reason)}</td>
         <td>${crBadge(q.status)}<div class="muted">${esc(q.decided_by_name || '')}${q.decision_note ? `: ${esc(q.decision_note)}` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'payment_occurrence', o.id);
   const on = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = () => fn(b); };
   const done = (msg) => { toast(msg); router(); };
   const send = async (method, path, body, msg) => { try { await api(method, path, body); done(msg); } catch (err) { toast(err.message, true); } };
   const ask = (body, msg = 'Sent to the CFO') => send('POST', '/api/change-requests', body, msg);
   on('#pay', async () => {
     if (o.estimated) return toast('Record the invoice first — the expected amount of a variable payment is only an estimate', true);
+    let saved = null;
     const val = await formModal({ title: 'Record a payment', ok: 'Record payment', note: `<div class="muted" style="margin-bottom:10px"><span>Still to pay</span>: <b data-noi18n>SAR ${sar(o.outstanding_h)}</b>. <span>A smaller amount is saved as a part payment.</span></div>`,
       fields: [{ name: 'amount', label: 'Amount paid (SAR)', value: sarIn(o.outstanding_h), required: true, attrs: 'inputmode="decimal"' }, { name: 'paid_date', label: 'Paid on', type: 'date', value: o.today, required: true },
         { name: 'method', label: 'Payment method', options: Object.entries(RC_METHOD), value: o.payment_method }, { name: 'reference', label: 'Bank / transfer reference' }, { name: 'note', label: 'Note', full: true }],
-      save: async (v) => ((await sendDupAware('POST', `/api/due-payments/${o.id}/payments`, v)) ? undefined : false) });
-    if (val) done('Payment recorded');
+      save: async (v) => { saved = await sendDupAware('POST', `/api/due-payments/${o.id}/payments`, v); return saved ? undefined : false; } });
+    if (val) done(saved?.waiting ? 'Payment recorded. It waits for the CFO to confirm it.' : 'Payment recorded');
   });
   on('#inv', async () => {
     const val = await formModal({ title: o.has_invoice ? 'Change the invoice' : 'Record the invoice', fields: [
@@ -486,6 +495,7 @@ async function DuePaymentDetail(main, { id }) {
   });
   on('#rs', (b) => busy(b, async () => { await api('POST', `/api/due-payments/${o.id}/cancel`, { restore: true }); done('Restored'); })); // switched off while sending: a double-click sends once
   $$('[data-rev]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Reverse this payment?', body: 'The payment stays on record, marked as reversed, and the amount becomes owed again.', ok: 'Reverse', okClass: 'danger', input: 'Reason' }); if (reason) send('POST', `/api/due-payment-entries/${b.dataset.rev}/reverse`, { reason }, 'Payment reversed'); }; });
+  $$('[data-confirm]', main).forEach((b) => { b.onclick = async () => { if (await modal({ title: 'Confirm this payment?', body: 'It enters the books with the date it was paid.', ok: 'Confirm' })) send('POST', `/api/due-payment-entries/${b.dataset.confirm}/confirm`, {}, 'Payment confirmed'); }; });
   $$('[data-askrev]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Ask to reverse this payment?', body: 'The CFO decides. Nothing changes until then.', ok: 'Send to the CFO', input: 'Reason' }); if (reason) ask({ type: 'PAYMENT_REVERSAL', payment_id: Number(b.dataset.askrev), reason }); }; });
   wireFiles(main, { occurrence_id: o.id });
   const ale = $('#aledit', main), al = o.allocation;

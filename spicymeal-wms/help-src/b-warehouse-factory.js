@@ -284,7 +284,7 @@ H('po', 'FACTORY WAREHOUSE_MANAGER', {
     ['Tap an order to see it, place it, receive it or print it.', 'اضغط على الطلب لعرضه أو تأكيده أو استلامه أو طباعته.'],
   ],
   tips: [
-    ['The bell tells you when the administrator approves or rejects an order that needed approval.', 'يخبرك الجرس عندما يوافق مدير النظام على أمر كان يحتاج موافقة أو يرفضه.'],
+    ['The bell tells you when the CFO approves or rejects an order that needed approval.', 'يخبرك الجرس عندما يوافق المدير المالي على أمر كان يحتاج موافقة أو يرفضه.'],
     ['Suggestions use the last 28 days of usage, the delivery time and the days of stock to keep, and count what is already on order.', 'تعتمد الاقتراحات على استهلاك آخر 28 يومًا، ومدة التوريد، وعدد أيام المخزون المطلوب، وتحسب ما هو قيد الطلب.'],
     ['The **Delivered** column shows units delivered out of units ordered.', 'عمود **تم التوصيل** يبيّن الوحدات المسلَّمة من الوحدات المطلوبة.'],
   ],
@@ -314,7 +314,7 @@ H('po', 'ACCOUNTANT CFO', {
     ['Tap an order to see its lines, deliveries and supplier receipts.', 'اضغط على الطلب لرؤية بنوده وتوريداته واستلاماته.'],
   ],
   tips: [
-    ['The managers create the orders and the administrator approves the large ones. Drafts are not shown.', 'المدراء ينشئون الطلبات ومدير النظام يوافق على الكبيرة منها. المسودات لا تظهر.'],
+    ['The managers create the orders and the CFO approves the large ones (the administrator can too). Drafts are not shown.', 'المدراء ينشئون الطلبات والمدير المالي يوافق على الكبيرة منها (ويستطيع مدير النظام ذلك أيضًا). المسودات لا تظهر.'],
   ],
 });
 
@@ -327,7 +327,7 @@ H('po/new', 'FACTORY WAREHOUSE_MANAGER', {
     ['Tap **+ Add line** for more items; **Remove** deletes a line.', 'اضغط **+ إضافة بند** لأصناف أخرى؛ و**إزالة** تحذف البند.', '#padd'],
     ['Add a **Note to the supplier (optional)**.', 'أضف **ملاحظة للمورد (اختياري)**.', '#pnote'],
     ['Tap **Save draft** to finish it later.', 'اضغط **حفظ كمسودة** لإكماله لاحقًا.', '#psave'],
-    ['Tap **Place order**: within the approval limit it is approved at once; above it, it goes to the administrator.', 'اضغط **تأكيد الطلب**: إن كان ضمن حد الموافقة يُعتمد فورًا، وإن تجاوزه يذهب إلى مدير النظام.', '#pplace'],
+    ['Tap **Place order**: within the approval limit it is approved at once; above it, it goes to the CFO.', 'اضغط **تأكيد الطلب**: إن كان ضمن حد الموافقة يُعتمد فورًا، وإن تجاوزه يذهب إلى المدير المالي.', '#pplace'],
   ],
   tips: [
     ['The limit counts all orders placed with the same supplier that day, so splitting an order does not avoid approval.', 'الحد يشمل كل الطلبات المؤكدة لنفس المورد في ذلك اليوم، لذلك تقسيم الطلب لا يلغي الحاجة إلى الموافقة.'],
@@ -347,7 +347,7 @@ H('po/:id/edit', 'FACTORY WAREHOUSE_MANAGER', {
     ['Tap **Back** to return to the order without saving.', 'اضغط **رجوع** للعودة إلى الطلب دون حفظ.'],
   ],
   tips: [
-    ['Above the approval limit, the order goes to the administrator; within it, it is approved at once.', 'فوق حد الموافقة يذهب الطلب إلى مدير النظام، وضمنه يُعتمد فورًا.'],
+    ['Above the approval limit, the order goes to the CFO; within it, it is approved at once.', 'فوق حد الموافقة يذهب الطلب إلى المدير المالي، وضمنه يُعتمد فورًا.'],
     ['Once placed, the order can no longer be changed.', 'بعد التأكيد لا يمكن تعديل الطلب.'],
   ],
 });
@@ -381,8 +381,8 @@ H('po/:id', 'FACTORY WAREHOUSE_MANAGER', {
     ['**Supplier deliveries** lists each receipt with its supplier invoice number.', '**التوريدات** تعرض كل استلام مع رقم فاتورة المورد.'],
   ],
   tips: [
-    ['While **Waiting for approval**, it cannot be received; the administrator must approve it first.', 'ما دام **بانتظار الموافقة** لا يمكن استلامه؛ يجب أن يوافق عليه مدير النظام أولًا.'],
-    ['If the administrator rejects it, the reason shows at the top.', 'إذا رفضه مدير النظام يظهر السبب في الأعلى.'],
+    ['While **Waiting for approval**, it cannot be received; the CFO must approve it first.', 'ما دام **بانتظار الموافقة** لا يمكن استلامه؛ يجب أن يوافق عليه المدير المالي أولًا.'],
+    ['If the CFO rejects it, the reason shows at the top.', 'إذا رفضه المدير المالي يظهر السبب في الأعلى.'],
   ],
 });
 
@@ -397,17 +397,18 @@ H('po/:id', 'ADMIN', {
     ['Tap **Print / PDF** to print the order.', 'اضغط **طباعة / PDF** لطباعة الطلب.', '[data-a="print"]'],
   ],
   tips: [
-    ['Only the administrator can approve or reject a purchase order.', 'مدير النظام وحده يمكنه الموافقة على أمر الشراء أو رفضه.'],
+    ['The CFO approves or rejects a purchase order above the limit; the administrator can do it too.', 'المدير المالي يوافق على أمر الشراء الذي يتجاوز الحد أو يرفضه، ويستطيع مدير النظام ذلك أيضًا.'],
   ],
 });
 
 H('po/:id', 'ACCOUNTANT CFO', {
   title: ['Purchase order', 'أمر شراء'],
-  what: ['A read-only view of one purchase order and its deliveries.', 'عرض للاطلاع فقط على أمر شراء واحد وتوريداته.'],
+  what: ['One purchase order and its deliveries. When an order above the limit waits for approval, the CFO approves or rejects it here.', 'أمر شراء واحد وتوريداته. عندما ينتظر أمر يتجاوز الحد الموافقة، يوافق عليه المدير المالي أو يرفضه من هنا.'],
   steps: [
     ['Check the lines: ordered, unit price, amount, delivered and still to come.', 'راجع البنود: المطلوب، وسعر الوحدة، والمبلغ، والمسلَّم، والمتبقي.'],
     ['In **Supplier deliveries**, tap a receipt to open its supplier invoice.', 'في **التوريدات** اضغط على الاستلام لفتح فاتورة المورد الخاصة به.'],
     ['Tap **Print / PDF** to print the order.', 'اضغط **طباعة / PDF** لطباعة الطلب.', '[data-a="print"]'],
+    ['CFO: on an order marked **Waiting for approval**, check the supplier, the items and the total, then tap **Approve** and confirm, or **Reject** with a reason.', 'المدير المالي: على أمر عليه **بانتظار الموافقة**، راجع المورد والأصناف والإجمالي، ثم اضغط **موافقة** وأكّد، أو **رفض** مع ذكر السبب.'],
   ],
   tips: [
     ['The supplier invoice shows where the order, the delivery and the invoice differ.', 'تُظهر فاتورة المورد مواضع الاختلاف بين الطلب والتوريد والفاتورة.'],

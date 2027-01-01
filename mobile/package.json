@@ -62,5 +62,8 @@
     "test": "node --test --experimental-strip-types test/*.test.ts",
     "gen:apps": "node scripts/gen-apps.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "node-forge": "^1.6.0"
+  }
 }

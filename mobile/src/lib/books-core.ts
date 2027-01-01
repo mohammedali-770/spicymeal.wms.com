@@ -87,7 +87,7 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   if (m) return { pathname: '/books/entry/[id]', params: { id: m[1] } };
   const ci = path.match(/^#\/cust-invoices\/(\d+)$/);
   if (ci) return { pathname: '/books/cust-invoice/[id]', params: { id: ci[1] } };
-  if (path === '#/cust-invoices/new') return role === 'ACCOUNTANT' ? { pathname: '/books/cust-invoice-new', params } : { pathname: '/books/customers', params: { tab: 'invoices' } };
+  if (path === '#/cust-invoices/new') return canBook(role) ? { pathname: '/books/cust-invoice-new', params } : { pathname: '/books/customers', params: { tab: 'invoices' } };
   const cu = path.match(/^#\/customers\/(\d+)$/);
   if (cu) return { pathname: '/books/customer/[id]', params: { ...params, id: cu[1] } };
   const fa = path.match(/^#\/fixed-assets\/(\d+)$/);
@@ -218,12 +218,12 @@ export interface Vat {
 
 // ── petty cash ──
 export const PC_KIND: Record<string, string> = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
-export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for accounts', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
+export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for a second person', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
 export const PC_TITLE: Record<string, string> = { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' };
 export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number; last_count?: string | null }
 export interface PcMove {
   id: number; code: string; box_id: number; box_name: string; kind: string; move_date: string; amount_h: number; vat_h: number | null; book_h: number | null; status: string; description: string | null;
-  category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by_name: string | null; photos: number;
+  category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by: number | null; created_by_name: string | null; photos: number; hr_ref: string | null;
 }
 // money out of the box shows as a minus
 export const pcSigned = (m: { kind: string; amount_h: number }) => (m.kind === 'EXPENSE' || m.kind === 'RETURN' ? -m.amount_h : m.amount_h);
@@ -232,10 +232,11 @@ export function countGap(m: { kind: string; amount_h: number; book_h: number | n
   if (m.kind !== 'COUNT' || m.book_h == null || m.amount_h === m.book_h) return null;
   return { short: m.amount_h < m.book_h, h: Math.abs(m.amount_h - m.book_h) };
 }
-// what a person may do with a petty cash record (accounts decide and cancel; only the CFO cancels a posted one)
-export function pcCan(m: { status: string; kind: string; photos: number }, role?: string) {
-  const acc = role === 'ACCOUNTANT';
-  return { decide: acc && m.status === 'PENDING', cancel: (acc && (m.status === 'PENDING' || m.status === 'RETURNED')) || (role === 'CFO' && m.status === 'POSTED'),
+// what a person may do with a petty cash record: another accountant or the CFO posts it, never the person who recorded it;
+// only the CFO cancels a posted one, and the cash of an HR record is not cancelled here
+export function pcCan(m: { status: string; kind: string; photos: number; created_by?: number | null; hr_ref?: string | null }, role?: string, me?: number) {
+  const acc = role === 'ACCOUNTANT', cfo = role === 'CFO';
+  return { decide: (acc || cfo) && m.status === 'PENDING' && (me == null || m.created_by !== me), cancel: (acc && (m.status === 'PENDING' || m.status === 'RETURNED')) || (cfo && m.status === 'POSTED' && !m.hr_ref),
     photo: acc && m.kind === 'EXPENSE' && m.status !== 'CANCELLED' && m.photos < 3 };
 }
 

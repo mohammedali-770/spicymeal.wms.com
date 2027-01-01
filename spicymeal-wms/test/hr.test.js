@@ -333,14 +333,25 @@ test('requests: they never wait for a manager who has left, or for an HR login t
   assert.equal(P.hrHome(c.db, c.hr).waiting.find((w) => w.kind === 'LEAVE').n, 1);
   assert.equal(H.decideRequest(c.db, c.hr, r1, { approve: true }).status, 'APPROVED', 'in one step');
   assert.equal(H.getRequest(c.db, c.hr, ask(20)).status, 'HR');
-  // the only HR login asks for someone: the CFO decides; with a second HR login, that one does
+  // HR asks for someone else (staff without a phone): HR decides it; the CFO is not involved
   const r3 = T.askLeave(c.db, c.hr, { staff_id: a, type_id: annual, start_date: S.addDays(D, 30), end_date: S.addDays(D, 31) }).id;
-  assert.equal(H.getRequest(c.db, c.hr, r3).can.decide, false);
-  assert.equal(H.getRequest(c.db, c.cfo, r3).can.decide, true);
-  assert.ok(H.listRequests(c.db, c.cfo).requests.some((r) => r.id === r3));
-  const hr2 = c.mk('HR_MANAGER', 'test.hr2');
+  assert.equal(H.getRequest(c.db, c.hr, r3).can.decide, true, 'HR decides the request it entered for someone else');
   assert.equal(H.getRequest(c.db, c.cfo, r3).can.decide, false);
-  assert.equal(H.getRequest(c.db, hr2, r3).can.decide, true);
+  assert.ok(!H.listRequests(c.db, c.cfo).requests.some((r) => r.id === r3));
+  assert.ok(H.listRequests(c.db, c.hr).requests.some((r) => r.id === r3));
+  // the HR person's own request: only the CFO, until a second HR login exists
+  const hrStaff = c.person('T1022');
+  H.linkLogin(c.db, c.admin, hrStaff, { user_id: c.hr.id });
+  H.saveProfile(c.db, c.hr, hrStaff, { start_date: '2022-01-01' });
+  const r4 = T.askLeave(c.db, c.hr, { staff_id: hrStaff, type_id: annual, start_date: S.addDays(D, 50), end_date: S.addDays(D, 51) }).id;
+  assert.equal(H.getRequest(c.db, c.hr, r4).can.decide, false, 'nobody approves their own');
+  assert.equal(H.getRequest(c.db, c.cfo, r4).can.decide, true);
+  assert.ok(H.listRequests(c.db, c.cfo).requests.some((r) => r.id === r4));
+  const hr2 = c.mk('HR_MANAGER', 'test.hr2');
+  assert.equal(H.getRequest(c.db, c.cfo, r4).can.decide, false);
+  assert.equal(H.getRequest(c.db, hr2, r4).can.decide, true);
+  // the decision must say approve or refuse
+  assert.throws(() => H.decideRequest(c.db, hr2, r4, { decision: 'APPROVE' }), /approve: true or false/);
   // someone who has left asks for nothing new, except letters
   ST.markLeft(c.db, c.admin, a, { left_on: D });
   assert.throws(() => ask(40), (e) => e.status === 403);
@@ -623,7 +634,7 @@ test('annual leave: only so many unused days go into the next service year; the 
   assert.throws(() => ask(u), /above the carry-over limit: ask HR/);
   const r = ask(c.hr);
   assert.ok(r.days > 31, 'HR can grant them');
-  H.decideRequest(c.db, c.cfo, r.id, { approve: true });   // the only HR person asked, so the CFO approves
+  H.decideRequest(c.db, c.hr, r.id, { approve: true });   // HR entered it for the person, so HR decides
   b = T.balanceOf(c.db, sid, annual, last);
   near(b.balance, 84 + (45 * 21) / 365 - r.days, 'due after the leave');
   near(b.available + b.over_carry, b.balance, 'what can be asked for and what is set apart make up the balance');
@@ -727,4 +738,93 @@ test('schedules: HR reads the staff list, keeps the facts and makes schedules; o
   assert.throws(() => ST.updateStaff(c.db, c.hr, sid, { staff_no: 'T1600', name: 'TEST x' }), (e) => e.status === 403);
   assert.throws(() => ST.markLeft(c.db, c.hr, sid, { left_on: D, reason: 'TEST' }), (e) => e.status === 403);
   assert.throws(() => SF.importFacts(c.db, c.hr, { people: [] }), (e) => e.status === 403);
+});
+
+test('final settlement: approving it marks the person as left and nothing is paid after the last day', () => {
+  const c = setup(), m = lastMonth(), m2 = before(m);
+  const sid = paid(c, 'T1050', '5000'), u = login(c, sid);
+  const lastDay = `${m2}-15`;
+  const x = P.createSettlement(c.db, c.hr, sid, { last_day: lastDay, reason: 'RESIGNED' });
+  P.stepSettlement(c.db, c.cfo, x.id, { action: 'approve' });
+  const s = c.db.prepare('SELECT status, left_on FROM staff WHERE id=?').get(sid);
+  assert.deepEqual([s.status, s.left_on], ['LEFT', lastDay], 'marked as left on the settlement day');
+  assert.equal(c.db.prepare('SELECT active FROM users WHERE id=?').get(u.id).active, 0, 'the employee login is switched off');
+  assert.equal(c.db.prepare('SELECT COUNT(*) n FROM sessions WHERE user_id=?').get(u.id).n, 0);
+  assert.ok(c.db.prepare("SELECT 1 FROM audit_log WHERE action='STAFF_LEFT' AND entity_id=?").get(sid));
+  const list = P.listSettlements(c.db, c.hr).settlements.find((r) => r.id === x.id);
+  assert.deepEqual([list.left, list.left_differs], [true, false]);
+  // the payroll of the next month has no line for them, even if someone put them back to ACTIVE
+  c.db.prepare("UPDATE staff SET status='ACTIVE', left_on=NULL WHERE id=?").run(sid);
+  // a settlement whose last day falls inside the month: paid up to it, and the check points it out
+  const sid2 = paid(c, 'T1051', '3000');
+  const x2 = P.createSettlement(c.db, c.hr, sid2, { last_day: `${m}-10`, reason: 'ENDED' });
+  P.stepSettlement(c.db, c.cfo, x2.id, { action: 'approve' });
+  const v = P.payMonth(c.db, c.hr);
+  assert.ok(!v.checks.find((x) => x.code === 'SETTLED')?.people.some((p) => p.staff_id === sid), 'no line for a last day before the month');
+  assert.deepEqual(v.checks.find((x) => x.code === 'SETTLED').people.map((p) => p.staff_id), [sid2]);
+  const run = P.createRun(c.db, c.hr, { month: m, close: true }).run;
+  assert.ok(!c.db.prepare('SELECT 1 FROM hr_payrun_lines WHERE run_id=? AND staff_id=?').get(run.id, sid), 'no pay after a settled last day');
+  const line = c.db.prepare('SELECT * FROM hr_payrun_lines WHERE run_id=? AND staff_id=?').get(run.id, sid2);
+  assert.ok(line && line.gross_h < 300000 && line.gross_h > 0, 'paid only up to the 10th');
+  // someone the administrator already marked as left on another day keeps that day; the answer says so
+  const sid3 = paid(c, 'T1052', '3000');
+  ST.markLeft(c.db, c.admin, sid3, { left_on: S.addDays(D, -2) });
+  const x3 = P.createSettlement(c.db, c.hr, sid3, { last_day: S.addDays(D, -5), reason: 'ENDED' });
+  const out = P.stepSettlement(c.db, c.cfo, x3.id, { action: 'approve' });
+  assert.match(out.warning, /Already marked as left/);
+  assert.equal(c.db.prepare('SELECT left_on FROM staff WHERE id=?').get(sid3).left_on, S.addDays(D, -2));
+});
+
+test('final settlement: a person who comes back is paid again from the new start date, and until then the payroll check names them (review of PR 231)', () => {
+  const c = setup(), m = lastMonth(), m2 = before(m);
+  const sid = paid(c, 'T1055', '4000');
+  const x = P.createSettlement(c.db, c.hr, sid, { last_day: `${m2}-10`, reason: 'RESIGNED' });
+  P.stepSettlement(c.db, c.cfo, x.id, { action: 'approve' });
+  P.stepSettlement(c.db, c.hr, x.id, { action: 'paid', paid_date: D });
+  // back at work, but nobody set a new start date: not paid, and the check says so
+  ST.returnStaff(c.db, c.admin, sid, { reason: 'TEST came back' });
+  let v = P.payMonth(c.db, c.hr, { month: m });
+  assert.equal(v.people, 0, 'not in the payroll until a new start date is set');
+  assert.deepEqual(v.checks.find((k) => k.code === 'SETTLED_ACTIVE').people.map((p) => p.staff_id), [sid]);
+  // with the new start date the old settlement is history: paid for the month, and a second settlement is possible
+  H.saveProfile(c.db, c.hr, sid, { start_date: `${m}-01` });
+  v = P.payMonth(c.db, c.hr, { month: m });
+  assert.equal(v.people, 1, 'paid again');
+  assert.ok(!v.checks.find((k) => k.code === 'SETTLED_ACTIVE'));
+  const run = P.createRun(c.db, c.hr, { month: m, close: true }).run.id;
+  const line = c.db.prepare('SELECT gross_h FROM hr_payrun_lines WHERE run_id=? AND staff_id=?').get(run, sid);
+  assert.equal(line?.gross_h, 400000, 'paid the full month again');
+  assert.ok(P.createSettlement(c.db, c.hr, sid, { last_day: S.addDays(D, 3), reason: 'ENDED' }).id);
+});
+
+test('payroll: a schedule whose shifts have no times is pointed out, since those days are never counted absent', () => {
+  const c = setup(), m = lastMonth();
+  const sid = paid(c, 'T1060', '4000'), b1 = c.db.prepare('SELECT id FROM branches ORDER BY id LIMIT 1').get().id;
+  const s = Number(c.db.prepare("INSERT INTO schedules (name, kind, start_date, end_date, version, status, draft, created_by, created_at, updated_at) VALUES ('TEST','BRANCH',?,?,1,'ACTIVE',0,?,?,?)").run(`${m}-01`, `${m}-28`, c.admin.id, S.now(), S.now()).lastInsertRowid);
+  c.db.prepare("INSERT INTO schedule_people (schedule_id, job, staff_id, position, hide_off) VALUES (?,'CASHIER',?,1,0)").run(s, sid);
+  for (let i = 1; i <= 20; i++) c.db.prepare("INSERT INTO schedule_shifts (schedule_id, job, staff_id, day, seq, kind, branch_id) VALUES (?,'CASHIER',?,?,1,'D',?)").run(s, sid, `${m}-${String(i).padStart(2, '0')}`, b1);
+  const r = P.payMonth(c.db, c.hr);
+  assert.ok(codes(r).includes('NO_TIMES'), codes(r).join());
+  assert.match(r.checks.find((x) => x.code === 'NO_TIMES').people[0].note, /20 days/);
+  // the Workplaces page says which places have shifts without times
+  const SF = require('../src/stafffacts');
+  SF.savePlace(c.db, c.hr, `b${b1}`, { shift_pattern: 'TWO' });
+  assert.equal(SF.listPlaces(c.db, c.hr).places.find((p) => p.ref.toLowerCase() === `b${b1}`).no_times, true);
+  SF.savePlace(c.db, c.hr, `b${b1}`, { shift_pattern: 'TWO', day_start: '09:00', day_end: '17:00', eve_start: '17:00', eve_end: '23:00' });
+  assert.equal(SF.listPlaces(c.db, c.hr).places.find((p) => p.ref.toLowerCase() === `b${b1}`).no_times, false);
+});
+
+test('leave papers: the medical report opens for HR, the CFO and the person; the manager only sees that there is one', () => {
+  const c = setup();
+  const boss = c.person('T1070'), a = c.person('T1071');
+  H.saveProfile(c.db, c.hr, a, { manager_staff_id: boss, start_date: '2022-01-01' });
+  const uboss = login(c, boss), ua = login(c, a), sick = c.db.prepare("SELECT id FROM hr_leave_types WHERE code='SICK'").get().id;
+  const r = T.askLeave(c.db, ua, { type_id: sick, start_date: S.addDays(D, 1), end_date: S.addDays(D, 2), data: JPEG }).id;
+  assert.ok(T.getLeaveDoc(c.db, c.hr, r).mime);
+  assert.ok(T.getLeaveDoc(c.db, c.cfo, r).mime);
+  assert.ok(T.getLeaveDoc(c.db, ua, r).mime);
+  assert.throws(() => T.getLeaveDoc(c.db, uboss, r), (e) => e.status === 404);
+  const seen = H.getRequest(c.db, uboss, r);
+  assert.deepEqual([seen.data.doc, seen.data.doc_private], [null, true]);
+  assert.ok(H.getRequest(c.db, c.hr, r).data.doc);
 });

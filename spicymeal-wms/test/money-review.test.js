@@ -37,6 +37,7 @@ test('bank: a line already booked to an account cannot also be matched to a due 
   const rent = RC.createRecurring(db, cfo, { name: 'TEST rent', category_id: cat, payment_type: 'FIXED', frequency: 'MONTHLY', start_date: day(5), backfill: true, beneficiary: 'TEST Landlord', expected_amount: '1000', payment_method: 'BANK_TRANSFER' });
   const occ = RC.getRecurring(db, acc, rent.id).occurrences.find((o) => o.due_date.startsWith(M));
   const l = line('1000', 'TEST LANDLORD RENT');
+  db.prepare("UPDATE bank_lines SET source='IMPORT' WHERE id=?").run(l);   // from the statement: it proves the payment
   GL.bookLine(db, acc, l, { kind: 'ACCOUNT', account_id: GL.accountFor(db, 'MAINTENANCE') });
   assert.throws(() => BK.matchLine(db, acc, l, { occurrence_id: occ.id }), /already booked in the books/);
   assert.equal(bal(`BANK:${bank}`), -100000);
@@ -44,6 +45,19 @@ test('bank: a line already booked to an account cannot also be matched to a due 
   GL.unbookLine(db, acc, l);
   BK.matchLine(db, acc, l, { occurrence_id: occ.id });
   assert.equal(bal(`BANK:${bank}`), -100000);
+});
+
+test('bank: a month cannot close while a money-in line is in nobody\'s books (audit MO-2)', () => {
+  const { db, acc, cfo, bank, line } = bankSetup();
+  const inLine = line('999', 'TEST transfer in from a customer', day(6), 'CREDIT');
+  let r = BK.reconciliation(db, cfo, { account_id: bank, month: M });
+  assert.deepEqual([r.figures.open_count, r.figures.open_in_count, r.figures.open_in_h, r.can_close], [0, 1, 99900, false]);
+  assert.equal(r.open_in[0].id, inLine);
+  assert.throws(() => BK.closeMonth(db, cfo, { account_id: bank, month: M }), /1 money-in line\(s\) of this month are not in the books yet/);
+  GL.bookLine(db, acc, inLine, { kind: 'ACCOUNT', account_id: GL.accountFor(db, 'CASH_TRANSIT') });
+  r = BK.reconciliation(db, cfo, { account_id: bank, month: M });
+  assert.deepEqual([r.figures.open_in_count, r.can_close], [0, true]);
+  BK.closeMonth(db, cfo, { account_id: bank, month: M });
 });
 
 test('bank: a line booked in Bank Lines to Book is finished, so the month can be closed', () => {
@@ -132,7 +146,8 @@ test('supplier accounts: paid includes recurring bills paid to the supplier, les
   const cat = RC.listCategories(db, acc).categories.find((c) => c.name_en === 'Utilities').id;
   const r = RC.createRecurring(db, cfo, { name: 'TEST rent', category_id: cat, payment_type: 'FIXED', frequency: 'MONTHLY', start_date: T, backfill: true, supplier_id: sup, expected_amount: '1000', payment_method: 'BANK_TRANSFER' });
   const occ = RC.getRecurring(db, acc, r.id).occurrences.find((o) => o.due_date === T);
-  RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: T, reference: 'TEST-A' });
+  const p = RC.recordPayment(db, acc, occ.id, { amount: '400', paid_date: T, reference: 'TEST-A' });
+  RC.confirmPayment(db, cfo, p.id);   // typed in by the accountant: owed in the books until the CFO confirms it (audit MO-3)
   const row = SA.listSupplierAccounts(db, acc, {}).rows.find((x) => x.id === sup);
   assert.deepEqual([row.paid_year_h, row.last_paid, row.owed_h], [40000, T, 60000]);
   assert.equal(SA.getSupplierAccount(db, acc, sup, {}).summary.paid_in_range_h, 40000);

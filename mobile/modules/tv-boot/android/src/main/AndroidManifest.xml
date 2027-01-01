@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Android 10 and later let an app open itself after a restart only when a person has allowed it to "display over other
+       apps". The app draws nothing over other apps; the menu screen asks for it on the TV (TvBootModule.askToOpen). -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <application>
     <!-- Switched off until a device is linked as a menu screen (TvBootModule.setStart). Only Android itself can call it. -->
     <receiver
@@ -9,7 +12,12 @@
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
         <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
+    <!-- Hears how an update of the app ended (AppUpdate.kt). Only this app can call it. -->
+    <receiver
+      android:name=".InstallReceiver"
+      android:exported="false" />
   </application>
 </manifest>

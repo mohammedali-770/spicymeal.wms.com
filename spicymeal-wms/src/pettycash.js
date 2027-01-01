@@ -1,8 +1,9 @@
 'use strict';
 // Petty cash: a box of cash at head office. Branches keep no petty cash and have no access here.
 //   • Accounts top a box up from a bank or cash account, and take money back.
-//   • Accounts record spending with the receipt number; it is posted at once.
-//     (Records left waiting from when branches could send them are still posted or returned by accounts.)
+//   • Accounts record spending with the receipt number. Up to the second-eye amount (Settings, default SAR 500) it is posted
+//     at once; above it the record waits for another accountant or the CFO, never the one who entered it (audit MO-4).
+//     (Records left waiting from when branches could send them are posted or returned the same way.)
 //   • Counting the box books any shortage or extra cash automatically.
 // Nothing is deleted: a mistake is cancelled with a reason and stays on record. Every posted movement is in the books.
 const S = require('./services');
@@ -12,6 +13,19 @@ const ACC = 'ACCOUNTANT', CFO = 'CFO', ADM = 'ADMIN';
 const str = (v, max) => (v === undefined || v === null ? null : String(v).trim().slice(0, max) || null);
 const sar = (h) => (h / 100).toFixed(2);
 const KINDS = ['TOPUP', 'EXPENSE', 'COUNT', 'RETURN'];
+
+// Spending or money taken back above this amount waits for a second eye (app_meta petty.second_eye_h, halalas; the CFO sets it).
+const DEFAULT_SECOND_EYE_H = 50000;
+function secondEye(db) { const v = Number(db.prepare("SELECT value FROM app_meta WHERE key='petty.second_eye_h'").get()?.value); return Number.isFinite(v) && v >= 0 ? v : DEFAULT_SECOND_EYE_H; }
+function getSettings(db, user) { seeAll(user); return { second_eye_h: secondEye(db) }; }
+function setSettings(db, user, body) {
+  if (user.role !== CFO) throw new AppError(403, 'Only the CFO can change the petty cash settings');
+  const h = money(body.second_eye, 'second-eye amount');
+  if (h == null || h < 0) throw bad('Enter the amount above which a second person must post');
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('petty.second_eye_h', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(h));
+  audit(db, user, 'PETTY_SETTINGS', 'app_meta', 0, `Petty cash second-eye amount set to SAR ${sar(h)}`);
+  return { second_eye_h: h };
+}
 
 function seeAll(user) { if (![ACC, CFO, ADM].includes(user.role)) throw new AppError(403, 'No access to petty cash'); }
 
@@ -139,7 +153,8 @@ function addMove(db, user, body) {
     const a = db.prepare('SELECT grp, active, sys_key FROM gl_accounts WHERE id=?').get(account);
     if (!a || !a.active || a.grp !== 'CASH' || a.sys_key === `PETTY:${box.id}`) throw bad('Choose the bank or cash account the money came from or went back to');
   }
-  const posted = true;
+  // money leaving the box above the second-eye amount waits for another accountant or the CFO
+  const posted = !((kind === 'EXPENSE' || kind === 'RETURN') && amount > secondEye(db));
   const before = kind !== 'COUNT' && (body.before_count === true || String(body.before_count ?? '') === '1') ? 1 : 0;
   return db.tx(() => {
     if (kind === 'EXPENSE' || kind === 'RETURN') enoughCash(db, { box_id: box.id, kind, move_date: date, amount_h: amount, before_count: before });
@@ -152,17 +167,19 @@ function addMove(db, user, body) {
     const added = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(mid);
     const recounted = posted ? recount(db, user, added, effect(added)) : null;
     if (!posted) {
-      try { require('./notify').notify(db, require('./notify').roleUsers(db, ACC), { kind: 'REQUEST', title: `Petty cash ${code} is waiting for you`, body: 'Open it in Petty cash to post it.', link: '#/petty' }, user); } catch { /* best effort */ }
+      try { const N = require('./notify'); const who = [...N.roleUsers(db, ACC), ...N.roleUsers(db, CFO)].filter((u) => u !== user.id);
+        N.notify(db, who, { kind: 'REQUEST', title: `Petty cash ${code} is waiting for you`, body: `SAR ${sar(amount)} is above the amount one person may post alone. Open it in Petty cash to post or return it.`, link: '#/petty' }, user); } catch { /* best effort */ }
     }
     return { ...db.prepare(`${MOVE_SELECT} WHERE m.id=?`).get(mid), recounted };
   });
 }
 function decideMove(db, user, moveId, { approve, note }) {
-  if (user.role !== ACC) throw new AppError(403, 'Only accounts can post petty cash');
+  if (user.role !== ACC && user.role !== CFO) throw new AppError(403, 'Only accounts or the CFO can post petty cash');
   return db.tx(() => {
     const m = db.prepare('SELECT * FROM pc_moves WHERE id=?').get(id(moveId, 'record'));
     if (!m) throw notFound('Record not found');
     if (m.status !== 'PENDING') throw conflict('Only a record waiting for accounts can be decided');
+    if (m.created_by === user.id) throw new AppError(403, 'The person who recorded it cannot post it: another accountant or the CFO does');
     if (approve) {
       S.assertOpen(db, m.move_date);
       if (m.kind === 'EXPENSE' || m.kind === 'RETURN') enoughCash(db, m);
@@ -188,6 +205,8 @@ function cancelMove(db, user, moveId, { reason }) {
     const why = str(reason, 200);
     if (!why) throw bad('Say why it is cancelled');
     if (m.status === 'CANCELLED') throw conflict('Already cancelled');
+    // the cash of an HR record (advance, settlement, custody): cancelling it here would leave that record paid with nothing in the books
+    if (m.hr_ref) throw conflict('This movement belongs to an HR record and cannot be cancelled here. Cashier custody is cancelled by HR in Cashier Custody.');
     if (m.status === 'POSTED') { if (user.role !== CFO) throw new AppError(403, 'Only the CFO can cancel a posted record'); S.assertOpen(db, m.move_date); }
     else if (user.role !== ACC) throw new AppError(403, 'You cannot cancel this');
     db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), why, m.id);
@@ -260,4 +279,34 @@ function glEntries(ctx) {
   }
 }
 
-module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto };
+// Cash paid out of (or back into) a box for an HR record: a salary advance or a final settlement paid in cash, cashier
+// custody given or returned (audit PA-5). The HR step already carries its approvals, so the record posts at once, and
+// the books carry it as this one entry (debit the account given, credit the box; a return the other way round).
+function hrMove(db, user, { box_id, kind, date, amount_h, account_id, description, hr_ref }) {
+  const box = db.prepare('SELECT * FROM pc_boxes WHERE id=?').get(box_id);
+  if (!box) throw notFound('Petty cash box not found');
+  if (!box.active) throw conflict('This petty cash box is switched off');
+  if (!['EXPENSE', 'TOPUP'].includes(kind)) throw bad('Invalid petty cash movement');
+  if (!(amount_h > 0)) throw bad('Enter the amount');
+  return db.tx(() => {
+    if (kind === 'EXPENSE') enoughCash(db, { box_id: box.id, kind, move_date: date, amount_h, before_count: 0 });
+    const mid = Number(db.prepare(`INSERT INTO pc_moves (code, box_id, kind, move_date, amount_h, vat_h, account_id, description, status, created_by, created_at, decided_by, decided_at, hr_ref)
+      VALUES (?,?,?,?,?,0,?,?,'POSTED',?,?,?,?,?)`).run(nextCode(db), box.id, kind, date, amount_h, account_id, description, user.id, now(), user.id, now(), hr_ref).lastInsertRowid);
+    audit(db, user, 'PETTY_HR', 'pc_move', mid, `${box.name}: ${description} — SAR ${sar(amount_h)} ${kind === 'EXPENSE' ? 'out of' : 'into'} the box`);
+    return mid;
+  });
+}
+// The HR record was cancelled: its cash movement goes with it (and a later count's shortage follows, as with any cancellation).
+function cancelHrMove(db, user, hrRef, reason) {
+  return db.tx(() => {
+    const m = db.prepare("SELECT * FROM pc_moves WHERE hr_ref=? AND status='POSTED'").get(hrRef);
+    if (!m) return null;
+    S.assertOpen(db, m.move_date);
+    db.prepare("UPDATE pc_moves SET status='CANCELLED', decided_by=?, decided_at=?, decision_note=? WHERE id=?").run(user.id, now(), String(reason || '').slice(0, 200), m.id);
+    audit(db, user, 'PETTY_CANCELLED', 'pc_move', m.id, `${m.code} cancelled with its HR record: ${reason}`);
+    recount(db, user, m, -effect(m));
+    return m.id;
+  });
+}
+
+module.exports = { listBoxes, saveBox, listMoves, addMove, decideMove, cancelMove, balances, glEntries, addPhoto, listPhotos, getPhoto, getSettings, setSettings, secondEye, hrMove, cancelHrMove };

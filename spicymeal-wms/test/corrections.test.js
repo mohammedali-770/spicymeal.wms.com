@@ -136,10 +136,10 @@ test('an order nobody decided on can be taken back once its day has passed, and 
   const o = S.saveBranchOrder(x.db, x.br, { date: T, source: 1, submit: true, lines: [{ item_id: i, quantity: 5 }] });
   assert.throws(() => S.cancelLateOrder(x.db, x.br, o.id), /not passed/);
   x.db.prepare('UPDATE orders SET order_date=? WHERE id=?').run(D, o.id);
+  // today's order goes through even while yesterday's still waits (one order per day per source), and the old one can be taken back
   const send = () => S.saveBranchOrder(x.db, x.br, { date: T, source: 1, submit: true, lines: [{ item_id: i, quantity: 5 }] });
-  assert.throws(send, /open order/);
-  assert.equal(S.cancelLateOrder(x.db, x.br, o.id).status, 'REJECTED');
   assert.equal(send().status, 'SUBMITTED');
+  assert.equal(S.cancelLateOrder(x.db, x.br, o.id).status, 'REJECTED');
 });
 
 test('an undecided order in a closed month can still be taken back or rejected, but not accepted', () => {

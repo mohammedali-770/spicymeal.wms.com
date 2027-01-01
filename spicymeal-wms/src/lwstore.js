@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS lw_orders (
   local_hour INTEGER NOT NULL,
   weekday INTEGER NOT NULL,                     -- of the calendar day, Monday = 0 … Sunday = 6
   biz_date TEXT NOT NULL,                       -- business day: local time minus the branch's cut-off hour (lw_branches.cutoff_hour)
-  source TEXT,                                  -- LAZYWAITPOS, LWAPI, DELIVERECT, LW_CC, Locate …
+  source TEXT,                                  -- LAZYWAITPOS, LWAPI, DELIVERECT, LW_CC, Locate, Spicy Meal App …
   channel_group TEXT NOT NULL, channel TEXT NOT NULL,
   order_type_raw TEXT,                          -- exact text
   order_type_class TEXT NOT NULL CHECK (order_type_class IN ('Pickup','Delivery','Driver-named','Unspecified')),
@@ -149,6 +149,7 @@ const DEFAULT_RULES = [
   ['SOURCE', 'LAZYWAITPOS', 'In-store POS', 'In-store POS', 10],
   ['SOURCE', 'LW_CC', 'Call center', 'Call center', 20],
   ['SOURCE', 'Locate', 'Delivery apps', 'Locate', 30],
+  ['SOURCE', 'Spicy Meal App', 'LazyWait API (other)', 'Spicy Meal App', 40],   // our own app; the group it was in as LWAPI, so totals stay comparable
   ['APP_LABEL', 'Locate', 'Delivery apps', 'Locate', 100],
   ['APP_LABEL', 'Hunger', 'Delivery apps', 'HungerStation', 101],
   ['APP_LABEL', 'Jahez', 'Delivery apps', 'Jahez', 102],

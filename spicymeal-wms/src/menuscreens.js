@@ -13,6 +13,7 @@ const { hashPassword } = require('./crypto');
 const { tempPassword } = require('./accounts');
 const { putFile, readFile, removeFile } = require('./filestore');
 const MSS = require('./msstore');
+const MSA = require('./msapp');
 
 const ADM = 'ADMIN', MKT = 'MARKETING', SCR = 'SCREEN';
 const must = (u) => { if (!u || ![ADM, MKT].includes(u.role)) throw new AppError(403, 'Only the administrator or marketing can do this'); };
@@ -111,7 +112,7 @@ function screenList(db) {
   const at = riyadhNow();
   const plan = planData(db);
   const names = new Map(db.prepare('SELECT id, name FROM ms_playlists').all().map((p) => [p.id, p.name]));
-  const t = Date.now();
+  const t = Date.now(), app = MSA.newest(db);
   const tvs = new Map(db.prepare(`SELECT d.*, u.name AS linked_by_name FROM ms_devices d LEFT JOIN users u ON u.id=d.linked_by WHERE d.status='LINKED'`).all().map((d) => [d.screen_id, d]));
   return screenRows(db).map((s) => {
     const entries = entriesOf(plan, s);
@@ -125,7 +126,7 @@ function screenList(db) {
       now_urgent: now_.urgent ? { id: now_.urgent.id, kind: now_.urgent.kind, label: urgentLabel(now_.urgent, names), ends_at: now_.urgent.ends_at } : null,
       last_seen_at: s.last_seen_at, last_playing: s.last_playing, ...how,
       tv: d ? { model: d.model, os: d.os, app_version: d.app_version, linked_at: d.linked_at, linked_by_name: d.linked_by_name, last_seen_at: d.last_seen_at,
-        free_mb: d.free_mb, files_ready: d.files_ready, files_total: d.files_total, problem: d.problem, problem_at: d.problem_at, up_since: d.up_since, synced_at: d.synced_at } : null };
+        free_mb: d.free_mb, files_ready: d.files_ready, files_total: d.files_total, problem: d.problem, problem_at: d.problem_at, up_since: d.up_since, synced_at: d.synced_at, app_state: MSA.stateOf(d, app) } : null };
   });
 }
 const totalsOf = (screens) => {

@@ -9,7 +9,7 @@
      2. the bar at the top of every screen: the logo (back to the launcher), the application you are
         in (a menu to change to another), where you are, search, notifications, language, your account;
      3. the row under the bar: the screens of the application as tabs. What does not fit goes under
-        "More"; a long application (Finance) has sections, changed from a menu at the start of the row.
+        "More"; a long application (Finance, Payments) has sections, shown as pages switched by buttons at the start of the row.
 
    Which screens a person has is decided by their role in app.js (NAV) and enforced by the server.
    APPS below only sorts those screens into applications: a person sees an application when it holds
@@ -19,20 +19,24 @@
 const deck = { last: null, ink: null, portal: null };
 const deckCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Every screen belongs to one application. `sections` only where an application is long. */
+/** Every screen belongs to one application. `sections` only where an application is long: they are shown as pages,
+    switched by buttons at the start of the row of tabs (Ahmed, 29 Dec 2026: no drop-down). */
 const APPS = [
   { id: 'day', name: 'My Day', icon: 'home', desc: 'Your overview, messages, email, calendar and signatures.', screens: ['home', 'inbox', 'mail', 'calendar', 'sign'] },
   { id: 'social', name: 'Customer Inbox', icon: 'chat', desc: 'Customers’ chats, comments and reviews, answered in one place.', screens: ['social'] },
-  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'phone-orders', 'picking', 'short-deliveries', 'returns', 'drivers', 'tasks'] },
+  { id: 'orders', name: 'Orders & Delivery', icon: 'truck', desc: 'Branch orders, picking, drivers and receiving.', screens: ['order', 'orders', 'receiving', 'phone-orders', 'supplier-invoices', 'picking', 'short-deliveries', 'returns', 'drivers', 'tasks'] },
   { id: 'inventory', name: 'Inventory', icon: 'box', desc: 'Stock on hand, counts, expiry dates and losses.', screens: ['inventory', 'stock', 'count', 'expiry', 'adjust', 'direct-sales', 'losses', 'branch-stock', 'report', 'summary', 'stock-value', 'costs', 'food-cost'] },
-  { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check'] },
+  { id: 'purchasing', name: 'Purchasing', icon: 'file', desc: 'Purchase orders, supplier receiving and invoices.', screens: ['po', 'quotes', 'item-suppliers', 'supplier', 'invoices', 'statement-check', 'branch-invoices'] },
   { id: 'production', name: 'Production', icon: 'cut', desc: 'The factory plan, batches, recipes and yield.', screens: ['plan', 'production', 'recipes', 'yield', 'yield-check'] },
   { id: 'finance', name: 'Finance & Accounting', icon: 'report', desc: 'Statements, journals, VAT and month-end.', sections: [
     ['Statements', ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'branch-results', 'profit-plan', 'parties', 'gl-journal']],
     ['Bookkeeping', ['journals', 'petty', 'receivables', 'selling-prices', 'fixed-assets', 'vat', 'lazywait', 'locate', 'money-received', 'cash', 'bank-book', 'books-check', 'chart', 'gl-mappings']],
     ['Closing', ['periods']],
   ] },
-  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', screens: ['requests', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories'] },
+  { id: 'payments', name: 'Payments', icon: 'money', desc: 'Payment requests, approvals, the bank and budgets.', sections: [
+    ['Payments', ['requests', 'staff-claims', 'supplier-accounts', 'opening-balances', 'payables', 'recurring', 'due-payments', 'change-requests']],
+    ['Bank & budgets', ['bank', 'pay-dashboard', 'pay-reports', 'cost-centers', 'budgets', 'expense-categories']],
+  ] },
   { id: 'maintenance', name: 'Maintenance', icon: 'tool', desc: 'Jobs, schedules, vehicles and equipment.', screens: ['maintenance', 'jobs', 'schedules', 'documents', 'assets', 'technicians', 'maint-costs', 'maint-bills'] },
   { id: 'complaints', name: 'Complaints', icon: 'chat', desc: 'What customers complained about in your branch, and what is being done.', screens: ['complaints'] },
   { id: 'pos', name: 'Branch POS', icon: 'money', desc: 'The test POS on branch iPads: sales, shifts and tills.', screens: ['pos'] },
@@ -42,11 +46,11 @@ const APPS = [
   { id: 'handbook', name: 'Staff Handbook', icon: 'file', desc: 'The company’s rules and ways of working, and answers from them.', screens: ['handbook'] },
   { id: 'loyalty', name: 'Loyalty Cards', icon: 'star', desc: 'The stamp card of customers who do not use the app: stamps, rewards and results.', screens: ['loyalty-cards'] },
   { id: 'ai', name: 'AI', icon: 'star', desc: 'The daily business brief and Ask the ERP, written by Claude, and the AI settings.', screens: ['brief', 'ask', 'ai'] },
-  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips and requests.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests'] },
+  { id: 'me', name: 'Me', icon: 'user', desc: 'Clock in and out, your attendance, leave, payslips, requests and purchases you paid for.', screens: ['me/clock', 'me/attendance', 'me/leave', 'me/swaps', 'me/payslips', 'me/requests', 'my-purchases'] },
   { id: 'hr', name: 'HR', icon: 'users', desc: 'Employees, attendance, leave, payroll and end of service.', screens: HR_SCREENS },
   { id: 'gr', name: 'Government Relations', icon: 'file', desc: 'Iqamas, licences and vehicle papers that expire, GR tasks and government fees.', screens: GR_SCREENS },
   { id: 'staff', name: 'Staff Scheduling', icon: 'cal', desc: 'The staff list and the schedules of each branch.', screens: ['staff', 'staff/schedules'] },
-  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff', 'sma-health', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-legal'] },
+  { id: 'spicy', name: 'Spicy Meal App', icon: 'phone', desc: 'The customer ordering app: orders, menu, branches, sales and promotions.', screens: ['sma', 'sma-orders', 'sma-menu', 'sma-pos', 'sma-branches', 'sma-map', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-staff', 'sma-health', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-legal'] },
   { id: 'admin', name: 'Administration', icon: 'gear', desc: 'Users, branches, items and settings.', screens: ['users', 'teams', 'whatsapp', 'applications', 'branches', 'items', 'settings', 'audit'] },
 ];
 
@@ -150,6 +154,7 @@ async function Launcher(main) {
   const chip = ([h, l, ic], fav) => `<a class="lx-chip${fav ? ' fav' : ''}" href="${h}" data-key="${esc(h.slice(2))}">${icon(fav ? 'star' : ic)}<span>${esc(l)}</span></a>`;
   main.innerHTML = `<div class="lx${quiet || deckCalm() ? '' : ' lx-in'}">
       <header class="lx-hero">
+        <i class="lx-words" aria-hidden="true"></i>
         <div class="lx-copy">
           <p class="lx-eyebrow" data-noi18n>SpicyMeal ERP</p>
           <h1 class="lx-hi" data-noi18n>${esc(tr(hello))}${ar ? '،' : ','} <b>${esc(me.name)}</b></h1>
@@ -373,17 +378,18 @@ function shellBar(app, cur, top, deep) {
 function shellRail(app, cur, isOn) {
   const rail = $('#nav');
   const sec = app && cur ? app.sections.find(([, l]) => l.some((n) => n[0] === cur[0])) : null;
+  const pages = !!sec && app.sections.length > 1; // the sections as pages: press one, its tabs take the row
   const list = sec && app.screens.length > 1 ? sec[1] : [];
   const set = list.map((n) => n[0]).join(), sameSet = rail.dataset.set === set;
   rail.dataset.set = set;
   rail.hidden = !list.length;
   if (!list.length) { rail.innerHTML = ''; deck.ink = null; return; }
   const tab = ([h, l]) => `<a class="rail-t${isOn(h) ? ' on' : ''}" href="${h}"${isOn(h) ? ' aria-current="page"' : ''}><span>${esc(l)}</span>${navCount(h)}</a>`;
-  rail.innerHTML = `${app.sections.length > 1 ? `<button type="button" class="rail-sec" id="sec-btn" aria-haspopup="menu" aria-expanded="false" title="Sections of this application"><span>${esc(sec[0])}</span>${icon('chevD')}</button>` : ''}
-    <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>
-    <button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
-  const sb = $('#sec-btn');
-  if (sb) sb.onclick = () => popMenu(sb, `<div class="pm-cols">${app.sections.map(([g, l]) => `<div class="pm-col"><div class="pm-h">${esc(g)}</div>${l.map(([h, t]) => `<a role="menuitem" href="${h}"${isOn(h) ? ' class="on" aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</div>`).join('')}</div>`, 'sec-menu');
+  const more = `<button type="button" class="rail-more" id="more-btn" aria-haspopup="menu" aria-expanded="false" hidden><span>More</span>${icon('chevD')}</button>`;
+  // the pages: one button per section, the open one lit; the other opens its first screen, and the row shows its tabs
+  const pageBar = pages ? `<nav class="rail-pages" aria-label="Pages of this application">${app.sections.map(([g, l]) => `<a class="rail-pg${g === sec[0] ? ' on' : ''}" href="${g === sec[0] ? cur[0] : l[0][0]}"${g === sec[0] ? ' aria-current="true"' : ''}>${esc(g)}</a>`).join('')}</nav>` : '';
+  rail.innerHTML = `${pageBar}
+    <div class="rail-tabs" id="rail-tabs"><span class="rail-ink" aria-hidden="true"></span>${list.map(tab).join('')}</div>${more}`;
   const mb = $('#more-btn');
   mb.onclick = () => popMenu(mb, (railFit.off || []).map((t) => `<a role="menuitem" href="${t.getAttribute('href')}">${t.innerHTML}</a>`).join(''), 'more-menu');
   railFit();
@@ -398,23 +404,24 @@ function shellRail(app, cur, isOn) {
 /** Tabs that do not fit in the row go under "More". The row is one line high and lets its tabs wrap:
     whatever wrapped is out of sight, and that is the list of the menu. The open screen always stays. */
 function railFit() {
-  const box = $('#rail-tabs'), more = $('#more-btn');
-  if (!box || !more) return;
-  const tabs = $$('a.rail-t', box);
+  const rail = $('#nav'), boxes = rail ? $$('.rail-tabs', rail) : [], more = $('#more-btn');
+  if (!boxes.length || !more) return;
+  const tabs = boxes.flatMap((b) => $$('a.rail-t', b));
   for (const t of tabs) { t.classList.remove('lead', 'off'); t.removeAttribute('tabindex'); t.removeAttribute('aria-hidden'); }
   more.hidden = true;
-  const wrapped = () => tabs.filter((t) => t.offsetTop > 6);
+  // a tab that wrapped sits lower than the top of the row
+  const wrapped = () => tabs.filter((t) => t.getBoundingClientRect().top - t.parentElement.getBoundingClientRect().top > 6);
   let off = wrapped();
   if (off.length) {
     more.hidden = false; // the button takes room of its own: measure again
-    const on = $('a.on', box);
-    if (on && on.offsetTop > 6) on.classList.add('lead');
+    const on = $('a.rail-t.on', rail);
+    if (on && wrapped().includes(on)) on.classList.add('lead');
     off = wrapped();
   }
   for (const t of off) { t.classList.add('off'); t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); }
   railFit.off = off;
   if (cm.last) applyCounts(cm.last);
-  const on = $('a.on', box);
+  const on = $('a.rail-t.on', rail);
   if (on && deck.ink) deck.ink = { x: on.offsetLeft, w: on.offsetWidth };
 }
 addEventListener('load', () => document.fonts?.ready?.then(() => railFit())); // the letters arrive a moment after the page: fit again
@@ -431,7 +438,7 @@ function applyReorder() {
 /** The open tab is underlined, and the line slides from the tab you were on when you move inside
     the same row. */
 function railInk(rail, sameSet) {
-  const on = $('a.on', rail), ink = $('.rail-ink', rail);
+  const on = $('a.rail-t.on', rail), ink = $('.rail-ink', rail);
   if (!on || !ink) { deck.ink = null; return; }
   const to = { x: on.offsetLeft, w: on.offsetWidth };
   const from = deck.ink;

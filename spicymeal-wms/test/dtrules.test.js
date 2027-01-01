@@ -28,6 +28,10 @@ test('LazyWait app indicators', () => {
   assert.equal(cls(order('delivery', 'LAZYWAITPOS', 'STAFF', [{ method: 'LazyWait App' }])), 'LWA');
   assert.deepEqual(cf(order('delivery', 'LWAPI', 'SYNTH STAFF', CASH)), ['UNK', 'staff_generic_delivery']);   // staff touched it
   assert.deepEqual(cf(order('delivery', 'LWAPI', '', LOCATE)), ['OTH', 'conflict']);
+  // the Spicy Meal app's own name follows the same rules
+  assert.equal(cls(order('delivery', 'Spicy Meal App', '', CASH)), 'LWA');
+  assert.deepEqual(cf(order('delivery', 'Spicy Meal App', 'SYNTH STAFF', CASH)), ['UNK', 'staff_generic_delivery']);
+  assert.deepEqual(cf({ order_type: 'delivery', source: 'Spicy Meal App' }), ['UNK', 'app_check_missing']);
   // the order detail was not read: never guess that it is an app order
   assert.deepEqual(cf({ order_type: 'delivery', source: 'LWAPI' }), ['UNK', 'app_check_missing']);
 });

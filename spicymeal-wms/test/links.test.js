@@ -87,3 +87,38 @@ test('links: through the server a visitor is sent on without signing in, and the
   const q = LK.qr(db, mkt, a.id, 'https://erp.example.test');
   assert.equal(q.url, 'https://erp.example.test/go/menu'); assert.equal(q.rows.length, q.rows[0].length); assert.match(q.rows[0], /^1111111/); assert.match(q.svg, /^<svg/);
 });
+
+test('links: a phone number can be a link, and the usual links fill an empty page once', () => {
+  const { db, mkt, acc } = setup();
+  const a = LK.save(db, mkt, null, { name: 'TEST Phone', target: ' 9200 31495 ', code: 'menu' });
+  assert.equal(a.target, 'tel:920031495');
+  assert.equal(LK.save(db, mkt, a.id, { target: 'tel:+966 11 234-5678' }).target, 'tel:+966112345678');
+  assert.deepEqual(LK.go(db, 'menu', { agent: PHONE }), { status: 302, location: 'tel:+966112345678' });
+  for (const t of ['12', 'tel:abc', '1'.repeat(16)]) assert.throws(() => LK.save(db, mkt, a.id, { target: t }), /phone number/, t);
+  assert.throws(() => LK.starter(db, acc), /Only the administrator or marketing/);
+  assert.deepEqual(LK.starter(db, mkt), { added: 9 });
+  assert.throws(() => LK.starter(db, mkt), /already has links/);
+  const p = LK.publicList(db, 'https://x.test').links;
+  assert.equal(p.length, 9);
+  assert.match(p[0].target, /^https:\/\/apps\.apple\.com\//); assert.match(p[1].target, /^https:\/\/play\.google\.com\//);
+  assert.equal(find(db, mkt, a.id).code, 'menu', 'a short name in use keeps its own link');
+  assert.deepEqual(p[4], { title_ar: 'اتصل بنا: 9200 31495', title_en: 'Call us: 9200 31495', target: 'tel:920031495', href: 'tel:920031495' });
+  assert.match(LK.page(db, {}).html, /href="tel:920031495"/);
+});
+
+test('links: the website reads the page’s links without signing in, and nothing that is for staff', async (t) => {
+  const { server, db } = createServer({ dbFile: ':memory:' });
+  const mkt = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+  const on = { on_page: true, title_ar: 'تجربة', title_en: 'TEST' };
+  LK.save(db, mkt, null, { ...on, name: 'TEST staff name', target: '/info/offers', code: 'second' });
+  LK.save(db, mkt, null, { ...on, name: 'TEST first', target: 'https://a.example/x', code: 'first', place: 1 });
+  LK.save(db, mkt, null, { ...on, name: 'TEST ended', target: 'https://a.example/', code: 'ended', last_day: S.addDays(S.today(), -1) });
+  LK.save(db, mkt, null, { name: 'TEST not on the page', target: 'https://a.example/', code: 'hidden' });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); }); t.after(() => server.close());
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(`${at}/api/public/links`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { links: [
+    { title_ar: 'تجربة', title_en: 'TEST', target: 'https://a.example/x', href: `${at}/go/first` },
+    { title_ar: 'تجربة', title_en: 'TEST', target: `${at}/info/offers`, href: `${at}/go/second` }] });
+});
