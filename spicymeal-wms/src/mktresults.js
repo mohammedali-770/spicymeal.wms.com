@@ -45,8 +45,12 @@ function offerFields(db, b, old = {}) {
   const ids = parseIds(b.lw_branches === undefined ? old.lw_branches : b.lw_branches);
   const known = new Set(lwBranches(db).map((r) => r.lw_id));
   for (const id of ids) if (!known.has(id)) throw bad('Unknown branch');
+  // what customers read (src/weboffers.js): only when it is ticked, and then with a title in both languages
+  const web = { web_show: ![undefined, null, false, 0, '', '0'].includes(v('web_show')) ? 1 : 0, title_ar: text(v('title_ar'), 'Arabic title', 80), title_en: text(v('title_en'), 'English title', 80),
+    text_ar: text(v('text_ar'), 'Arabic text', 600), text_en: text(v('text_en'), 'English text', 600) };
+  if (web.web_show && !(web.title_ar && web.title_en)) throw bad('Write the title for customers in Arabic and in English');
   return { name: text(v('name'), 'Offer name', 120, true), start_day: start, end_day: end, lw_branches: ids.length ? JSON.stringify(ids) : null,
-    code: text(v('code'), 'Code', 40), notes: text(v('notes'), 'Notes', 1000) };
+    code: text(v('code'), 'Code', 40), notes: text(v('notes'), 'Notes', 1000), ...web };
 }
 
 function listOffers(db, user) {
@@ -60,17 +64,19 @@ function saveOffer(db, user, oid, body = {}) {
     const old = oid == null ? null : db.prepare('SELECT * FROM mkt_offers WHERE id=?').get(S.id(oid, 'offer'));
     if (oid != null && !old) throw notFound('Offer not found');
     const f = offerFields(db, body, old || {});
+    const keys = Object.keys(f), vals = Object.values(f);
     let id;
     if (old) {
-      db.prepare('UPDATE mkt_offers SET name=?, start_day=?, end_day=?, lw_branches=?, code=?, notes=?, updated_at=? WHERE id=?')
-        .run(f.name, f.start_day, f.end_day, f.lw_branches, f.code, f.notes, now(), old.id);
+      db.prepare(`UPDATE mkt_offers SET ${keys.map((k) => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).run(...vals, now(), old.id);
       id = old.id;
     } else {
-      const r = db.prepare('INSERT INTO mkt_offers (name, start_day, end_day, lw_branches, code, notes, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)')
-        .run(f.name, f.start_day, f.end_day, f.lw_branches, f.code, f.notes, user.id, now());
-      id = Number(r.lastInsertRowid);
+      id = Number(db.prepare(`INSERT INTO mkt_offers (${keys.join(', ')}, created_by, created_at) VALUES (${keys.map(() => '?').join(', ')}, ?, ?)`).run(...vals, user.id, now()).lastInsertRowid);
       S.audit(db, user, 'MKT_OFFER_ADD', 'mkt_offers', id, `Offer recorded: ${f.name} ${f.start_day} – ${f.end_day}`);
     }
+    // what customers read is written to the log whenever it changes
+    const was = old || { web_show: 0 };
+    if (f.web_show !== Number(was.web_show)) S.audit(db, user, 'MKT_OFFER_WEB', 'mkt_offers', id, `Offer ${f.name}: ${f.web_show ? 'shown to customers' : 'no longer shown to customers'}`);
+    else if (f.web_show && ['title_ar', 'title_en', 'text_ar', 'text_en', 'start_day', 'end_day', 'lw_branches'].some((k) => f[k] !== was[k])) S.audit(db, user, 'MKT_OFFER_WEB', 'mkt_offers', id, `Offer ${f.name}: what customers read was changed. Before: ${[was.title_ar, was.text_ar, was.title_en, was.text_en, `${was.start_day} – ${was.end_day}`].filter(Boolean).join(' | ')}`);
     return db.prepare('SELECT * FROM mkt_offers WHERE id=?').get(id);
   });
 }

@@ -576,6 +576,12 @@ post is put on Instagram by hand, and what happened is recorded here. Comments a
   offer made, and once those days are in, sales after the offer. While an offer is still running, only its days so far are compared, with as many days
   before it. At most 92 days. This is the first screen that shows
   Marketing sales figures (orders and sales per branch); no customer or staff data.
+- **Offers customers see.** The same offer record has a part for customers: a title and a text in Arabic and English, a picture, and
+  "Show this offer to customers" (off until it is ticked; it needs a title in both languages). While it is ticked, and only from its first day to its
+  last day, the offer is on the public website (www.spicymeal.com.sa/offers), on the information page `/info/offers` and in what the AI
+  uses to answer customers. The offer name, the code and the notes stay inside. An offer that is not ticked is no longer listed on
+  `/info/offers` or given to the AI. Changes to it are in the change log. Website and phone app. The website reads `GET /api/public/offers` and the
+  pictures at `GET /api/public/offers/:id/photo`, without signing in. Code `src/weboffers.js`; new columns on `mkt_offers`.
 - **Links.** (Marketing > Links, administrator and marketing.) Short links that the ERP itself redirects:
   `/go/<short name>` opens any https address or one of the public information pages. Each link has a QR code (PNG for
   printing here, SVG for a print shop), an optional end date (Works until) and an optional offer. The short name never changes and a

@@ -61,15 +61,15 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   dialog({ title: b.dataset.name, rawTitle: true, ok: 'Close', cancel: null, body: `<img class="item-pic-big" src="${esc(b.dataset.itempic)}" alt="">` });
 });
-// The picture field of an item form: { html, wire(form), save(itemId) }. Nothing is sent until the form is saved.
-function itemPicField(it) {
+// The picture field of an item form (or of another record that keeps one picture: base says where it is saved): { html, wire(form), save(itemId) }. Nothing is sent until the form is saved.
+function itemPicField(it, { base = '/api/items', size = 640 } = {}) {
   let next; // undefined = unchanged, null = removed, text = a new picture
   const html = `<div class="f" style="margin-bottom:12px"><span>Picture (optional)</span><div class="row" style="align-items:center;gap:12px"><span class="item-pic big" data-pic-now></span>
     <label class="btn"><input type="file" accept="image/*" hidden data-pic-in><span data-pic-label></span></label><button type="button" class="btn ghost" data-pic-rm>Remove picture</button></div></div>`;
   return { html,
     wire(form, h) {
       const draw = () => {
-        const src = next === undefined ? (it?.photo ? itemPicUrl(it) : '') : next || '';
+        const src = next === undefined ? (it?.photo ? `${base}/${it.id}/photo?v=${encodeURIComponent(it.photo)}` : '') : next || '';
         $('[data-pic-now]', form).innerHTML = src ? `<img src="${esc(src)}" alt="">` : '';
         $('[data-pic-now]', form).hidden = !src;
         $('[data-pic-label]', form).textContent = src ? 'Change picture' : 'Choose picture';
@@ -77,7 +77,7 @@ function itemPicField(it) {
       };
       $('[data-pic-in]', form).onchange = async (e) => {
         const f = e.target.files[0]; if (!f) return;
-        try { next = await shrinkPhoto(f, 640); h.touch(); } catch { toast('That file is not a picture', true); }
+        try { next = await shrinkPhoto(f, size); h.touch(); } catch { toast('That file is not a picture', true); }
         e.target.value = ''; draw();
       };
       $('[data-pic-rm]', form).onclick = () => { next = it?.photo ? null : undefined; h.touch(); draw(); };
@@ -85,8 +85,8 @@ function itemPicField(it) {
     },
     async save(itemId) {
       if (next === undefined) return;
-      if (next) await api('PUT', `/api/items/${itemId}/photo`, { photo: next });
-      else await api('DELETE', `/api/items/${itemId}/photo`);
+      if (next) await api('PUT', `${base}/${itemId}/photo`, { photo: next });
+      else await api('DELETE', `${base}/${itemId}/photo`);
     } };
 }
 // Only the picture, for the warehouse and factory managers on an item's own page.
