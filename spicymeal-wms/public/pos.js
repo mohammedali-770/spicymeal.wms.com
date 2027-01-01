@@ -56,7 +56,7 @@ async function posSales(main, q, top) {
 }
 
 async function posOrder(id) {
-  const { order: o, lines, payments, refunds = [] } = await GET(`/api/pos/orders/${id}`);
+  const { order: o, lines, payments, refunds = [], tax } = await GET(`/api/pos/orders/${id}`);
   const body = `<div class="stack"><div class="muted"><span data-noi18n>${esc(o.branch_name)} · ${esc(o.till_name)} · ${fmtTime(o.created_at)}</span> · ${POS_TYPES[o.order_type] || ''} · ${posStatus(o.status)}</div>
     ${o.status !== 'PAID' ? `<div class="note warn"><span>${POS_STATUS[o.status]}</span>: <span data-noi18n>${esc(o.status_reason || '')} · ${esc(o.status_by_name || '')} · ${fmtTime(o.status_at)}</span></div>` : ''}
     ${o.customer_name || o.customer_phone ? `<div><span>Customer</span>: <span data-noi18n>${esc([o.customer_name, o.customer_phone].filter(Boolean).join(' · '))}</span></div>` : ''}
@@ -69,6 +69,7 @@ async function posOrder(id) {
       <tr><td colspan="3"><b>Total, VAT included</b></td><td class="num"><b>${amt(o.total_h)}</b></td></tr>
       <tr><td colspan="3" class="muted">VAT 15% included</td><td class="num">${amt(o.vat_h)}</td></tr></tbody></table></div>
     <div><b>Paid with</b>: ${payments.map((p) => `<span>${POS_METHODS[p.method]}</span><span data-noi18n>${p.brand ? ` (${esc(p.brand)})` : ''} ${sar(p.amount_h)}</span>`).join(' · ')}</div>
+    ${tax ? `<div><b>Tax invoice to a company</b>: <span data-noi18n>${esc(tax.buyer.name)}</span></div>${tax.docs.map((d) => `<div class="row"><span>${txKind(d)}</span> <b data-noi18n>${esc(d.number)}</b> ${txBadge(d)}</div>`).join('')}` : ''}
     ${refunds.map((f) => `<div class="note warn"><b>Refund</b> <b data-noi18n>${esc(f.number)}</b>: <span data-noi18n>${amt(f.amount_h)} · ${fmtTime(f.created_at)} · ${esc(f.cashier || '')} · ${esc(f.reason)}</span>
       <div class="muted"><span data-noi18n>${f.lines.map((l) => `${l.qty} × ${esc(LANG === 'ar' && l.name_ar ? l.name_ar : l.name_en || l.name_ar)}`).join(', ')}</span> · <span>Given back</span>: ${f.payments.map((p) => `<span>${POS_METHODS[p.method]}</span> <span data-noi18n>${sar(p.amount_h)}</span>`).join(' · ')}</div></div>`).join('')}</div>`;
   await dialog({ title: `${tr('Receipt')} ${o.order_no}`, rawTitle: true, body, ok: '', cancel: 'Close', wide: true });
@@ -222,9 +223,26 @@ const ZATCA_INV = { PENDING: 'Waiting', REPORTED: 'Reported to ZATCA', WARNING: 
 const ZATCA_ENV = { sandbox: 'Sandbox (developer portal)', simulation: 'Simulation', production: 'Production (real invoices)' };
 const ZATCA_WHY = { HASH: 'It was changed after the till signed it', CHAIN: 'It does not follow the till’s invoice before it' };
 const zBadge = (s) => `<span class="badge ${['REPORTED', 'READY'].includes(s) ? 'b-RECEIVED' : ['REJECTED', 'FAILED'].includes(s) ? 'b-REJECTED' : ''}">${ZATCA_INV[s] || ZATCA_UNIT[s] || s}</span>`;
+// the full tax invoices of till sales to companies, made by the ERP and accepted by ZATCA (src/tilltax.js)
+const TX_WORD = { ...ZI_WORD, DETAILS: 'Tax details missing', NOT_LINKED: 'Not linked to ZATCA', OLD_ENV: 'From another ZATCA environment', NOT_ISSUED: 'Not needed: the sale was voided first' };
+const txBadge = (r) => `<span class="badge ${['CLEARED', 'WARNING'].includes(r.state) ? 'b-RECEIVED' : ['REJECTED', 'DETAILS'].includes(r.state) ? 'b-REJECTED' : ''}">${TX_WORD[r.state] || r.state}</span>${r.test ? ' <span class="badge">Test</span>' : ''}`;
+const txKind = (r) => (r.kind === 'CREDIT' ? 'Credit note' : 'Tax invoice');
+async function txOpen(id) {
+  const r = await GET(`/api/pos/zatca/companies/${id}`);
+  return dialog({ title: r.number, rawTitle: true, ok: '', cancel: 'Close', wide: true, extra: '<button type="button" class="btn" data-pr>Print</button>', body: `<div class="tx-print" data-noi18n>${r.html}</div>`,
+    onOpen: (form) => { $('[data-pr]', form).onclick = () => window.print(); } });
+}
+async function txFix(id) {
+  const r = await GET(`/api/pos/zatca/companies/${id}`), b = r.buyer;
+  return formModal({ title: 'Correct the company’s details', ok: 'Save and send to ZATCA', note: `<p><b data-noi18n>${esc(r.number)}</b> · <span data-noi18n>${esc(r.order_no)}</span></p>${r.problem || r.messages.length ? `<div class="note bad">${r.problem ? `<span>${esc(r.problem)}</span>` : `<span data-noi18n>${esc(r.messages.join(' · '))}</span>`}</div>` : ''}<div style="margin:10px 0">${CUST_NOTE}</div>`,
+    fields: custFields({ ...b, name_ar: b.name }).filter((f) => ['name_ar', 'vat_number', 'street', 'building', 'district', 'city', 'postal_code'].includes(f.name)).flatMap((f) => (f.name !== 'vat_number' ? [{ ...f, required: true }] : [f,
+      { name: 'id_type', label: 'Another ID, if there is no VAT number', value: b.id_type || '', options: [CUST_ID[0], ['CRN', 'CR number'], ...CUST_ID.slice(1)] }, { name: 'id_no', label: 'ID number', value: b.id_no }])),
+    save: async ({ name_ar, ...v }) => { await api('POST', `/api/pos/zatca/companies/${id}/buyer`, { ...v, name: name_ar }); toast('Sent to ZATCA'); reloadKeeping(); } });
+}
 async function posZatca(main, q, top) {
   const o = await GET('/api/pos/zatca');
   const list = await GET(`/api/pos/zatca/invoices?${qs({ status: q.status || '' })}`);
+  const sold = await GET('/api/pos/zatca/companies');
   const st = o.settings;
   const field = (name, label, extra = '') => `<label class="f">${label}<input class="input" name="${name}" value="${esc(st[name] || '')}" ${extra} required></label>`;
   const arabic = (name, label) => field(name, label, 'pattern=".*[ء-ي].*" placeholder="In Arabic" title="In Arabic" dir="auto"'); // ZATCA wants these in Arabic
@@ -234,12 +252,17 @@ async function posZatca(main, q, top) {
       ${arabic('name', 'Registered name')}${arabic('street', 'Street')}${field('building', 'Building number', 'maxlength="4" pattern="[0-9]{4}" inputmode="numeric" title="4 digits"')}
       ${arabic('district', 'District')}${arabic('city', 'City')}${field('postal_code', 'Postal code', 'maxlength="5" pattern="[0-9]{5}" inputmode="numeric" title="5 digits"')}
       <label class="f">Industry<input class="input" name="industry" value="${esc(st.industry || 'Restaurant')}"></label></div>
-    <div class="row"><span class="muted">Printed on every invoice. Changing the environment or the VAT number unlinks every till from ZATCA.</span><div class="grow"></div><button class="btn primary">Save</button></div></form>`;
+    <div class="row"><span class="muted">Printed on every invoice. Changing the environment or the VAT number unlinks every till and the invoices to companies from ZATCA.</span><div class="grow"></div><button class="btn primary">Save</button></div></form>`;
   const units = `<div class="card"><div class="card-h"><h2>Tills and ZATCA</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Till</th><th>ZATCA</th><th>Linked on</th><th>Certificate ends</th></tr></thead><tbody>
     ${o.units.map((u) => `<tr><td data-noi18n>${esc(u.branch_name)}</td><td><b data-noi18n>${esc(u.letter)}</b> · <span data-noi18n>${esc(u.name)}</span>${u.training ? ' <span class="badge">Training</span>' : ''}</td>
       <td>${u.training ? '<span class="muted">No tax invoices</span>' : zBadge(u.status)}</td><td class="nowrap" data-noi18n>${u.onboarded_at ? fmtTime(u.onboarded_at) : ''}</td>
       <td class="nowrap ${u.cert_ends_at && Date.parse(u.cert_ends_at) - Date.now() < 30 * 86400e3 ? 'neg' : ''}" data-noi18n>${u.cert_ends_at ? fmtDate(u.cert_ends_at.slice(0, 10)) : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="card-b muted">To link a till: on the iPad open the POS till, then ZATCA, and type the one-time code from the Fatoora portal (in the sandbox the code is 123345). From 60 days before its certificate ends, link it again the same way.</div></div>`;
+  const c = o.company, linked = c.status === 'READY', fact = (k, v) => `<div><div class="k">${k}</div><div>${v}</div></div>`;
+  const company = `<div class="card"><div class="card-h"><h2>Invoices to companies</h2>${zBadge(c.status)}<div class="grow"></div><button class="btn sm" id="zatca-link" ${o.complete ? '' : 'disabled title="Fill in and save the company’s tax details first"'}>${linked ? 'Link again' : 'Link to ZATCA'}</button></div>
+    ${linked ? `<div class="card-b summary">${fact('Linked on', `<span data-noi18n>${fmtTime(c.linked_at)}</span>`)}${fact('Certificate ends', `<span class="${c.cert_ends_at && Date.parse(c.cert_ends_at) - Date.now() < 30 * 86400e3 ? 'neg' : ''}" data-noi18n>${c.cert_ends_at ? fmtDate(c.cert_ends_at.slice(0, 10)) : '—'}</span>`)}
+      ${fact('Accepted', `<span data-noi18n>${(c.counts.CLEARED || 0) + (c.counts.WARNING || 0)}</span>`)}${fact('Waiting', `<span data-noi18n>${c.counts.PENDING || 0}</span>`)}${fact('Refused', `<span class="${c.counts.REJECTED ? 'neg' : ''}" data-noi18n>${c.counts.REJECTED || 0}</span>`)}</div>` : ''}
+    <div class="card-b muted">${!linked ? 'The ERP makes the full tax invoices of customers, direct sales and company orders, and ZATCA accepts each one before the customer gets it. Until this is linked for real invoices, accounts type the number of the invoice made in the other e-invoicing system.' : st.env === 'production' ? 'Every new customer invoice and credit note goes to ZATCA by itself. Accounts see its state on the invoice.' : 'Test only: new customer invoices also go to ZATCA’s test system. The official ones still come from the other e-invoicing system.'}</div></div>`;
   const filters = `<div class="seg no-print">${[['', 'All'], ...Object.entries(ZATCA_INV)].map(([k, l]) => `<a class="${(q.status || '') === k ? 'on' : ''}" href="#/pos?${qs({ tab: 'zatca', status: k })}">${l}${k && o.counts[k] ? ` <span data-noi18n>(${o.counts[k]})</span>` : ''}</a>`).join('')}</div>`;
   // one ZATCA refused is issued again by its till, as a new invoice; one that was not sent is sent again as it is
   const zNext = (r) => (r.old_env && ['PENDING', 'FAILED', 'REJECTED'].includes(r.status) && !r.replaced_by_number ? ' <span class="muted">From another ZATCA environment</span>' : r.status === 'FAILED' ? ` <button class="btn sm" data-retry="${r.id}">Send again</button>` : r.status !== 'REJECTED' ? ''
@@ -251,26 +274,37 @@ async function posZatca(main, q, top) {
       <td data-noi18n class="muted">${r.problem ? `<div class="neg">${tr(ZATCA_WHY[r.problem] || r.problem)}</div>` : ''}${esc((r.result?.messages || []).join(' · '))}</td>
       <td class="nowrap"><a class="btn sm ghost" href="/api/pos/zatca/invoices/${r.id}/xml">XML</a>${zNext(r)}</td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">No invoices yet.</div>';
+  const companies = `<div class="card"><div class="card-h"><h2>Tax invoices to companies from the tills</h2></div><div class="card-b muted">When a company buys at a till, the ERP makes its full tax invoice, and the cashier prints it at the till once ZATCA has accepted it. ZATCA wants one from SAR 1,000 before VAT.</div>
+    ${sold.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Number</th><th>Branch and receipt</th><th>Sold on</th><th>Company</th><th class="num">Total (SAR)</th><th>Status</th><th></th></tr></thead><tbody>
+    ${sold.map((r) => `<tr><td style="white-space:nowrap"><b data-noi18n>${esc(r.number)}</b><div class="muted">${txKind(r)}</div></td><td data-noi18n>${esc(r.branch_name)} · ${esc(r.order_no)}</td><td style="white-space:nowrap" data-noi18n>${fmtTime(r.sold_at)}</td>
+      <td data-noi18n>${esc(r.buyer_name)}<div class="muted">${esc(r.buyer_vat)}</div></td><td class="num" data-noi18n>${sarIn(r.total_h)}</td>
+      <td>${txBadge(r)}${r.problem ? `<div class="neg">${esc(r.problem)}</div>` : ''}${r.messages.length ? `<div class="${r.state === 'REJECTED' ? 'neg' : 'muted'}" data-noi18n>${esc(r.messages.join(' · '))}</div>` : ''}</td>
+      <td style="white-space:nowrap">${r.can_fix ? `<button class="btn sm" data-txfix="${r.id}">Correct the details</button> ` : ''}${r.can_resend ? `<button class="btn sm" data-txsend="${r.id}">Send again</button> ` : ''}${['CLEARED', 'WARNING'].includes(r.state) ? `<button class="btn sm" data-tx="${r.id}">View</button> ` : ''}${r.xml ? `<a class="btn sm ghost" href="/api/pos/zatca/companies/${r.id}/xml">XML</a>` : ''}</td></tr>`).join('')}</tbody></table></div>${sold.length >= 200 ? '<div class="card-b muted">Showing the latest 200.</div>' : ''}`
+      : '<div class="empty">No sales to companies yet.</div>'}</div>`;
   const warn = (o.missing.length ? `<div class="card"><div class="card-h"><h2>Invoices that never arrived</h2></div><div class="card-b"><div class="muted">These tills signed more invoices than the ERP received. Open the POS on the iPad and press “Send now”. ZATCA needs every one.</div>
       ${o.missing.map((m) => `<div><span data-noi18n>${esc(m.branch_name)} · ${esc(m.letter)}</span>: <b class="neg" data-noi18n>${m.n}</b></div>`).join('')}</div></div>` : '')
     + (o.names.count ? `<div class="card"><div class="card-h"><h2>Items with no Arabic name</h2></div><div class="card-b"><div class="muted">ZATCA wants the name of each item on the invoice in Arabic. Until these have one, the till writes the Arabic word for “item” and the English name.</div>
       <div data-noi18n>${esc(o.names.first.join(', '))}${o.names.count > o.names.first.length ? ` +${o.names.count - o.names.first.length}` : ''}</div></div></div>` : '');
-  const archive = `<form class="card card-b stack" id="zatca-a"><h2 style="margin:0">Archive</h2><span class="muted">The signed invoices of a period, one file each under ZATCA’s file names. The law asks you to keep them at least 6 years; the ERP never deletes them.</span>
+  const archive = `<form class="card card-b stack" id="zatca-a"><h2 style="margin:0">Archive</h2><span class="muted">The signed invoices of a period, one file each under ZATCA’s file names. The law asks you to keep them at least 6 years; the ERP never deletes them.</span> <span class="muted">The till sales to companies of a branch are in it. The other invoices to companies are in it only with all branches.</span>
     <div class="form-grid"><label class="f">Branch<select class="input" name="branch_id"><option value="">All branches</option>${o.branches.map((b) => opt(b.id, b.branch_name)).join('')}</select></label>
       <label class="f">From<input class="input" type="date" name="from" value="${state.me.today.slice(0, 8)}01" max="${state.me.today}" required></label><label class="f">To<input class="input" type="date" name="to" value="${state.me.today}" max="${state.me.today}" required></label></div>
     <div class="row"><div id="zatca-files" class="row"></div><div class="grow"></div><button class="btn">Prepare the files</button></div></form>`;
-  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details as ZATCA wants them (name and address in Arabic, a commercial registration number of 10 digits) before linking a till.</b></div>'}${warn}${form}${units}
-    <div class="card"><div class="card-h"><h2>Invoices from the tills</h2></div><div class="card-b">${filters}</div>${rows}</div>${archive}</div>`;
+  main.innerHTML = top + `<div class="stack">${o.complete ? '' : '<div class="card card-b"><b>Fill in the company’s tax details as ZATCA wants them (name and address in Arabic, a commercial registration number of 10 digits) before linking a till.</b></div>'}${warn}${form}${company}${units}
+    <div class="card"><div class="card-h"><h2>Invoices from the tills</h2></div><div class="card-b">${filters}</div>${rows}</div>${companies}${archive}</div>`;
   const f = $('#zatca-f', main), forms = guardForms(f);
   f.onsubmit = async (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f));
     const real = v.env === 'production' && st.env !== 'production';
     if ((real || (st.vat_number && (v.env !== st.env || v.vat_number.trim() !== st.vat_number))) && !await modal(real
-      ? { title: 'Start sending real invoices?', body: 'From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till is unlinked now and links again with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.', ok: 'Use production', okClass: 'danger' }
-      : { title: 'Unlink every till from ZATCA?', body: `<p>Changing the environment or the VAT number unlinks every till from ZATCA. Each till then links again with a new one-time code.</p>${v.env !== st.env ? '<p>Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.</p>' : ''}`, ok: 'Save', okClass: 'danger' })) return;
+      ? { title: 'Start sending real invoices?', body: 'From now on each till that is linked reports its sales to ZATCA as real tax invoices. Every till and the invoices to companies are unlinked now and linked again, each with a code from the Fatoora portal. The test invoices are kept and never sent as real ones.', ok: 'Use production', okClass: 'danger' }
+      : { title: 'Unlink from ZATCA?', body: `<p>Changing the environment or the VAT number unlinks every till and the invoices to companies from ZATCA. Each is then linked again with a new one-time code.</p>${v.env !== st.env ? '<p>Invoices of the old environment that ZATCA has not accepted are kept and not sent any more.</p>' : ''}`, ok: 'Save', okClass: 'danger' })) return;
     busy($('button', f), async () => { await api('PUT', '/api/pos/zatca/settings', v); forms.saved(f); toast('Saved'); router(); });
   };
+  $('#zatca-link', main).onclick = () => formModal({ title: 'Link the invoices to companies to ZATCA', ok: 'Link to ZATCA',
+    note: `<div class="note"><span>Open the Fatoora portal, choose “Onboard new solution unit” and make a one-time code. Type it here within the hour.</span>${st.env === 'sandbox' ? ' <span>In the sandbox the code is 123345.</span>' : ''}${st.env === 'production' ? '<div><b>From then on ZATCA must accept every new invoice to a company, and it counts for tax.</b></div>' : ''}</div>`,
+    fields: [{ name: 'otp', label: 'One-time code (6 digits)', required: true, attrs: 'inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off"' }],
+    save: async (v) => { await api('POST', '/api/pos/zatca/company/link', v); toast('Linked to ZATCA'); reloadKeeping(); } });
   const a = $('#zatca-a', main);
   a.oninput = () => { $('#zatca-files', a).innerHTML = ''; }; // the links below belong to the period they were made for
   a.onsubmit = (e) => {
@@ -283,6 +317,10 @@ async function posZatca(main, q, top) {
     });
   };
   main.onclick = async (e) => {
+    const again = e.target.closest('button[data-txsend]');
+    if (again) return busy(again, async () => { await api('POST', `/api/pos/zatca/companies/${again.dataset.txsend}/send`); toast('Sent to ZATCA'); reloadKeeping(); });
+    const x = e.target.closest('button[data-tx],button[data-txfix]');
+    if (x) return busy(x, () => (x.dataset.tx ? txOpen(x.dataset.tx) : txFix(x.dataset.txfix)));
     const n = e.target.closest('button[data-reissue]');
     if (n) {
       if (await modal({ title: 'Issue this invoice again?', body: `<p><b data-noi18n>${esc(n.dataset.no)}</b></p><p>Correct what ZATCA refused first, for example the company’s tax details above. The till then makes a new invoice with a new number for the same sale, the next time it reaches the ERP. The refused one is kept.</p>`, ok: 'Issue again' }))

@@ -165,6 +165,22 @@ H("account", "*", {
     ["After a change you are signed out on your other devices.","بعد التغيير يُسجَّل خروجك من أجهزتك الأخرى."]
   ],
 });
+H("branch-invoices", "ACCOUNTANT CFO ADMIN HR_MANAGER", {
+  title: ["Branch Invoices","فواتير الفروع"],
+  what: ["Supplier invoices photographed at the branches, the suppliers’ statements matched against them, and the problems accounts and HR settle together.","فواتير الموردين المصوَّرة في الفروع، وكشوف الموردين مطابَقة معها، والمشكلات التي تسوّيها المحاسبة والموارد البشرية معًا."],
+  steps: [
+    ["**Suppliers & rules** first: which supplier delivers to which branch, how many invoices a day and on which weekdays. Until a rule exists, no order is held up.","**الموردون والقواعد** أولًا: أي مورد يورّد لأي فرع، وكم فاتورة في اليوم وفي أي أيام الأسبوع. ما لم توجد قاعدة لا يتوقف أي طلب."],
+    ["**Invoices** lists the photos by date, branch and supplier. **Check / edit** opens the photo to confirm or correct the number and total; **Excel** gives the list for the VAT schedule.","**الفواتير** تعرض الصور حسب التاريخ والفرع والمورد. **تدقيق / تعديل** يفتح الصورة لتأكيد الرقم والإجمالي أو تصحيحهما؛ و**إكسل** يعطي القائمة لجدول الضريبة."],
+    ["**Statements**: choose the supplier and the period, upload the statement (Excel or CSV) or paste its lines, check the columns, then **Import and match**.","**الكشوف**: اختر المورد والفترة، ارفع الكشف (إكسل أو CSV) أو الصق بنوده، راجع الأعمدة، ثم **استيراد ومطابقة**.","#bisf"],
+    ["Each line comes out **Agrees**, **Amount differs**, **No photo** or **Listed twice**; the photos the statement lacks are listed under it.","يخرج كل بند **مطابق** أو **المبلغ مختلف** أو **لا توجد صورة** أو **مكرر**؛ والصور التي يفتقدها الكشف تُدرج تحته."],
+    ["**Problems**: branches that uploaded fewer or more invoices than expected (checked every morning for the day before) and statement lines to settle. **Settle** records what was done.","**المشكلات**: فروع رفعت فواتير أقل أو أكثر من المتوقع (يُفحص كل صباح عن اليوم السابق) وبنود كشف للتسوية. **تسوية** تسجّل ما تم."],
+    ["**Month board** shows every branch’s expected and uploaded invoices for the month.","**لوحة الشهر** تعرض فواتير كل فرع المتوقعة والمرفوعة في الشهر."]
+  ],
+  tips: [
+    ["Only the accountant or the CFO sets rules and imports statements; HR settles problems with them.","المحاسب أو المدير المالي وحده يضع القواعد ويستورد الكشوف؛ وتسوّي الموارد البشرية المشكلات معهم."],
+    ["A statement line without an invoice number is matched by the same amount in the same branch on the same day.","بند الكشف بلا رقم فاتورة يُطابَق بالمبلغ نفسه في الفرع نفسه في اليوم نفسه."]
+  ],
+});
 H("assets/:id", "BRANCH WAREHOUSE_MANAGER DRIVER EMPLOYEE HR_MANAGER CASH_COLLECTOR MARKETING GR_OFFICER", {
   title: ["Report a problem with equipment","الإبلاغ عن مشكلة في معدة"],
   what: ["Scanning the QR label on a vehicle or piece of equipment opens this page. It shows what it is, where it belongs, whether it works and whether a problem is already reported, and lets you ask maintenance to fix it.","مسح ملصق QR على مركبة أو معدة يفتح هذه الصفحة. تعرض ما هي، وأين مكانها، وهل تعمل، وهل سبق الإبلاغ عن مشكلة فيها، وتتيح لك طلب إصلاحها من الصيانة."],
@@ -405,6 +421,7 @@ H("hr/requests", "*", {
   ],
   tips: [
     ["Nobody can approve their own request.","لا أحد يعتمد طلبه بنفسه."],
+    ["When an advance is paid out, HR says whether by bank transfer or cash, and from which bank account or petty cash box; the books and the box follow.","عند صرف السلفة تحدد الموارد البشرية هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة؛ وتتبعها الدفاتر والصندوق."],
     ["When the manager has left or has no login, HR can decide straight away.","إذا غادر المدير أو ليس له حساب دخول، تقرر الموارد البشرية مباشرة."]
   ],
 });
@@ -426,7 +443,7 @@ H("hr/people/:id", "HR_MANAGER", {
     ["**Edit the file** changes details, contract, direct manager, usual hours and IBAN.","**تعديل الملف** يغيّر البيانات والعقد والمدير المباشر والدوام المعتاد والآيبان."],
     ["**Change pay** adds a new pay from a date. If it starts in the middle of a month, each part of the month is paid at its own rate.","**تغيير الراتب** يضيف راتبًا جديدًا من تاريخ. إذا بدأ في منتصف الشهر يُحسب كل جزء من الشهر براتبه."],
     ["**Make an employee login** gives a username and a temporary password. A manager who already signs in uses **Link an existing login**.","**إنشاء حساب دخول للموظف** يعطي اسم مستخدم وكلمة مرور مؤقتة. المدير الذي لديه حساب يُستخدم له **ربط حساب موجود**."],
-    ["When the person leaves, press **Final settlement**. The CFO approves it.","عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي."]
+    ["When the person leaves, press **Final settlement**. The CFO approves it. When it is paid, say whether by bank transfer or cash, and from which bank account or petty cash box.","عند المغادرة اضغط **المخالصة النهائية**. يعتمدها المدير المالي. وعند صرفها حدد هل كان بالتحويل أم نقدًا، ومن أي حساب بنكي أو صندوق عهدة."]
   ],
   tips: [
     ["Each person has one login.","لكل موظف حساب دخول واحد."]
@@ -513,7 +530,7 @@ H("hr/payroll", "HR_MANAGER", {
     ["Under **Lateness**, choose for each late person whether it is taken from their pay (**Deduct** or **Don't deduct**, or for everyone at once). Until you choose, the starting choice in HR Settings applies.","تحت **التأخير** اختر لكل متأخر هل يُخصم من راتبه (**خصم** أو **لا تخصم**، أو للجميع دفعة واحدة). إلى أن تختار، يسري الخيار الافتراضي في إعدادات الموارد البشرية."],
     ["Add bonuses and deductions one by one, or paste them all with **Add many from Excel**: staff number, amount, reason.","أضف المكافآت والخصومات واحدة واحدة، أو الصقها كلها من **إضافة عدة بنود من Excel**: الرقم الوظيفي، المبلغ، السبب."],
     ["Read **To look at** and **What changed since** last month, then press **Send to the CFO**. You can take it back until it is approved.","اقرأ **للمراجعة** و**ما الذي تغيّر منذ** الشهر الماضي، ثم اضغط **إرسال إلى المدير المالي**. يمكنك استعادته قبل الاعتماد."],
-    ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك."]
+    ["You get a message when the CFO approves. Press **Download the bank file**, upload it to the bank and Mudad, and press **Mark paid** when the bank has paid, choosing the bank account it was paid from.","تصلك رسالة عند اعتماد المدير المالي. اضغط **تنزيل ملف البنك**، وارفعه إلى البنك ومُدد، ثم اضغط **تسجيل الصرف** بعد صرف البنك مع اختيار الحساب البنكي الذي صُرف منه."]
   ],
   tips: [
     ["Before the first real payroll, press **Try the bank file first**: a file with two or three people and SAR 1 each, in the real layout, for the bank to check. It is not a payroll and must not go to Mudad.","قبل أول مسير رواتب حقيقي اضغط **جرّب ملف البنك أولًا**: ملف بموظفَين أو ثلاثة وريال واحد لكل منهم بالتنسيق الحقيقي ليتحقق منه البنك. ليس مسير رواتب ولا يُرفع إلى مُدد."],
@@ -643,8 +660,9 @@ H("sign", "*", {
     ["**Waiting for my signature** lists the documents others sent you. Open one to sign it.","**بانتظار توقيعي** تعرض المستندات التي أرسلها لك الآخرون. افتح أحدها لتوقيعه."]
   ],
   tips: [
-    ["Only the person who uploaded a document and the people asked to sign it can open it. The administrator sees all documents.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه، ويرى مدير النظام كل المستندات."],
-    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."]
+    ["Only the person who uploaded a document and the people asked to sign it can open it; nobody else, the administrator included. The administrator can still cancel a document by its link, with a reason, when asked.","لا يفتح المستند إلا من رفعه ومن طُلب منهم توقيعه؛ ولا أحد غيرهم، ولا مدير النظام. ويستطيع مدير النظام إلغاء مستند من رابطه مع ذكر السبب عند الطلب."],
+    ["A file is at most 3 MB. A photo of a paper works as well as a PDF.","حجم الملف 3 ميغابايت كحد أقصى. صورة الورقة تعمل مثل ملف PDF."],
+    ["The administrator keeps the **Company stamps**: a PNG picture with a see-through background, and the list of people who may place it. Each placing is recorded like a signature.","يحتفظ المدير بـ**أختام الشركة**: صورة PNG بخلفية شفافة وقائمة من يحق لهم وضعها. ويُسجَّل كل وضع للختم كما يُسجَّل التوقيع."]
   ],
 });
 H("sign/:id", "*", {
@@ -652,6 +670,7 @@ H("sign/:id", "*", {
   what: ["The pages of the document with the signatures already on them. You place yours, move it where it belongs and save.","صفحات المستند مع التوقيعات الموجودة عليها. تضع توقيعك وتحرّكه إلى مكانه ثم تحفظ."],
   steps: [
     ["Press **Add my signature**. It appears in the middle of the page: drag it where it belongs, and pull the red corner to make it bigger or smaller.","اضغط **إضافة توقيعي**. يظهر في وسط الصفحة: اسحبه إلى مكانه، واسحب الزاوية الحمراء لتكبيره أو تصغيره."],
+    ["**Add the company stamp** places the company stamp, if the administrator allowed you to use it. It is moved and sized the same way.","**إضافة ختم الشركة** يضع ختم الشركة إن سمح لك المدير باستخدامه، ويُحرَّك ويُكبَّر بالطريقة نفسها."],
     ["**Add the date** and **Add my name** put a stamp beside it. Each can be moved the same way.","**إضافة التاريخ** و**إضافة اسمي** يضعان ختمًا بجانبه، ويمكن تحريك كل منهما بالطريقة نفسها."],
     ["Press **Save**. From then on the signature is part of the record and cannot be moved or removed.","اضغط **حفظ**. بعدها يصبح التوقيع جزءًا من السجل ولا يمكن تحريكه أو إزالته."],
     ["The person who uploaded the document presses **Mark as finished** when everyone has signed. **Download the signed PDF** gives the copy with every signature on it.","من رفع المستند يضغط **إنهاء المستند** عندما يوقّع الجميع. **تنزيل PDF الموقّع** يعطي النسخة بكل التوقيعات."]
@@ -669,7 +688,7 @@ H("panel", "*", {
     ["Type in **Search applications and screens** to find an application or any screen of yours by name. Press Enter to open the first result. On a keyboard, **/** puts you in the box.","اكتب في **ابحث في التطبيقات والشاشات** لتجد تطبيقًا أو أي شاشة من شاشاتك بالاسم. اضغط Enter لفتح أول نتيجة. وعلى لوحة المفاتيح، **/** ينقلك إلى المربع.","#lx-q"],
     ["Administrator and CFO: **Fix First** lists what needs action, the most urgent first. **Act now** is already late or broken, **Waiting for you** waits for a decision or happened yesterday, and **Coming up** falls due soon. Tap a line to open the screen where the work is done; the line goes away when it is done there, and yesterday’s missed checklists stay until the next day. A till closing that nobody reviewed is listed for 14 days. **Show all** opens the lines after the first five.","لمدير النظام والمدير المالي: **ابدأ بهذا** تعرض ما يحتاج إجراءً، والأكثر إلحاحًا أولًا. **عاجل الآن** أمر متأخر أو متعطل، و**بانتظارك** أمر ينتظر قرارًا أو حدث أمس، و**القادم** أمر يستحق قريبًا. اضغط أي سطر لفتح الشاشة التي يُنجز فيها العمل، ويختفي السطر عند إنجازه هناك، وتبقى قوائم التحقق الفائتة أمس حتى اليوم التالي. ويبقى إغلاق جهاز البيع الذي لم يراجعه أحد 14 يومًا. و**عرض الكل** يفتح ما بعد الأسطر الخمسة الأولى.","#lx-ff"],
     ["Under **Applications**, each card is one part of the system (for example **Inventory** or **Payments**). Tap a card to open it. You only see the applications your account is allowed to use.","تحت **التطبيقات**، كل بطاقة هي جزء من النظام (مثل **المخزون** أو **المدفوعات**). اضغط البطاقة لفتحها. وترى فقط التطبيقات المسموح بها لحسابك.",".lx-grid"],
-    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance) has sections: the button at the start of the row changes section.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية) له أقسام: الزر في أول الصف يغيّر القسم.","#nav"],
+    ["Inside an application, the row under the top bar lists its screens as tabs. Screens that do not fit are under **More**. A long application (Finance, Payments) has pages: the buttons at the start of the row change page.","داخل التطبيق، يعرض الصف تحت الشريط العلوي شاشاته كتبويبات. والشاشات التي لا يتسع لها الصف تجدها تحت **أكثر**. والتطبيق الطويل (المالية، المدفوعات) له صفحات: الأزرار في أول الصف تنتقل بين الصفحات.","#nav"],
     ["The name of the open application in the top bar is a menu: use it to change to another application, or choose **All applications** to come back here. The logo also brings you back here.","اسم التطبيق المفتوح في الشريط العلوي قائمة: استخدمها للانتقال إلى تطبيق آخر، أو اختر **كل التطبيقات** للعودة إلى هنا. والشعار يعيدك إلى هنا أيضًا.","#app-btn"],
     ["**Search** in the top bar (or Ctrl K on a keyboard) finds any screen from anywhere. Before you type, it lists your favourites and the screens you opened recently.","**بحث** في الشريط العلوي (أو Ctrl K في لوحة المفاتيح) يجد أي شاشة من أي مكان. وقبل أن تكتب، يعرض مفضلتك والشاشات التي فتحتها مؤخرًا.","#quick1"],
     ["To keep a screen under **Favourites** here, open it and tap the **star** next to its name in the top bar. Tap the star again to remove it.","لتبقى شاشة تحت **المفضلة** هنا، افتحها واضغط **النجمة** بجانب اسمها في الشريط العلوي. اضغط النجمة مرة أخرى لإزالتها."],

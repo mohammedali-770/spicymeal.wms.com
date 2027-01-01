@@ -2,6 +2,9 @@
 // public/pos.js): the iPads of each branch with their linking codes, the cashiers with their 4-digit PINs, what the
 // tills offer on top of the menu, and the ZATCA e-invoice link (sandbox or simulation only). Pure functions only.
 
+import type { PosBuyer } from './pos-core';
+import type { TaxState } from './tax-core';
+
 // ── tills (GET /api/pos/tills) ──
 export interface PosTill { id: number; branch_name: string; letter: string; name: string; training: boolean | number; paired: boolean | number; paired_at: string | null;
   code_waiting: boolean | number; last_seen_at: string | null; active: boolean | number }
@@ -101,9 +104,14 @@ export interface ZatcaSettings { env: string; vat_number: string; crn: string; n
 export interface ZatcaOverview { settings: Partial<ZatcaSettings>; complete: boolean; envs: string[]; counts: Record<string, number>;
   units: { id: number; branch_name: string; letter: string; name: string; training: boolean | number; status: string; onboarded_at: string | null; cert_ends_at?: string | null }[];
   // missing on a server from before these were added
+  company?: { status: string; linked_at: string | null; cert_ends_at: string | null; counts: Record<string, number> }; // the ERP's own unit: invoices to companies
   branches?: { id: number; branch_name: string }[]; missing?: { terminal_id: number; letter: string; branch_name: string; n: number }[]; names?: { count: number; first: string[] } }
 export interface ZatcaInvoice { id: number; number: string | null; icv: number; kind: string; branch_name: string; letter: string; received_at: string; status: string; result: { messages?: string[] } | null;
   issued_at?: string | null; problem?: string | null; reissue_at?: string | null; replaced_by_number?: string | null; old_env?: boolean; till_ready?: boolean }
+/** A tax invoice (or its credit note) of a till sale to a company, made by the ERP (tax-core.ts has the words of its state). */
+export interface TillTax { id: number; kind: 'INVOICE' | 'CREDIT'; number: string; state: TaxState; test: boolean; problem: string | null; messages: string[]; can_fix: boolean; can_resend?: boolean; xml: boolean;
+  order_no: string; branch_name: string; sold_at: string; total_h: number; buyer_name: string; buyer_vat: string }
+export interface TillTaxOne extends TillTax { buyer: PosBuyer; html: string | null }
 /** What can be done with an invoice: one ZATCA refused is issued again by its till, one not sent is sent again as it is, one signed for another ZATCA environment is left alone. */
 export const zatcaNext = (x: ZatcaInvoice): 'retry' | 'reissue' | 'asked' | 'replaced' | 'old' | null =>
   x.old_env && !x.replaced_by_number && ['PENDING', 'FAILED', 'REJECTED'].includes(x.status) ? 'old' : x.status === 'FAILED' ? 'retry' : x.status !== 'REJECTED' ? null : x.replaced_by_number ? 'replaced' : x.reissue_at ? 'asked' : 'reissue';

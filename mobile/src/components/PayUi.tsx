@@ -72,8 +72,8 @@ export function FilesCard({ files, canEdit, kinds, owner, ask }: { files: FinFil
 
 // Sends an entry. When the server answers "this looks like a duplicate", the sheet turns into the duplicate warning:
 // the CFO may save anyway with an explanation, everyone else is told nothing was saved.
-export async function sendDupAware(method: 'POST' | 'PUT', path: string, body: object, ask: Ask, done: string, t: (p: string) => string) {
-  try { await api(method, path, body); } catch (e) {
+export async function sendDupAware<R = unknown>(method: 'POST' | 'PUT', path: string, body: object, ask: Ask, done: string, t: (p: string) => string) {
+  try { return await api<R>(method, path, body); } catch (e) {
     const d = e instanceof ApiError ? e.data as { duplicate?: boolean; can_override?: boolean; duplicates?: { what: string; detail: string }[] } : {};
     if (!d.duplicate) throw e;
     const found = [t((e as Error).message), ...(d.duplicates ?? []).map((x) => `• ${x.what} — ${x.detail}`)].join('\n');

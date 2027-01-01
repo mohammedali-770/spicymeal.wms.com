@@ -2,7 +2,7 @@
 /* Bank statement: import a statement file, match what the bank paid to the recorded payments, reconcile the month.
    Nothing here talks to a bank — the file is read in this browser and only the mapped cells are sent to the server. */
 
-const BK_STATUS = { UNMATCHED: ['To match', 'b-SUBMITTED'], PARTLY: ['Partly matched', 'b-ACCEPTED'], MATCHED: ['Matched', 'b-RECEIVED'], ASIDE: ['Set aside', 'b-DRAFT'], MONEY_IN: ['Money in', 'b-DRAFT'], VOID: ['Voided', 'b-REJECTED'] };
+const BK_STATUS = { UNMATCHED: ['To match', 'b-SUBMITTED'], PARTLY: ['Partly matched', 'b-ACCEPTED'], MATCHED: ['Matched', 'b-RECEIVED'], ASIDE: ['Set aside', 'b-DRAFT'], MONEY_IN: ['Money in', 'b-DRAFT'], TRANSFER: ['Between our accounts', 'b-DONE'], VOID: ['Voided', 'b-REJECTED'] };
 const bkBadge = (l) => `<span class="badge ${BK_STATUS[l.status][1]}">${BK_STATUS[l.status][0]}</span>`;
 const bkAccount = (a) => `${a.name}${a.bank_name ? ' · ' + a.bank_name : ''}${a.last4 ? ' · …' + a.last4 : ''}`;
 const bkNav = (except) => [['#/bank', 'Bank lines'], ['#/bank/reconciliation', 'Reconciliation'], ['#/bank/imports', 'Import history'], ['#/bank/accounts', 'Bank accounts']].filter(([h]) => h !== except).map(([h, l]) => `<a class="btn" href="${h}">${l}</a>`).join('');
@@ -24,9 +24,11 @@ async function BankLines(main, _p, query) {
       <a class="card tile money-t ${t.to_match ? 'hot' : ''}" href="#/bank?${qs({ account_id: acc, view: 'TO_MATCH' })}"><div class="v">${sar(t.to_match_h)}</div><div class="l"><span>Still to match</span> · <span data-noi18n>${t.to_match}</span></div></a>
       <div class="card tile money-t"><div class="v">${sar(t.matched_h)}</div><div class="l">Matched to payments (SAR)</div></div>
       <div class="card tile money-t"><div class="v">${sar(t.aside_h)}</div><div class="l">Set aside (SAR)</div></div>
-      <div class="card tile money-t"><div class="v">${sar(t.credit_h)}</div><div class="l">Money in (SAR)</div></div></div>
+      <div class="card tile money-t"><div class="v">${sar(t.credit_h)}</div><div class="l">Money in (SAR)</div></div>
+      <a class="card tile money-t" href="#/bank?${qs({ account_id: acc, view: 'TRANSFER' })}"><div class="v">${sar(t.transfer_h)}</div><div class="l"><span>Between our accounts</span> · <span data-noi18n>${t.transfer}</span></div></a></div>
+    ${r.can_edit && r.accounts.length > 1 ? `<div class="row no-print" style="flex-wrap:wrap"><div class="muted grow">A transfer from one of our accounts to another is paired by itself when both statements are here: by the bank’s reference, or by amount and day when the bank calls both lines a transfer.</div><button class="btn" id="bltr">Find transfers between our accounts</button></div>` : ''}
     ${filterForm('bf', `${r.accounts.length > 1 ? `<label class="f">Bank account<select class="input" name="account_id" data-noi18n>${r.accounts.map((a) => opt(a.id, bkAccount(a), acc)).join('')}</select></label>` : `<input type="hidden" name="account_id" value="${acc}">`}
-      <label class="f">Show<select class="input" name="view">${opt('TO_MATCH', 'Still to match', view)}${opt('MATCHED', 'Matched', view)}${opt('ASIDE', 'Set aside', view)}${opt('MONEY_IN', 'Money in', view)}${opt('VOID', 'Voided', view)}${opt('ALL', 'All', view)}</select></label>
+      <label class="f">Show<select class="input" name="view">${opt('TO_MATCH', 'Still to match', view)}${opt('MATCHED', 'Matched', view)}${opt('ASIDE', 'Set aside', view)}${opt('MONEY_IN', 'Money in', view)}${opt('TRANSFER', 'Between our accounts', view)}${opt('VOID', 'Voided', view)}${opt('ALL', 'All', view)}</select></label>
       <label class="f">From<input class="input" type="date" name="from" value="${esc(query.from || '')}"></label><label class="f">To<input class="input" type="date" name="to" value="${esc(query.to || '')}"></label>
       <label class="f">Search<input class="input" name="search" value="${esc(query.search || '')}" maxlength="80"></label>`)}
     <div class="card">${r.rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Bank line</th><th>Description</th><th>Reference</th><th class="num">Out (SAR)</th><th class="num">In (SAR)</th><th class="num">Still to match (SAR)</th><th>Status</th></tr></thead><tbody>
@@ -39,6 +41,8 @@ async function BankLines(main, _p, query) {
   clickRows(main);
   wireExport(main, `bank-lines-${r.today}`, () => [{ name: 'Bank lines', header: ['Bank line', 'Date', 'Description', 'Beneficiary', 'Reference', 'Out SAR', 'In SAR', 'Matched SAR', 'Still to match SAR', 'Status', 'Set aside because'],
     rows: r.rows.map((l) => [l.code, l.txn_date, l.description, l.beneficiary || '', l.reference || '', l.direction === 'DEBIT' ? sarNum(l.amount_h) : '', l.direction === 'CREDIT' ? sarNum(l.amount_h) : '', sarNum(l.matched_h), sarNum(l.available_h), BK_STATUS[l.status][0], l.aside_reason || '']) }]);
+  const tr = $('#bltr', main);
+  if (tr) tr.onclick = () => busy(tr, async () => { const x = await api('POST', '/api/bank/transfers/find'); toast(x.paired ? `${x.paired} transfer(s) paired` : 'No new transfer found: the other side is not on a statement yet, or two lines fit and a person must choose'); router(); });
   const add = $('#bladd', main);
   if (add) add.onclick = async () => {
     let line = null;
@@ -55,13 +59,16 @@ async function BankLines(main, _p, query) {
 // ───────────────────────── one line: match, set aside, void ─────────────────────────
 const BK_KIND = { PAYMENT: ['Payment already recorded', 'b-RECEIVED'], DUE: ['Due payment', 'b-SUBMITTED'], NEEDS_INVOICE: ['Invoice not recorded yet', 'b-DRAFT'],
   REQUEST: ['Payment request — approved', 'b-SUBMITTED'], REQUEST_PAID: ['Payment request — already paid', 'b-RECEIVED'],
-  INVOICE: ['Customer invoice', 'b-SUBMITTED'], CUSTOMER: ['All a customer owes', 'b-SUBMITTED'], RECEIPT: ['Money received already recorded', 'b-RECEIVED'] };
+  INVOICE: ['Customer invoice', 'b-SUBMITTED'], CUSTOMER: ['All a customer owes', 'b-SUBMITTED'], RECEIPT: ['Money received already recorded', 'b-RECEIVED'],
+  TRANSFER: ['Transfer between our accounts', 'b-DONE'], GOV_FEE: ['Government fee (GR)', 'b-SUBMITTED'] };
 // one suggestion: its link, what it is, who, and the date shown under it
 const bkSug = (s) => {
   if (s.kind === 'REQUEST' || s.kind === 'REQUEST_PAID') return { href: `#/requests/${s.pr_id}`, code: s.number, what: s.supplier_name !== s.payee ? s.supplier_name : 'Supplier payment', who: s.payee, when: s.kind === 'REQUEST' ? 'approved' : 'paid' };
   if (s.kind === 'INVOICE') return { href: `#/cust-invoices/${s.invoice_ids[0]}`, code: s.number, what: s.einvoice_no ? `e-invoice ${s.einvoice_no}` : 'Customer invoice', who: s.customer_name, when: 'due' };
   if (s.kind === 'CUSTOMER') return { href: `#/customers/${s.customer_id}`, code: s.number, what: 'Oldest first', who: s.customer_name, when: '' };
   if (s.kind === 'RECEIPT') return { href: '#/receivables', code: s.number, what: s.reference || 'Money received', who: s.customer_name, when: 'received' };
+  if (s.kind === 'TRANSFER') return { href: `#/bank/lines/${s.line_id}`, code: s.code, what: s.description.slice(0, 60), who: s.account_name, when: s.direction === 'CREDIT' ? 'arrived' : 'left' };
+  if (s.kind === 'GOV_FEE') return { href: '#/gr/fees', code: s.code, what: `${s.category}: ${s.description}`, who: s.branch_name || '', when: 'paid' };
   return { href: `#/due-payments/${s.occurrence_id}`, code: s.code, what: s.name, who: s.payee, when: s.kind === 'PAYMENT' ? 'paid' : 'due' };
 };
 async function BankLine(main, { id }, query) {
@@ -76,6 +83,9 @@ async function BankLine(main, { id }, query) {
     ${l.closed ? '<div class="note warn">This month of the bank statement is closed. Nothing on this line can be changed until the CFO reopens the month.</div>' : ''}
     ${l.void_at ? `<div class="note warn"><b>Voided.</b> <span data-noi18n>${esc(l.void_by_name || '')} · ${fmtTime(l.void_at)} · ${esc(l.void_reason || '')}</span></div>` : ''}
     ${l.aside_at && !l.void_at ? `<div class="note"><b>Set aside</b> — <span>not one of the recurring payments.</span> <span data-noi18n>${esc(l.aside_by_name || '')} · ${fmtTime(l.aside_at)} · ${esc(l.aside_reason || '')}</span></div>` : ''}
+    ${l.transfer ? `<div class="card card-b"><h3 style="margin:0 0 6px">Transfer between our accounts</h3><div><span>${l.transfer.side === 'OUT' ? 'This money arrived in' : 'This money left'}</span> <b data-noi18n>${esc(l.transfer.other.account_name)}</b> <span>on</span> <span data-noi18n>${fmtDate(l.transfer.other.txn_date)}</span>: <a class="code" href="#/bank/lines/${l.transfer.other.id}" data-noi18n>${esc(l.transfer.other.code)}</a> <span class="muted" data-noi18n>${esc(l.transfer.other.description.slice(0, 80))}</span></div>
+      <div class="muted" style="margin-top:6px"><span>${({ REFERENCE: 'Paired by the bank’s reference', AMOUNT: 'Paired by amount and day: the bank calls both lines a transfer', HAND: 'Paired by hand' })[l.transfer.how]}</span> · <span data-noi18n>${esc(l.transfer.made_by_name || '')} ${fmtTime(l.transfer.made_at)}</span> · <span>one entry in the books, from the one bank account to the other.</span></div>
+      ${l.can_edit ? '<div class="row no-print" style="margin-top:8px"><div class="grow"></div><button class="btn sm" id="untr">Not the same money — undo</button></div>' : ''}</div>` : ''}
     ${acts.length ? `<div class="card card-b row no-print" style="flex-wrap:wrap"><div class="grow"></div>${acts.join('')}</div>` : ''}
     <div class="card card-b"><div class="form-grid">
       ${bkKv('Date', fmtDate(l.txn_date))}
@@ -112,12 +122,13 @@ async function BankLine(main, { id }, query) {
         : `<div class="empty">${l.search ? 'Nothing found.' : out ? 'No suggestion. Search for the payment, or set the line aside if it is not one of the payments here.' : 'No suggestion. Search for the customer, or book the line in Bank Lines to Book if it is not money from a customer.'}</div>`}</div>` : ''}
     ${undone.length ? `<div class="card card-b"><h3 style="margin-top:0">Matches that were undone</h3>${undone.map((m) => `<div class="muted"><span data-noi18n>${esc(m.occ_code)} · ${esc(m.name)} · SAR ${sar(m.amount_h)}</span> — <span data-noi18n>${esc(m.undone_by_name || '')} · ${fmtTime(m.undone_at)} · ${esc(m.undo_reason || '')}</span></div>`).join('')}</div>` : ''}</div>`;
   addHistory(main, 'bank_line', l.id);
-  const send = async (path, body, ok) => { try { const x = await sendDupAware('POST', path, body); if (x) { toast(ok); router(); } } catch (err) { toast(err.message, true); } };
+  const send = async (path, body, ok) => { try { const x = await sendDupAware('POST', path, body); if (x) { toast(x.waiting ? 'Saved. The payment waits for the CFO to confirm it.' : ok); router(); } } catch (err) { toast(err.message, true); } };
   const on = (sel, fn) => { const e = $(sel, main); if (e) e.onclick = fn; };
   on('#aside', async () => { const reason = await modal({ title: 'Set this money aside?', body: `<div><span>SAR</span> <b data-noi18n>${sar(l.available_h)}</b> <span>will be marked as not one of the recurring payments — bank charges, a supplier purchase, a transfer between accounts and the like.</span></div>`, ok: 'Set aside', input: 'What it was for' }); if (reason) send(`/api/bank/lines/${l.id}/aside`, { reason }, 'Set aside'); });
   on('#back', async () => { if (await modal({ title: 'Bring this line back for matching?', body: 'It will wait to be matched again.', ok: 'Bring back' })) send(`/api/bank/lines/${l.id}/aside`, { restore: true }, 'Brought back'); });
   on('#void', async () => { const reason = await modal({ title: 'Void this bank line?', body: 'Use this only for a line that should not be here at all, such as one typed in by mistake. It stays on record as voided.', ok: say('Void', 'إبطال الحركة'), cancel: say('Cancel', 'تراجع'), okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/lines/${l.id}/void`, { reason }, 'Bank line voided'); });
-  $$('[data-undo]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Undo this match?', body: 'Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/matches/${b.dataset.undo}/undo`, { reason }, 'Match undone'); }; });
+  $$('[data-undo]', main).forEach((b) => { b.onclick = async () => { const reason = await modal({ title: 'Undo this match?', body: '<div>Only the link is removed. The payment itself stays recorded — if it was wrong, it is reversed on the due payment.</div><div class="muted" style="margin-top:8px">A payment that was in the books only because of this bank line waits for the CFO again.</div>', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/matches/${b.dataset.undo}/undo`, { reason }, 'Match undone'); }; });
+  on('#untr', async () => { const reason = await modal({ title: 'Undo this pairing?', body: 'Both lines go back to waiting, and the entry in the books is removed.', ok: 'Undo', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/transfers/${l.transfer.id}/undo`, { reason }, 'Pairing undone'); });
   on('#unreq', async () => { const reason = await modal({ title: 'Undo this match?', body: 'Only the link is removed. The payment request stays paid, because the money did leave the bank.', ok: 'Undo the match', okClass: 'danger', input: 'Reason' }); if (reason) send(`/api/bank/lines/${l.id}/unmatch-request`, { reason }, 'Match undone'); });
   $$('[data-unrec]', main).forEach((b) => { b.onclick = async () => {
     const made = b.dataset.made === '1';
@@ -131,6 +142,15 @@ async function BankLine(main, { id }, query) {
         ? `<div class="muted" style="margin-top:8px"><span>The request will be marked paid on</span> <span data-noi18n>${fmtDate(l.txn_date)}</span><span>, from this bank account, with the bank's reference. Its invoices show as paid.</span></div>`
         : '<div class="muted" style="margin-top:8px">The request is already marked paid. This only ties it to the bank line.</div>';
       if (await modal({ title: 'Match to this payment request?', body: `<div data-noi18n><b>${esc(s.number)}</b> · ${esc(s.payee)} · SAR ${sar(s.total_h)}</div>${body}`, ok: 'Match' })) send(`/api/bank/lines/${l.id}/match-request`, { pr_id: s.pr_id }, s.kind === 'REQUEST' ? 'Matched — request marked paid' : 'Matched');
+      return;
+    }
+    if (s.kind === 'TRANSFER') {
+      const o = out ? { out_line_id: l.id, in_line_id: s.line_id } : { out_line_id: s.line_id, in_line_id: l.id };
+      if (await modal({ title: 'The same money, moved between our accounts?', body: `<div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.account_name)} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date)}</div><div class="muted" style="margin-top:8px">Both lines are finished, and the books get one entry: from the one bank account to the other.</div>`, ok: 'Pair them' })) send('/api/bank/transfers', o, 'Paired');
+      return;
+    }
+    if (s.kind === 'GOV_FEE') {
+      if (await modal({ title: 'This line paid this government fee?', body: `<div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.category)} · ${esc(s.description)} · SAR ${sar(s.amount_h)} · ${fmtDate(s.date)}</div><div class="muted" style="margin-top:8px">The fee is posted to the books as paid from this bank account, and the line is finished.</div>`, ok: 'Match' })) send(`/api/bank/lines/${l.id}/match-fee`, { fee_id: s.fee_id }, 'Matched — fee posted');
       return;
     }
     if (s.kind === 'RECEIPT') {
@@ -148,10 +168,11 @@ async function BankLine(main, { id }, query) {
       if (await modal({ title: 'Match to this payment?', body: `<div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.name)} · SAR ${sar(s.amount_h)} · ${fmtDate(s.paid_date)}</div><div class="muted" style="margin-top:8px">The payment is already recorded. This only links it to the bank line.</div>`, ok: 'Match' })) send(`/api/bank/lines/${l.id}/match`, { payment_id: s.payment_id }, 'Matched');
       return;
     }
+    let saved = null;
     const val = await formModal({ title: 'Match and record the payment', ok: 'Match', note: `<div style="margin-bottom:10px"><div data-noi18n><b>${esc(s.code)}</b> · ${esc(s.name)} · ${esc(s.payee || '')}</div><div class="muted"><span>A payment dated</span> <span data-noi18n>${fmtDate(l.txn_date)}</span> <span>will be recorded on this due payment.</span></div></div>`,
       fields: [{ name: 'amount', label: 'Amount (SAR)', value: sarIn(s.amount_h), required: true, attrs: 'inputmode="decimal"' }, { name: 'still', label: 'Still to pay on the due payment (SAR)', value: sarIn(s.outstanding_h), attrs: 'readonly tabindex="-1"' }],
-      save: async (v) => ((await sendDupAware('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount })) ? undefined : false) });
-    if (val) { toast('Matched — payment recorded'); router(); }
+      save: async (v) => { saved = await sendDupAware('POST', `/api/bank/lines/${l.id}/match`, { occurrence_id: s.occurrence_id, amount: v.amount }); return saved ? undefined : false; } });
+    if (val) { toast(saved?.waiting ? 'Saved. The payment waits for the CFO to confirm it.' : 'Matched — payment recorded'); router(); }
   }; });
   const sf = $('#sf', main);
   if (sf) sf.onsubmit = (e) => { e.preventDefault(); location.hash = `#/bank/lines/${l.id}?` + qs({ search: new FormData(sf).get('search').trim() }); };

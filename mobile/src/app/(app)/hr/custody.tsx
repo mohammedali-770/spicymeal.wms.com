@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { ShareCsv } from '@/components/BooksUi';
 import { FormSheet, type SheetSpec } from '@/components/FormSheet';
-import { custodySheet } from '@/components/HrCustody';
+import { openCustody } from '@/components/HrCustody';
 import { Line } from '@/components/MaintRegUi';
 import { Failed, os } from '@/components/OrdersUi';
 import { Stat, Stats } from '@/components/StockUi';
@@ -54,7 +54,7 @@ export default function HrCustodyScreen() {
                 <Line title={who(x)} sub={`${x.place ?? '—'} · ${t('Last given')} ${x.given_on ? fmtDate(x.given_on) : '—'}`} onPress={() => open(x)}
                   right={<><T weight="700">{`SAR ${sar(x.held_h)}`}</T>{x.status === 'LEFT' ? <Badge label={t('Has left')} tone="bad" /> : null}</>} />
                 {hrm ? <Button small kind="plain" icon="return-down-back-outline" label={t('Record return')} style={{ alignSelf: 'flex-end' }}
-                  onPress={() => setSheet(custodySheet(t, 'RETURNED', x, x.held_h, today))} /> : null}
+                  onPress={() => openCustody(setSheet, t, 'RETURNED', x, x.held_h, today)} /> : null}
               </View>
             ))}
           </Card>
@@ -63,7 +63,7 @@ export default function HrCustodyScreen() {
               <View key={x.id} style={{ gap: 6 }}>
                 <Line title={who(x)} sub={`${x.place ?? '—'} · ${t('Start date')} ${x.start_date ? fmtDate(x.start_date) : '—'}`} onPress={() => open(x)} />
                 {hrm ? <Button small icon="cash-outline" label={t('Record custody given')} style={{ alignSelf: 'flex-end' }}
-                  onPress={() => setSheet(custodySheet(t, 'GIVEN', x, 0, today, x.start_date))} /> : null}
+                  onPress={() => openCustody(setSheet, t, 'GIVEN', x, 0, today, x.start_date)} /> : null}
               </View>
             ))}
           </Card> : null}

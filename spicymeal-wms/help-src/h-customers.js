@@ -76,7 +76,7 @@ H("company-sales", "ACCOUNTANT", {
     ["Press **Choose the customer**, or **New customer** when the company is not in the list.", "اضغط **اختر العميل**، أو **عميل جديد** إذا لم تكن الشركة في القائمة."],
     ["For cooked meals press **Issue invoice**. For goods the manager records the sale first, and you invoice it in **Direct Sales**.", "للوجبات المطبوخة اضغط **إصدار الفاتورة**. أما البضاعة فيسجّل المدير بيعها أولًا ثم تصدر فاتورتها في **المبيعات المباشرة**."]
   ],
-  tips: [["The invoice of cooked meals moves no warehouse stock. The official e-invoice is still made in the e-invoicing system.", "فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وتبقى الفاتورة الإلكترونية الرسمية في نظام الفوترة الإلكترونية."]],
+  tips: [["The invoice of cooked meals moves no warehouse stock. When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself; otherwise make it in the e-invoicing system.", "فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وعند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا، وإلا فأصدرها من نظام الفوترة الإلكترونية."]],
 });
 H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
   title: ["One company", "شركة واحدة"],

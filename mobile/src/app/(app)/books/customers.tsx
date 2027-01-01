@@ -11,7 +11,7 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Chips, Empty, Failed, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, PageHead, Screen, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
-import { accLabel, AGING, amt, AR_TABS, csvOf, sarNum, type Aging, type CustInvoiceRow, type CustReceipt, type Customer, type Options } from '@/lib/books-core';
+import { accLabel, AGING, amt, AR_TABS, csvOf, sarNum, type Aging, ZI_WORD, type CustInvoiceRow, type CustReceipt, type Customer, type Options } from '@/lib/books-core';
 import { fmtDate } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { sar } from '@/lib/me-core';
@@ -32,7 +32,7 @@ export default function CustomersScreen() {
   const inv = useQuery({ queryKey: ['books', 'ar', 'invoices', open], enabled: tab === 'invoices', placeholderData: keepPreviousData, queryFn: () => api<CustInvoiceRow[]>('GET', `/api/ar/invoices?open=${open ? '1' : ''}`) });
   const rec = useQuery({ queryKey: ['books', 'ar', 'receipts'], enabled: tab === 'receipts', queryFn: () => api<CustReceipt[]>('GET', '/api/ar/receipts') });
   const ag = useQuery({ queryKey: ['books', 'ar', 'aging', on], enabled: tab === 'aging', placeholderData: keepPreviousData, queryFn: () => api<Aging>('GET', `/api/ar/aging?date=${on}`) });
-  const o = useQuery({ queryKey: ['books', 'options'], enabled: acc, queryFn: () => api<Options>('GET', '/api/gl/options') });
+  const o = useQuery({ queryKey: ['books', 'options'], queryFn: () => api<Options>('GET', '/api/gl/options') });
   const cur = { customers: c, invoices: inv, receipts: rec, aging: ag }[tab];
   const reload = () => { void c.refetch(); if (tab !== 'customers') void cur.refetch(); };
   useFocusEffect(useCallback(() => { reload(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,7 +56,7 @@ export default function CustomersScreen() {
             <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push('/books/cust-invoice-new')} />
             {o.data ? <Button small kind="plain" icon="cash-outline" label={t('Money received')} onPress={() => setSheet(receiptSheet(t, lang, o.data, customers, p.customer_id, today))} /> : null}
             <Button small kind="plain" icon="add" label={t('New customer')} onPress={() => setSheet(custSheet(t, null))} />
-          </> : null}
+          </> : cfo ? <Button small icon="document-text-outline" label={t('New invoice')} onPress={() => router.push('/books/cust-invoice-new')} /> : null}
           {cur.data ? <ShareCsv name={`customers-${tab}`} make={csv} /> : null}
         </View>
         <Chips<Tab> items={AR_TABS.map(([k, l]) => [k as Tab, t(l)])} value={tab} onChange={setTab} />
@@ -69,6 +69,7 @@ export default function CustomersScreen() {
                 <View style={[os.row, { flexWrap: 'wrap' }]}>
                   {x.open_invoices ? <Badge label={`${x.open_invoices} ${t('Open invoices')}`} tone="info" /> : null}
                   {x.overdue_h ? <Badge label={`${t('Overdue (SAR)')} ${sar(x.overdue_h)}`} tone="bad" /> : null}
+                  {x.active && x.zatca_missing ? <Badge label={t('Tax details missing')} tone="warn" /> : null}
                   {x.active ? null : <Badge label={t('Not active')} tone="plain" />}
                 </View>
                 {acc ? <View style={os.row}><Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => setSheet(custSheet(t, x))} /></View> : null}
@@ -85,7 +86,8 @@ export default function CustomersScreen() {
                     <T size="sm" muted>{fmtDate(i.invoice_date)}</T>
                     {i.kind === 'INVOICE' && i.due_date ? <T size="sm" weight={i.overdue ? '600' : '400'} color={i.overdue ? color.bad : color.ink3}>{`${t('Due')} ${fmtDate(i.due_date)}`}</T> : null}
                     {i.kind === 'CREDIT' ? <Badge label={t('Credit note')} tone="info" /> : null}
-                    {i.status === 'CANCELLED' ? <Badge label={t('Cancelled')} tone="plain" /> : null}
+                    {i.status === 'CANCELLED' ? <Badge label={t('Cancelled')} tone="plain" /> : i.zatca ? <Badge label={t(ZI_WORD[i.zatca.status]?.[0] ?? i.zatca.status)} tone={ZI_WORD[i.zatca.status]?.[1] ?? 'plain'} /> : null}
+                    {i.status !== 'CANCELLED' && i.zatca?.test ? <Badge label={t('Test')} tone="plain" dot={false} /> : null}
                   </View>
                   {i.open_h ? <T size="sm" weight="600">{`${t('Still owed')} ${sar(i.open_h)}`}</T> : null}
                 </Card>
@@ -123,7 +125,7 @@ export default function CustomersScreen() {
             </> : <Empty icon="checkmark-circle-outline" text={t('No customer owes anything.')} />}
           </>
         ) : null}
-        <T size="xs" muted>{t("These are the company's records and go into the books by themselves. The official e-invoice (ZATCA) comes from the e-invoicing system; keep its number on each invoice.")}</T>
+        <T size="xs" muted>{t((customers.length ? customers[0].zatca_mode : o.data?.zatca) === 'real' ? 'Each invoice goes into the books and to ZATCA by itself. Give it to the customer after ZATCA has accepted it.' : "These are the company's records and go into the books by themselves. The official e-invoice (ZATCA) comes from the e-invoicing system; keep its number on each invoice.")}</T>
       </ScrollView>
       <FormSheet spec={sheet} onClose={() => setSheet(null)} onDone={(msg) => { setSheet(null); reload(); Alert.alert(t(msg)); }} />
     </Screen>

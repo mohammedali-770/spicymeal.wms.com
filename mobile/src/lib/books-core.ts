@@ -26,7 +26,7 @@ export const canBook = (role?: string) => role === 'ACCOUNTANT' || role === 'CFO
 // ── shapes ──
 export interface Acc { id?: number; account_id?: number | null; code?: string; name_en?: string; name_ar?: string | null; type?: string; grp?: string; active?: number; sys_key?: string | null }
 export interface Options { branches: { id: number; branch_code: string; branch_name: string }[]; accounts: (Acc & { id: number })[]; today: string;
-  categories?: { id: number; parent_id: number | null; name_en: string; name_ar: string | null }[]; suppliers?: { id: number; name: string }[] }
+  zatca?: ZiMode; categories?: { id: number; parent_id: number | null; name_en: string; name_ar: string | null }[]; suppliers?: { id: number; name: string }[] }
 export interface Month { month: string; sales_h: number; other_income_h: number; cost_h: number; expenses_h: number; profit_h: number }
 export interface BooksDash {
   today: string; month: string; sales_link: boolean;
@@ -87,7 +87,7 @@ export function booksRoute(href: string, role: string | undefined): NativeRoute 
   if (m) return { pathname: '/books/entry/[id]', params: { id: m[1] } };
   const ci = path.match(/^#\/cust-invoices\/(\d+)$/);
   if (ci) return { pathname: '/books/cust-invoice/[id]', params: { id: ci[1] } };
-  if (path === '#/cust-invoices/new') return role === 'ACCOUNTANT' ? { pathname: '/books/cust-invoice-new', params } : { pathname: '/books/customers', params: { tab: 'invoices' } };
+  if (path === '#/cust-invoices/new') return canBook(role) ? { pathname: '/books/cust-invoice-new', params } : { pathname: '/books/customers', params: { tab: 'invoices' } };
   const cu = path.match(/^#\/customers\/(\d+)$/);
   if (cu) return { pathname: '/books/customer/[id]', params: { ...params, id: cu[1] } };
   const fa = path.match(/^#\/fixed-assets\/(\d+)$/);
@@ -218,12 +218,12 @@ export interface Vat {
 
 // ── petty cash ──
 export const PC_KIND: Record<string, string> = { TOPUP: 'Top-up', EXPENSE: 'Spending', COUNT: 'Cash count', RETURN: 'Money taken back' };
-export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for accounts', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
+export const PC_STATE: Record<string, [string, 'warn' | 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for a second person', 'warn'], POSTED: ['Posted', 'ok'], RETURNED: ['Returned', 'bad'], CANCELLED: ['Cancelled', 'plain'] };
 export const PC_TITLE: Record<string, string> = { EXPENSE: 'Record spending', COUNT: 'Count the box', TOPUP: 'Top up a box', RETURN: 'Take money back' };
 export interface PcBox { id: number; name: string; branch_name: string | null; float_h: number; low_h: number; active: number; balance_h: number; pending: number; pending_h: number; low: boolean; topup_needed_h: number; last_count?: string | null }
 export interface PcMove {
   id: number; code: string; box_id: number; box_name: string; kind: string; move_date: string; amount_h: number; vat_h: number | null; book_h: number | null; status: string; description: string | null;
-  category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by_name: string | null; photos: number;
+  category_en: string | null; category_ar: string | null; receipt_no: string | null; decision_note: string | null; created_by: number | null; created_by_name: string | null; photos: number; hr_ref: string | null;
 }
 // money out of the box shows as a minus
 export const pcSigned = (m: { kind: string; amount_h: number }) => (m.kind === 'EXPENSE' || m.kind === 'RETURN' ? -m.amount_h : m.amount_h);
@@ -232,10 +232,11 @@ export function countGap(m: { kind: string; amount_h: number; book_h: number | n
   if (m.kind !== 'COUNT' || m.book_h == null || m.amount_h === m.book_h) return null;
   return { short: m.amount_h < m.book_h, h: Math.abs(m.amount_h - m.book_h) };
 }
-// what a person may do with a petty cash record (accounts decide and cancel; only the CFO cancels a posted one)
-export function pcCan(m: { status: string; kind: string; photos: number }, role?: string) {
-  const acc = role === 'ACCOUNTANT';
-  return { decide: acc && m.status === 'PENDING', cancel: (acc && (m.status === 'PENDING' || m.status === 'RETURNED')) || (role === 'CFO' && m.status === 'POSTED'),
+// what a person may do with a petty cash record: another accountant or the CFO posts it, never the person who recorded it;
+// only the CFO cancels a posted one, and the cash of an HR record is not cancelled here
+export function pcCan(m: { status: string; kind: string; photos: number; created_by?: number | null; hr_ref?: string | null }, role?: string, me?: number) {
+  const acc = role === 'ACCOUNTANT', cfo = role === 'CFO';
+  return { decide: (acc || cfo) && m.status === 'PENDING' && (me == null || m.created_by !== me), cancel: (acc && (m.status === 'PENDING' || m.status === 'RETURNED')) || (cfo && m.status === 'POSTED' && !m.hr_ref),
     photo: acc && m.kind === 'EXPENSE' && m.status !== 'CANCELLED' && m.photos < 3 };
 }
 
@@ -257,14 +258,18 @@ export interface FaDetail extends FaAsset { schedule: { month: string; amount_h:
 export const AR_TABS: [string, string][] = [['customers', 'Customers'], ['invoices', 'Invoices'], ['receipts', 'Money received'], ['aging', 'Aging']];
 export const AGING: [string, string][] = [['current', 'Not due yet'], ['d30', '1–30 days late'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['older', 'Over 90 days']];
 export const ST_KIND: Record<string, string> = { INVOICE: 'Invoice', CREDIT: 'Credit note', RECEIPT: 'Money received', REFUND: 'Money paid back' };
-export interface Customer {
+// a customer's tax details (missing on a server from before the ERP made the tax invoices)
+export interface TaxDetails { name_ar?: string | null; id_type?: string | null; id_no?: string | null; street?: string | null; building?: string | null; district?: string | null; city?: string | null; postal_code?: string | null }
+export interface Customer extends TaxDetails {
   id: number; name: string; vat_number: string | null; cr_number: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null;
   credit_days: number | null; credit_limit_h: number | null; active: number; owed_h: number; overdue_h: number; open_invoices: number;
+  zatca_missing?: string[] | null; zatca_mode?: ZiMode; // what ZATCA would refuse, and whether it clears invoices from here
 }
-export interface CustInvoiceRow { id: number; number: string; kind: string; status: string; invoice_date: string; due_date: string | null; customer_id: number; customer_name: string; einvoice_no: string | null; subtotal_h: number; vat_h: number; total_h: number; open_h: number; overdue: boolean }
+export interface CustInvoiceRow { id: number; number: string; kind: string; status: string; invoice_date: string; due_date: string | null; customer_id: number; customer_name: string; einvoice_no: string | null; subtotal_h: number; vat_h: number; total_h: number; open_h: number; overdue: boolean; zatca?: { status: string; test: boolean } | null }
 export interface CustLine { description: string; quantity: number; unit_price_h: number; vat_rate_bp: number; amount_h: number; vat_h: number }
 export interface Company { company_name?: string; company_name_ar?: string; address?: string; phone?: string; email?: string; cr_number?: string; vat_number?: string; vat_rate_bp: number }
-export interface CustInvoice extends CustInvoiceRow {
+export interface CustInvoice extends Omit<CustInvoiceRow, 'zatca'> {
+  zatca?: Zi; // missing on a server from before the ERP made the tax invoices
   lines: CustLine[]; notes: string | null; branch_name: string | null; credit_of: number | null; credit_of_number: string | null; cancel_reason: string | null;
   receipts: { id: number; number: string; receipt_date: string; status: string; amount_h: number }[]; credits: { id: number; number: string; invoice_date: string; total_h: number; status: string }[];
   creditable_h?: number; company: Company; customer: Customer; can: { cancel: boolean; credit: boolean; return_goods?: boolean };
@@ -275,21 +280,51 @@ export interface CustReceipt { id: number; number: string; receipt_date: string;
 export interface AgingRow { customer_id: number; customer_name: string; total_h: number; unapplied_h: number; current: number; d30: number; d60: number; d90: number; older: number }
 export interface Aging { date: string; rows: AgingRow[]; totals: Record<string, number> }
 export interface Statement { customer: Customer; from: string | null; to: string; opening_h: number; closing_h: number; moves: { date: string; ref: string; kind: string; id: number; amount_h: number; balance_h: number; einvoice_no?: string | null; reference?: string | null }[]; company: Company }
+// ── invoices to companies and ZATCA (the server's src/einvoice.js) ──
+// 'real': ZATCA accepts every invoice from here. 'test': linked to its test system. 'off': made in the other e-invoicing system.
+export type ZiMode = 'off' | 'test' | 'real';
+export interface Zi { mode: ZiMode; elsewhere?: boolean; status: string | null; test: boolean; messages: string[]; missing: string[] | null; can_send: boolean; last_day: string; late: boolean; html: string | null }
+export const CUST_ID: [string, string][] = [['', 'None'], ['700', 'Unified number (700)'], ['NAT', 'National ID'], ['IQA', 'Iqama'], ['TIN', 'Tax number (TIN)'], ['MOM', 'MOMRAH licence'], ['MLS', 'MHRSD licence'], ['SAG', 'MISA licence'], ['GCC', 'GCC ID'], ['PAS', 'Passport'], ['OTH', 'Other']];
+export const CUST_NOTE = 'A tax invoice to a company needs its name in Arabic, its VAT number (or another ID) and its full national address. Copy them from the company’s tax certificate and national address.';
+export const CI_TYPED = 'Make the official e-invoice in the e-invoicing system and keep its number here.', CI_REAL = 'The tax invoice goes to ZATCA by itself. Give it to the customer after ZATCA has accepted it.';
+export const ZI_WORD: Record<string, [string, 'ok' | 'bad' | 'plain']> = { PENDING: ['Waiting for ZATCA', 'plain'], CLEARED: ['Accepted by ZATCA', 'ok'], WARNING: ['Accepted with a warning', 'ok'], REJECTED: ['Refused by ZATCA', 'bad'] };
+// the comma is the one of the address's own language
+export const custAddress = (c: TaxDetails & { address?: string | null }) =>
+  [[c.building, c.street].filter(Boolean).join(' '), c.district, [c.city, c.postal_code].filter(Boolean).join(' '), c.address].filter((w): w is string => !!w).reduce((s, w) => (s ? `${s}${arabic(s) ? '، ' : ', '}${w}` : w), '');
+export const arabic = (s: string) => /[\u0600-\u06ff]/.test(s);
+/** Where an invoice stands with ZATCA. official: the real tax invoice. waits: it is not the customer's yet, so it is not shared. */
+export function ziState(i: Pick<CustInvoice, 'status' | 'einvoice_no' | 'zatca'> & { kind?: string }, acc = true): { official: boolean; waits: boolean; note: { tone: 'ok' | 'warn' | 'bad' | 'info'; phrase: string; next?: string } | null } {
+  const z = i.zatca;
+  if (!z) return { official: false, waits: false, note: null };
+  const cleared = z.status === 'CLEARED' || z.status === 'WARNING', official = cleared && !z.test, waits = z.mode === 'real' && !official && !i.einvoice_no && !z.elsewhere, cn = i.kind === 'CREDIT';
+  if (i.status === 'CANCELLED' || (z.mode === 'off' && !z.status)) return { official, waits, note: null };
+  const note = (tone: 'ok' | 'warn' | 'bad' | 'info', phrase: string, next?: string) => ({ official, waits, note: next ? { tone, phrase, next } : { tone, phrase } });
+  if (z.status === 'REJECTED') return note('bad', z.test ? (cn ? 'ZATCA’s test system refused this credit note.' : 'ZATCA’s test system refused this invoice.') : cn ? 'ZATCA refused this credit note, so the customer does not have it yet.' : 'ZATCA refused this invoice, so the customer does not have it yet.',
+    z.mode === 'off' ? undefined : acc ? 'Put right what it names, then send it again.' : 'Accounts put right what it names, then send it again.');
+  if (z.status === 'PENDING') return note('warn', z.test ? 'Waiting for ZATCA’s test system' : cn ? 'Waiting for ZATCA. Give the credit note to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.' : 'Waiting for ZATCA. Give the invoice to the customer only after ZATCA has accepted it. The ERP keeps trying by itself.');
+  if (cleared) return note('ok', z.test ? (cn ? 'ZATCA’s test system accepted this credit note. Nothing is reported for tax.' : 'ZATCA’s test system accepted this invoice. Nothing is reported for tax.')
+    : z.status === 'WARNING' ? (cn ? 'ZATCA accepted this credit note with a warning' : 'ZATCA accepted this invoice with a warning') : cn ? 'ZATCA accepted this credit note' : 'ZATCA accepted this invoice');
+  return z.can_send || waits ? note(waits ? 'warn' : 'info', waits ? (cn ? 'This credit note was not sent to ZATCA yet' : 'This invoice was not sent to ZATCA yet') : cn ? 'This credit note was not sent to ZATCA’s test system' : 'This invoice was not sent to ZATCA’s test system') : { official, waits, note: null };
+}
+/** The tax invoice the server wrote (Arabic and English, with ZATCA's QR code), as a page of its own. */
+export const taxPage = (number: string, html: string) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(number)}</title><style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;margin:0;background:#fff}</style></head><body>${html}</body></html>`;
 export interface InvLine { description: string; quantity: string; unit_price: string; vat_rate: string }
-// what the invoice comes to, line by line, the way the server works it out (amount rounded, VAT rounded per line)
+// what the invoice comes to, the way the server works it out (each amount rounded, VAT on the sum at each rate)
 // a plain number from what was typed: Arabic digits and separators become what the server reads
 const plainNum = (v: string) => String(v ?? '').replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
 // an empty VAT % is the company's rate (rateBp, in hundredths of a percent), as the server takes it
 export function invTotals(lines: InvLine[], rateBp = 1500) {
-  let sub = 0, vat = 0, bad = false;
+  let sub = 0, bad = false;
+  const at = new Map<number, number>(); // VAT is worked out on the sum of the lines at each rate, as ZATCA does
   const amounts = lines.map((l) => {
     const q = Number(plainNum(l.quantity));
     const p = parseSar(l.unit_price), r = l.vat_rate.trim() ? Number(plainNum(l.vat_rate)) : rateBp / 100;
     if ((l.unit_price.trim() && Number.isNaN(p)) || (l.quantity.trim() && !Number.isFinite(q)) || !Number.isFinite(r)) bad = true;
-    const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), v = Math.round((a * (Number.isFinite(r) ? r : 0)) / 100);
-    sub += a; vat += v;
+    const a = Math.round((Number.isFinite(q) ? q : 0) * (p && !Number.isNaN(p) ? p : 0)), rate = Number.isFinite(r) ? r : 0;
+    sub += a; at.set(rate, (at.get(rate) ?? 0) + a);
     return a;
   });
+  const vat = [...at].reduce((s, [rate, a]) => s + Math.round((a * rate) / 100), 0);
   return { amounts, sub, vat, total: sub + vat, bad };
 }
 export const invSend = (lines: InvLine[]) => lines.filter((l) => l.description.trim() || l.unit_price.trim()).map((l) => {
@@ -305,7 +340,7 @@ export function invoiceHtml(i: CustInvoice, t: (p: string) => string, ar: boolea
 <style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#222;margin:24px;font-size:13px}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:start}.n{text-align:end;white-space:nowrap}.m{color:#666}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.tot td{font-weight:700}</style></head><body>
 <div class="top"><div><b>${esc(c.company_name || 'SpicyMeal')}</b>${c.company_name_ar ? `<div>${esc(c.company_name_ar)}</div>` : ''}<div class="m">${[c.address, c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div><div class="m">${[c.cr_number ? `CR ${esc(c.cr_number)}` : '', c.vat_number ? `VAT ${esc(c.vat_number)}` : ''].filter(Boolean).join(' · ')}</div></div>
 <div><h1>${esc(t(credit ? 'Credit note' : 'Invoice'))}</h1><div>${esc(i.number)}</div><div>${esc(i.invoice_date)}</div></div></div>
-<div class="top" style="margin-top:16px"><div><div class="m">${esc(t('Customer'))}</div><b>${esc(i.customer_name)}</b>${i.customer?.vat_number ? `<div>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer?.address ? `<div class="m">${esc(i.customer.address)}</div>` : ''}</div>
+<div class="top" style="margin-top:16px"><div><div class="m">${esc(t('Customer'))}</div><b>${esc(i.customer_name)}</b>${i.customer?.vat_number ? `<div>VAT ${esc(i.customer.vat_number)}</div>` : ''}${i.customer && custAddress(i.customer) ? `<div class="m"><bdi>${esc(custAddress(i.customer))}</bdi></div>` : ''}</div>
 <div>${credit ? `<div class="m">${esc(t('Against invoice'))}</div><div>${esc(i.credit_of_number ?? '')}</div>` : `<div class="m">${esc(t('Due'))}</div><b>${esc(i.due_date ?? '')}</b>`}${i.einvoice_no ? `<div class="m">${esc(t('E-invoice number'))}</div><div>${esc(i.einvoice_no)}</div>` : ''}</div></div>
 <table><thead><tr><th>${esc(t('Description'))}</th><th class="n">${esc(t('Quantity'))}</th><th class="n">${esc(t('Unit price'))}</th><th class="n">${esc(t('VAT'))}</th><th class="n">${esc(t('Amount (SAR)'))}</th></tr></thead><tbody>${rows}
 <tr><td colspan="4" class="n">${esc(t('Before VAT'))}</td><td class="n">${n(i.subtotal_h)}</td></tr><tr><td colspan="4" class="n">${esc(t('VAT'))}</td><td class="n">${n(i.vat_h)}</td></tr><tr class="tot"><td colspan="4" class="n">${esc(t('Total'))}</td><td class="n">${n(i.total_h)}</td></tr></tbody></table>

@@ -107,6 +107,10 @@ The Spicy Meal App screens read the customer app's own Supabase project. Set, on
 code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
 mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
 
+`SMA_SUPABASE_URL` with `SMA_PUBLIC_KEY` (the app's publishable key, `sb_publishable_...`, which every copy of the app already
+carries; not a secret, but kept out of the code) is enough for the branches and opening hours on the public pages `/info/branches`
+and `/info/hours` and in the AI's answers. It reads only what any visitor of the app may read.
+
 Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
 
 1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.
@@ -115,6 +119,11 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
 
 Without these the Spicy Meal App screens stay view only.
+
+The delivery map (`#/sma-map`) is Google Maps and needs `GOOGLE_MAPS_KEY`, a **browser** key (the app console's own key can be
+used). Everybody who may open the map can see this key, so its protection is in Google Cloud: under **Credentials**, open the
+key, and under **Application restrictions > Websites** add `https://<this site>/*`. Under **API restrictions** it needs Maps
+JavaScript API and Places API (New). Without the key the map page says it is missing; the other screens are not affected.
 
 ## Menu screens file storage
 

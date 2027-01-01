@@ -11,7 +11,7 @@ const PNG = 'data:image/png;base64,' + Buffer.from('not really a png, but bytes'
 
 /** A fake app with PostgREST-like tables (eq., in., like. filters; order; limit), storage, and the two ordering actions. */
 function fakeApp(seed = {}) {
-  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], branch_delivery_areas: [], branch_delivery_requests: [], branch_reference_entries: [], rpcs: [], ...structuredClone(seed) };
+  const t = { categories: [], products: [], product_variants: [], modifier_groups: [], modifiers: [], product_modifier_groups: [], homepage_banners: [], coupons: [], app_settings: [], loyalty_multipliers: [], branches: [], profiles: [], loyalty_transactions: [], branch_delivery_requests: [], branch_delivery_zones: [], branch_reference_entries: [], rpcs: [], ...structuredClone(seed) };
   const files = new Set(), calls = [];
   let next = 100;
   const match = (row, params) => [...params].every(([k, v]) => {
@@ -22,6 +22,9 @@ function fakeApp(seed = {}) {
     if (v.startsWith('like.')) { const p = v.slice(5).replace(/\*/g, ''); return String(row[k] || '').includes(p); }
     return true;
   });
+  // the app's rule: one first-order gift switched on at a time
+  const giftTaken = (c) => c.first_order_only && c.is_active && t.coupons.some((r) => r.id !== c.id && r.first_order_only && r.is_active);
+  const GIFT_TAKEN = { code: '23505', message: 'duplicate key value violates unique constraint "coupons_one_active_first_order_idx"' };
   const fetchImpl = async (url, init) => {
     const u = new URL(url), m = init.method;
     const reply = (status, b) => ({ ok: status < 300, status, text: async () => (b == null ? '' : JSON.stringify(b)) });
@@ -47,7 +50,6 @@ function fakeApp(seed = {}) {
         t.loyalty_transactions.push({ profile_id: p.id, type: 'adjustment', points: p.loyalty_points - old, balance_after: p.loyalty_points, reason: args.p_reason });
         return reply(200, p);
       }
-      if (name === 'admin_update_delivery_area' && args.p_sort_order != null) t.branch_delivery_areas.find((a) => a.id === args.p_area_id).sort_order = args.p_sort_order;
       if (name === 'resolve_branch_delivery_request') { // the app's rule: only a pending, unexpired request is answered
         const r = t.branch_delivery_requests.find((x) => x.id === args.p_request_id);
         if (!r) return reply(400, { code: 'P0002', message: 'Request not found' });
@@ -74,11 +76,13 @@ function fakeApp(seed = {}) {
       const body = JSON.parse(init.body);
       if (body.price != null && body.price < 0) return reply(400, { code: '23514', message: 'violates check constraint' });
       if (table === 'coupons' && rows.some((r) => r.code === body.code)) return reply(409, { code: '23505', message: 'duplicate key value violates unique constraint' });
+      if (table === 'coupons' && giftTaken(body)) return reply(409, GIFT_TAKEN);
       const row = { id: id(next++), ...body };
       rows.push(row); return reply(201, [row]);
     }
     if (m === 'PATCH' && table === 'coupons') {
       const body = JSON.parse(init.body), hit = rows.filter((r) => match(r, u.searchParams));
+      if (hit.some((r) => giftTaken({ ...r, ...body }))) return reply(409, GIFT_TAKEN);
       if (body.code && hit.some((r) => r.used && r.code !== body.code)) return reply(409, { code: '23503', message: 'A coupon code referenced by an order cannot be changed' });
       hit.forEach((r) => Object.assign(r, body)); return reply(200, hit);
     }

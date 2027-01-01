@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink, lwTabs, lwDelivery, lwAvg, chg, periodWarnings, lwWarning, readLwFile, lwBranchRows, lwGroupEn } from '../src/lib/books-core.ts';
+import { amt, amtOrBlank, bookable, booksRoute, checkPhrase, csvOf, jvSend, jvTotals, parseSar, planGap, countGap, pcCan, pcSigned, invTotals, invSend, invoiceHtml, drCr, monthEnd, pct, PL_ORDER, sarNum, sourceLabel, sourceLink, lwTabs, lwDelivery, lwAvg, chg, periodWarnings, lwWarning, readLwFile, lwBranchRows, lwGroupEn, CI_REAL, CI_TYPED, CUST_ID, CUST_NOTE, custAddress, ZI_WORD, ziState } from '../src/lib/books-core.ts';
+import { hasArabic, translate } from '../src/lib/i18n.ts';
 
 test('amounts are written the way accountants do: credits in brackets', () => {
   assert.equal(amt(123456), '1,234.56');
@@ -120,7 +121,11 @@ test('petty cash: accounts post and cancel waiting records, only the CFO cancels
   assert.deepEqual(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0 }, 'ACCOUNTANT'), { decide: true, cancel: true, photo: true });
   assert.deepEqual(pcCan({ status: 'POSTED', kind: 'EXPENSE', photos: 3 }, 'ACCOUNTANT'), { decide: false, cancel: false, photo: false });
   assert.equal(pcCan({ status: 'POSTED', kind: 'COUNT', photos: 0 }, 'CFO').cancel, true);
-  assert.equal(pcCan({ status: 'PENDING', kind: 'COUNT', photos: 0 }, 'CFO').decide, false);
+  assert.equal(pcCan({ status: 'PENDING', kind: 'COUNT', photos: 0 }, 'CFO').decide, true);
+  // never the person who recorded it, and the cash of an HR record is not cancelled here
+  assert.equal(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0, created_by: 7 }, 'ACCOUNTANT', 7).decide, false);
+  assert.equal(pcCan({ status: 'PENDING', kind: 'EXPENSE', photos: 0, created_by: 7 }, 'ACCOUNTANT', 8).decide, true);
+  assert.equal(pcCan({ status: 'POSTED', kind: 'EXPENSE', photos: 0, hr_ref: 'HRA:1' }, 'CFO', 8).cancel, false);
 });
 
 test('petty cash and fixed asset links open natively', () => {
@@ -129,7 +134,7 @@ test('petty cash and fixed asset links open natively', () => {
   assert.equal(booksRoute('#/fixed-assets', 'ADMIN')?.pathname, '/books/fixed-assets');
 });
 
-test('a customer invoice adds VAT per line, rounded like the server', () => {
+test('a customer invoice adds VAT on the sum of the lines at each rate, like the server', () => {
   const l = (q: string, p: string, r = '15') => ({ description: 'x', quantity: q, unit_price: p, vat_rate: r });
   assert.deepEqual(invTotals([l('3', '33.33'), l('1', '10', '0')]), { amounts: [9999, 1000], sub: 10999, vat: 1500, total: 12499, bad: false });
   assert.equal(invTotals([l('1', 'abc')]).bad, true);
@@ -149,7 +154,8 @@ test('customer links open natively', () => {
   assert.deepEqual(booksRoute('#/customers/4', 'ACCOUNTANT'), { pathname: '/books/customer/[id]', params: { id: '4' } });
   assert.deepEqual(booksRoute('#/cust-invoices/9', 'ADMIN'), { pathname: '/books/cust-invoice/[id]', params: { id: '9' } });
   assert.equal(booksRoute('#/cust-invoices/new', 'ACCOUNTANT')?.pathname, '/books/cust-invoice-new');
-  assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/customers');
+  assert.equal(booksRoute('#/cust-invoices/new', 'CFO')?.pathname, '/books/cust-invoice-new'); // an invoice over the credit limit is the CFO's
+  assert.equal(booksRoute('#/cust-invoices/new', 'ADMIN')?.pathname, '/books/customers');
   assert.equal(booksRoute('#/customers', 'ADMIN'), null);
 });
 
@@ -199,4 +205,28 @@ test('a LazyWait file and the till setup', () => {
   assert.deepEqual(lwBranchRows(br, { A: 'IGNORE', B: '' }).slice(0, 2), [{ lw_id: 'A', ignored: true, branch_id: '' }, { lw_id: 'B', ignored: false, branch_id: '' }]);
   const ar = (s: string) => (s === 'Cash' ? 'نقدي' : s);
   assert.equal(lwGroupEn('نقدي', ar), 'Cash'); assert.equal(lwGroupEn(' My group ', ar), 'My group');
+});
+
+test('an invoice to a company is shared only once ZATCA has accepted it', () => {
+  const z = { mode: 'real' as const, status: null, test: false, messages: [], missing: null, can_send: false, last_day: '2027-01-15', late: false, html: null };
+  const at = (v: Partial<typeof z> | { status: string; mode: 'off' | 'test' | 'real' }, i = {}) => ziState({ status: 'ISSUED', einvoice_no: null, zatca: { ...z, ...v } as never, ...i });
+  assert.deepEqual([at({ status: 'PENDING' }).waits, at({ status: 'REJECTED' }).waits, at({ status: 'CLEARED' }).waits, at({}).waits], [true, true, false, true]);
+  assert.deepEqual([at({ status: 'CLEARED' }).official, at({ status: 'WARNING' }).official, at({ status: 'CLEARED', test: true } as never).official], [true, true, false]);
+  assert.equal(at({}, { einvoice_no: 'L-1' }).waits, false, 'one made in the other e-invoicing system');
+  assert.deepEqual(at({ status: 'REJECTED' }).note?.tone, 'bad');
+  assert.equal(at({ elsewhere: true } as never).waits, false, 'an older one with a line not at 15% VAT stays with the other system');
+  assert.match(ziState({ status: 'ISSUED', einvoice_no: null, zatca: { ...z, status: 'REJECTED' } }, false).note?.next ?? '', /^Accounts put right/);
+  assert.deepEqual(at({ mode: 'off' } as never), { official: false, waits: false, note: null });
+  assert.deepEqual(ziState({ status: 'ISSUED', einvoice_no: null }), { official: false, waits: false, note: null }, 'a server from before this');
+  assert.equal(at({ status: 'REJECTED' }, { status: 'CANCELLED' }).note, null);
+  for (const s of ['PENDING', 'REJECTED', 'CLEARED', 'WARNING', null]) for (const test_ of [false, true]) for (const mode of ['real', 'test'] as const) for (const kind of ['INVOICE', 'CREDIT']) {
+    const n = at({ status: s, test: test_, mode, can_send: !s } as never, { kind }).note;
+    assert.ok(n && hasArabic(n.phrase) && (!n.next || hasArabic(n.next)), n?.phrase);
+    assert.equal(kind === 'CREDIT' && /invoice/.test(n.phrase), false, n.phrase);
+  }
+  for (const w of [CUST_NOTE, CI_TYPED, CI_REAL, ...CUST_ID.map(([, l]) => l), ...Object.values(ZI_WORD).map(([l]) => l)]) assert.ok(hasArabic(w), w);
+  assert.equal(custAddress({ building: '1234', street: 'King Rd', district: 'Olaya', city: 'Riyadh', postal_code: '12211', address: 'Gate 2' }), '1234 King Rd, Olaya, Riyadh 12211, Gate 2');
+  assert.equal(custAddress({ building: '1234', street: 'طريق الملك', city: 'الرياض' }), '1234 طريق الملك، الرياض');
+  assert.equal(custAddress({}), '');
+  assert.match(translate('ar', 'ZATCA needs more details of this customer. Add to the customer: Arabic name, VAT number, or another ID number, street'), /: الاسم بالعربية، الرقم الضريبي أو .+، الشارع$/);
 });

@@ -128,16 +128,19 @@ function findings(db, { nowMs = Date.now() } = {}) {
     add('EINV_BROKEN', m.terminal_id, 'HIGH', m.branch_id, `${n} e-invoice${n === 1 ? '' : 's'} from till ${m.letter} at ${m.branch_name} ${n === 1 ? 'does' : 'do'} not match the invoice before or ${n === 1 ? 'was' : 'were'} changed on the way`,
       `${arInvoices(n)} من جهاز البيع ${m.letter} في ${m.branch_name} لا تتسلسل مع ما قبلها أو تغيّرت أثناء الإرسال`, { invoices: n, till: m.letter });
   }
-  // a till linked to ZATCA that made a sale with no invoice
+  // a till linked to ZATCA that made a sale with no invoice (a sale to a company gets its invoice from the ERP: tilltax.js)
   for (const m of db.prepare(`SELECT o.terminal_id, t.letter, t.branch_id, b.branch_name, COUNT(*) n FROM pos_orders o JOIN pos_zatca_units u ON u.terminal_id=o.terminal_id AND u.status='READY'
       JOIN pos_terminals t ON t.id=o.terminal_id JOIN branches b ON b.id=t.branch_id
-      WHERE o.training=0 AND t.training=0 AND o.created_at >= u.onboarded_at AND o.created_at >= ? AND o.created_at < ? AND NOT EXISTS (SELECT 1 FROM pos_invoices i WHERE i.order_uuid=o.uuid)
+      WHERE o.training=0 AND t.training=0 AND o.buyer IS NULL AND o.created_at >= u.onboarded_at AND o.created_at >= ? AND o.created_at < ? AND NOT EXISTS (SELECT 1 FROM pos_invoices i WHERE i.order_uuid=o.uuid)
       GROUP BY o.terminal_id, t.letter, t.branch_id, b.branch_name`).all(new Date(nowMs - EINV_DAYS * DAY).toISOString(), new Date(nowMs - 3600e3).toISOString())) {
     const n = Number(m.n);
     add('EINV_NONE', m.terminal_id, 'HIGH', m.branch_id, `${n} sale${n === 1 ? '' : 's'} at till ${m.letter} of ${m.branch_name} ${n === 1 ? 'has' : 'have'} no e-invoice`,
       `مبيعات بلا فاتورة إلكترونية على جهاز البيع ${m.letter} في ${m.branch_name}: ${n}`, { sales: n, till: m.letter });
   }
-  // a till's ZATCA certificate about to end: the till is linked again with a new code before then
+  // a ZATCA certificate about to end: the invoices to companies first, then each till; it is linked again with a new code before then
+  const office = require('./einvoice').overview(db).cert_ends_at, officeLeft = office ? daysLeft(riyadhDay(Date.parse(office)), today) : null;
+  if (office && officeLeft <= LICENCE_WARN) add('EINV_CERT', 'office', officeLeft <= LICENCE_HIGH ? 'HIGH' : 'WARN', null, officeLeft < 0 ? 'The ZATCA certificate of the invoices to companies has ended: link them again' : officeLeft === 0 ? 'The ZATCA certificate of the invoices to companies ends today: link them again' : `The ZATCA certificate of the invoices to companies ends in ${enDays(officeLeft)}: link them again before then`,
+    officeLeft < 0 ? 'انتهت شهادة هيئة الزكاة لفواتير الشركات: اربطها من جديد' : officeLeft === 0 ? 'تنتهي اليوم شهادة هيئة الزكاة لفواتير الشركات: اربطها من جديد' : `تنتهي شهادة هيئة الزكاة لفواتير الشركات خلال ${arDays(officeLeft)}: اربطها من جديد قبل ذلك`, { days_left: officeLeft });
   for (const u of db.prepare(`SELECT u.terminal_id, u.cert, t.letter, t.branch_id, b.branch_name FROM pos_zatca_units u JOIN pos_terminals t ON t.id=u.terminal_id JOIN branches b ON b.id=t.branch_id WHERE u.status='READY' AND t.active=1`).all()) {
     const ends = Z.certEnds(u.cert);
     if (!ends) continue;

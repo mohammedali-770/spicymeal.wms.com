@@ -3,6 +3,7 @@
 // the printer is off, out of paper or not set, and is tried again). Pure logic with the storage passed in, so
 // it can be tested without an iPad or a printer (npm test). The printing itself is in printer.ts.
 import type { OrderType, PosOrder, PosRefundKept } from './pos-core';
+import type { TaxDoc } from './tax-core';
 
 // the same as pos-core's sar (kept here so the tests can load this file on its own)
 const sar = (h: number) => (h / 100).toFixed(2);
@@ -40,6 +41,8 @@ export interface Slip {
   // The printer prints the QR itself, under the picture.
   tax: { doc: 'invoice' | 'credit'; number: string; vatNumber: string; sellerName: string; sellerAddress: string; qr: string; test: boolean; creditFor?: string } | null;
   refund?: { of: string; reason: string } | null; // a refund slip: the receipt it gives money back for, and why
+  company?: boolean; // a sale to a company: this receipt is not its tax invoice, which the ERP makes and the till prints apart
+  full?: TaxDoc | null; // the full tax invoice itself (or its credit note), with everything printed on it
   ctx: SlipContext;
 }
 
@@ -79,7 +82,7 @@ export function receiptSlip(o: PosOrder, ctx: SlipContext, opts: { changeH?: num
     payments: o.payments.map((p) => ({ label: payLabel(p), amount: sar(p.amount_h) })),
     change: opts.changeH ? sar(opts.changeH) : null,
     note: o.note, customer: [o.customer_name, o.customer_phone].filter(Boolean).join(' · ') || null,
-    voided: o.status === 'VOIDED', training: ctx.training || !!o.training, reprint: !!opts.reprint, ctx,
+    voided: o.status === 'VOIDED', training: ctx.training || !!o.training, reprint: !!opts.reprint, company: !!o.buyer && !o.training, ctx,
   };
 }
 
@@ -95,6 +98,11 @@ export function refundSlip(o: PosOrder, r: PosRefundKept, ctx: SlipContext, opts
     total: sar(r.amount_h), vat: sar(r.zatca ? r.zatca.vat_h : r.vat_h),
     payments: r.payments.map((p) => ({ label: p.method === 'CASH' ? 'Cash back · نقدًا' : p.method === 'CARD' ? 'Back to card · إلى البطاقة' : 'Other · أخرى', amount: sar(p.amount_h) })),
   };
+}
+
+/** The full tax invoice of a sale to a company (or its credit note), as ZATCA accepted it. */
+export function fullInvoiceSlip(o: PosOrder, d: TaxDoc, ctx: SlipContext): Slip {
+  return { ...receiptSlip(o, ctx), when: riyadhTime(d.issued_at), lines: [], total: null, vat: null, subtotal: null, discount: null, payments: [], note: null, customer: null, voided: false, tax: null, company: false, full: d };
 }
 
 /** The kitchen's ticket: what to cook, big, with no prices. */

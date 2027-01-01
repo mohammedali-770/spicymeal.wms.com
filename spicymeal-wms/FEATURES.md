@@ -90,7 +90,8 @@ Each person has their own login and sees only the applications and screens their
 
 - **Daily Order.** One list for the day with the warehouse and the factory items together, by category. Save a
   draft or send it: the warehouse part goes to the warehouse manager and the factory part to the factory manager.
-  Each part can be changed until its manager accepts it.
+  Each part can be changed until its manager accepts it. One order per day per source: tomorrow's order can be sent
+  while today's is still waiting for the manager (assumption from the 28 Dec 2026 audit; before, a waiting order blocked the next day).
 - **Quick fill.** "Same as last order" or "Usual for this weekday" fills the order in one press.
 - **One open order per source.** While a source's order is still waiting for its manager, a new day's order can only go to
   the other source; the page says so ("Factory only") instead of refusing the lines afterwards. On the branch's screens a
@@ -184,7 +185,8 @@ Each person has their own login and sees only the applications and screens their
 ## Purchasing
 
 - **Purchase Orders.** Order from a supplier with quantities and prices, then print or share the order.
-- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the administrator. Splitting an
+- **Approval limit.** Orders above a set amount (SAR 5,000 by default) wait for the CFO (the administrator can also
+  approve them; assumption from the 28 Dec 2026 audit, since every other spend is the CFO's). Splitting an
   order across the same day and supplier does not get around the limit.
 - **Suggested orders.** What to order and how much, worked out from the last 28 days of usage, current stock,
   what is already on order and each item's reorder level.
@@ -226,6 +228,35 @@ Each person has their own login and sees only the applications and screens their
   cannot be made for a supplier that is switched off. Suppliers that share one VAT number count as one for the second-approval limit.
 - **Statement Check.** Paste a supplier's statement and the system lists what agrees with its records, what
   differs and what is missing on either side.
+- **Branch supplier invoices by photo** (bread, buns and drinks delivered straight to a branch with a daily invoice; about 90 a month
+  per branch). Instead of typing each into the VAT schedule:
+  - **Rules** (accountant or CFO, Branch Invoices → Suppliers & rules): which supplier delivers to every branch or to one branch, how
+    many invoices a delivery day brings, and the delivery weekdays. A branch's own row wins over the general one (0 = not served).
+    With no rules nothing is expected and no order is held up.
+  - **The branch** (Invoice Photos, also under Orders & Delivery): one card per supplier expected that day. For each invoice: a photo,
+    the total as printed (VAT included) and, if readable, the invoice number. **No delivery today** when nothing came. An invoice from a
+    supplier that was not expected can still be added. Photos can be added or cancelled (with a reason) up to 7 days back; a cancelled
+    invoice that is already on a supplier statement is the accountant's to settle first.
+  - **The order gate.** The daily order to the warehouse and factory cannot be *sent* (drafts are fine) while an expected supplier of the
+    day has neither a photo nor a "No delivery" mark. From 15:00 Riyadh the day checked is today; before that it is yesterday, so an
+    early order is not stopped by bread that has not arrived yet, and a branch that skipped yesterday cannot order this morning either.
+    The branch home page, the order screen and the refusal itself name the suppliers and link to the photos. Also on the phone app
+    (same server rule).
+  - **Statements** (accountant or CFO): choose the supplier and period, upload the statement as Excel or CSV or paste its lines, check
+    which column is the date, branch, invoice number and amount, then import. Each line is matched to a photo by invoice number, else by
+    the same amount in the same branch on the same day (one day off allowed). Results: Agrees, Amount differs (over SAR 0.10), No photo,
+    Listed twice (in this statement or an earlier one), Credit note (money back from the supplier, nothing to look at); our photos the statement lacks are listed too. The statement tells the branch's photo its number when the branch left
+    it empty. Results are saved; HR and the other accountants are told how many lines need a look. A wrong import can be removed whole;
+    the same statement is not taken twice. Accounts can cancel a wrong photo that is on a statement: its line shows No photo again.
+  - **Problems** (accountant, CFO, HR manager; the administrator and General Manager read): every morning at 9 Riyadh the day before is
+    judged for every branch; fewer or more photos than expected (without a "No delivery" mark) become an alert, the branch is told to add
+    the missing photo, and accounts and HR get one summary. Alerts and statement lines are settled with a note.
+  - **Month board**: expected against uploaded invoices per branch, days with nothing, fewer, more and "No delivery".
+  - **Invoices** (all head-office readers): filter by dates, branch, supplier and state; the accountant opens the photo to confirm or
+    correct the number and total; Excel gives the list for the VAT schedule. Nothing is posted to the books or to payables from here.
+  - Assumptions made while the supplier examples were awaited (Ahmed, 29 Dec 2026): one photo per supplier opens the gate (the full
+    count is only reported); the 15:00 switch; 7 days back; HR manager works the problems with accounts; statements as Excel/CSV/paste
+    with free column order; no QR or OCR reading of the invoice.
 
 ## Production (the factory)
 
@@ -285,9 +316,13 @@ Each person has their own login and sees only the applications and screens their
 - **Manual Journals.** Accounts write them and the CFO posts them. A posted journal is reversed, never deleted.
 - **Petty Cash.** Head office boxes only (branches keep no petty cash). Accounts top up, record spending with the
   receipt (up to 3 photos of it), count the box and take money back.
+  Spending or money taken back above the second-eye amount (SAR 500 unless the CFO changes it on the Petty Cash page) waits for
+  another accountant or the CFO to post it; the person who recorded it cannot (a rule chosen in the 28 December audit).
   Spending more than the box held is refused. A receipt entered after a cash count but dated before it reduces the
   shortage that count found; for the day of the count itself, accounts say if it was before or after.
-- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account.
+- **Customers.** Invoices with VAT, credit notes, money received, aging and a printable statement of account. An invoice
+  (typed in, or from a direct sale) that takes the customer over their credit limit is issued only by the CFO: accounts are
+  stopped with the amounts, and the CFO is told (a rule chosen in the 28 December audit). An empty limit means no check.
   A paid invoice can be credited too: the money goes to the customer's other open invoices, and the CFO records
   what is paid back (website). A credit note can't be dated in the future.
 - **Direct Sales and Selling Prices.** Goods sold from the warehouse or factory straight to a customer. The warehouse
@@ -297,7 +332,22 @@ Each person has their own login and sees only the applications and screens their
   the customer owes the amount. The manager is told to hand over the goods. The manager sees no cost, margin or customer
   balance; accounts and the CFO see them, with a warning when the customer goes over the credit limit. **Return goods**
   on the invoice makes a credit note and puts the goods back in stock; cancelling the invoice does the same for all of
-  them. The official e-invoice (ZATCA) is still made in the e-invoicing system; its number is kept on the invoice.
+  them. The tax invoice is sent to ZATCA as below, or made in the other e-invoicing system with its number kept here.
+- **Tax invoices to companies, accepted by ZATCA** (`src/einvoice.js`, `src/zatcaxml.js`). ZATCA must accept the full tax
+  invoice of a business before the customer gets it. The ERP is an invoicing unit of its own for this, beside the tills:
+  the administrator or the CFO links it with a one-time code from the Fatoora portal in Branch POS, ZATCA.
+  - **By itself.** Every new customer invoice and credit note (Customers, Direct Sales, Company Sales) is numbered in one
+    chain, signed and sent at once, and again every minute until ZATCA answers. The page shows where it stands; the
+    print and PDF are ZATCA's stamped tax invoice, in Arabic and English with its QR code, and wait for its answer.
+  - **The customer's details.** Arabic name, VAT number (or another ID) and national address are kept with the customer.
+    What is missing is said before the invoice is saved, and can be added there without losing the lines.
+  - **Refused by ZATCA:** accounts get a notification, put right what ZATCA names and press **Send again**. A signed
+    document is never changed or deleted. An accepted invoice is never cancelled, only credited, and a credit note waits
+    until ZATCA has its invoice. Refused ones, and those waiting over an hour, are in **Fix First**.
+  - **Rules checked on saving:** 15% VAT on every line, worked out on the sum; no date in the future; a warning once
+    15 days after the end of the month of the supply have passed.
+  - **Not linked:** accounts type the number of the invoice made in the other e-invoicing system, as before. **Linked to
+    ZATCA's test system:** the same, and the invoice is also sent as a test, with a preview of the tax invoice.
 - **Fixed Assets.** Cost, useful life and monthly depreciation, booked by itself. Sale or write-off books the
   gain or loss. A fixed asset linked to its maintenance record opens that record's page.
 - **Asset Register (accounts, CFO, administrator).** Every vehicle and piece of equipment with where it is, its
@@ -349,6 +399,17 @@ Each person has their own login and sees only the applications and screens their
   both ANB and Hala is compared only for days both files cover; other days show "A file is missing".
   The suggested machine list is Ahmed's of 28 December 2026; Hala's machines at Safwa are an assumption, and the one at
   the closed Alsaif branch is suggested as not in use. The machine list can move any of them.
+  - **Bank statement view.** The bank pays each machine once a day: the settlements of the business day before (04:00 to
+    04:00) as one statement line ("POS MD_…"), and takes the fee (0.80% on Mada) and the VAT on the fee as two lines of their
+    own. The view puts the three lines of each machine day together, checks them (a fee with no settlement, a settlement
+    with no fee or VAT line, a fee above 1.2%, a repeated line that was let in) and sets each against the bank's machine
+    report: not in the report, another amount in the report, and settlements in the report whose money is not on the
+    statement. The fees of the period are summed by machine.
+  - **The bank's fee invoice.** ANB issues one tax invoice a month for its fees, with one line per day for the card
+    machines and its other charges. For a month, the invoice (PDF) is read in the browser and kept, or its totals are typed
+    in; each day is then compared with the fee and VAT lines taken from the account: taken but not invoiced, invoiced but
+    not taken, or different. An invoice without the buyer's VAT number is pointed out, because the VAT on it may not be
+    claimable. The invoice seen (December 2026) is the bank's, not Geidea's.
 - **App payments (CFO, administrator, accountants), a tab of Till Sales.** Customers of the LazyWait app pay online through
   Moyasar, a payment gateway (not a sales channel). For each transfer Moyasar makes, bring in its list of payments (CSV) and its
   fee invoice (PDF, read by the server). The screen goes from what customers paid to what reached us: the service amount added to each order,
@@ -607,13 +668,20 @@ connected by the administrator, the contact form needs no connection.
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
-- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes five pages customers can open
-  without signing in: offers, working hours, how to order, the menu and where the meat comes from, each in Arabic and English.
-  Every page has its own link, `/info/offers`, `/info/hours`, `/info/order`, `/info/menu` and `/info/sources` (`/info` lists
-  them), to put behind an Instagram highlight, a QR code or a message. A page is hidden until "Show this page to customers" is
-  switched on. The offers, hours and menu pages can also show the list the ERP already keeps (running offers, branch hours, the
-  menu with prices). The AI is given the same text as the customer reads, with the page's link, so the two never disagree.
-  Every change is logged with the text as it was before. The AI gives the link only when `PUBLIC_URL` is set on the server.
+- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes the pages customers can open
+  without signing in, one for every Instagram highlight: offers, branches, working hours, how to order, the menu and where the meat
+  comes from, each in Arabic and English. Every page has its own link, `/info/offers`, `/info/branches`, `/info/hours`, `/info/order`,
+  `/info/menu` and `/info/sources` (`/info` lists them), to put behind a highlight, a QR code or a message. **Add the page** makes
+  one more for any other highlight (its link comes from the English title) and only those can be removed. **Fill the empty pages
+  and show them** writes the agreed text into the pages nobody has written yet. A page is hidden until "Show this page to
+  customers" is switched on. The offers, branches, hours and menu pages can also show the list the ERP already keeps (running
+  offers, the branches with area, hours and map, the menu with prices). The AI is given the same text as the customer reads, with
+  the page's link, so the two never disagree. Every change is logged with the text as it was before. The AI gives the link only
+  when `PUBLIC_URL` is set on the server.
+- **Branches and opening hours from the ordering app.** The pages and the AI take the branches, their areas, hours and map places
+  from the ordering app, read every ten minutes with the key any visitor of the app has (`SMA_SUPABASE_URL`, `SMA_PUBLIC_KEY`;
+  `src/socialbranches.js`). Hours are changed in the app only, and the public website reads the same. If the app does not answer,
+  the last copy stays. Without those settings the details Marketing wrote for the branches post are used.
 - **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
   payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
   (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
@@ -736,7 +804,7 @@ Marketing → Menu Screens.
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
   screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
-  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A TCL TV also shows the step in TCL's own Safety Guard app, which holds the start back until First Taste Co is allowed there; `/tv` says it too. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
 - **Updates of the TV app, from the ERP itself** (`src/msapp.js`, table `ms_apps`; tab **TV app**; `mobile/src/lib/tv-update.ts`).
   The administrator uploads a new install file (`.apk`) once. The page reads its version in the browser
   (`public/apkinfo.js`) and refuses a file of another app, one that cannot update itself, or one that is not newer. The
@@ -832,7 +900,10 @@ Marketing → Menu Screens.
 - **Budgets.** The CFO sets a monthly budget for warehouse purchases, factory purchases and maintenance. The
   screen shows spent, on order and left, and flags anything over.
 - **Recurring Payments.** A register of rent, electricity, government fees and every other payment that
-  repeats: who is paid, how often, fixed or variable, amount and cost center.
+  repeats: who is paid, how often, fixed or variable, amount and cost center. A payment typed in by an accountant waits for
+  the CFO: the books post it only when the CFO confirms it on the due payment, or when a line of an imported bank
+  statement is matched to it; a bank line typed in by hand proves nothing (a rule chosen in the 28 December audit). When
+  accounts undo the match that proved a payment, it waits for the CFO again. A payment recorded from the bank statement, or by the CFO, is in the books at once.
 - **Upload recurring payments from Excel.** Accounts upload rents and other repeating payments from one file, with Arabic
   or English headings. Every row is checked and shown before anything is saved, and a payment that is already here (same
   name) is not added twice. A row can be split across cost centers and can repeat by the Hijri year (every 354 days).
@@ -844,6 +915,32 @@ Marketing → Menu Screens.
 - **VAT inside rents and bills.** A recurring payment can be marked as including VAT. The full amount stays a cost until
   the tax invoice is recorded on the due payment (its number, date, VAT and the seller's VAT number). The VAT then goes to
   the VAT return as a purchase, and only the amount without VAT is a cost.
+- **Staff Purchases** (purchases paid by head-office staff from their own pocket). Everyone who signs in at head office
+  (accounts, CFO, administrator, HR, marketing, GR, call centre, maintenance supervisor and employee logins) has **My
+  Purchases**: they record what they paid for the company with their own money, with the receipt (photo or PDF, required),
+  the date, the amount with VAT, **what was bought, why it was needed and for which branch** (or head office), the expense
+  type, the cost centre if known, the shop and the receipt number. With AI switched on, **Fill the form from the receipt**
+  reads the photo. A role login (accounts, marketing, HR…) names the person from the head-office staff list; an employee
+  login is its own person, linked by HR. The owner can correct or withdraw a purchase until accounts accept it, and sees
+  what is owed, waiting and paid back.
+  Accounts check each purchase under **Payments → Staff Purchases**: accept (correcting the expense type, cost centre,
+  branch or VAT), return it with what to fix, or cancel. The screen warns when the same receipt number is already on
+  record (another purchase, a petty cash spending, a supplier invoice or a maintenance bill) or the same person claimed the
+  same amount on the same day; accepting one of those needs a reason. VAT is counted only when the receipt is a tax invoice
+  in the company's name with the seller's 15-digit VAT number; otherwise the whole amount is the cost. Accounts then **make
+  the settlement**: all of a person's accepted purchases, with the bank name and IBAN taken from the HR file (a warning
+  when there is none, or when it changed since). The CFO approves or returns it, and either records the transfer (our
+  account, date, reference) or **pays from the bank statement** by picking the bank line of exactly that amount, which
+  marks it paid with the bank's date and reference; a paid settlement is tied to its bank line the same way; that line is freed
+  only by undoing the match on the settlement, and a transfer between our own accounts is never offered. Books: on the
+  purchase date each accepted purchase in an approved settlement is a cost of its branch or cost centre (less VAT on a tax
+  invoice, which goes to the VAT return) against **2170 Owed to staff for purchases they paid**; the payment clears that
+  against the bank account. **Nobody checks their own purchase**: one an accountant recorded or paid for is accepted by
+  another accountant or the CFO (who gets the notice), and after it is accepted its owner cannot change it; a settlement
+  with the CFO's own purchases is approved or returned by the administrator, and the CFO then records the payment. A purchase whose
+  recorder and buyer leave nobody to approve it is refused when it is recorded. "Own"
+  means recorded from that login or paid by the person HR linked to it. Everyone involved is notified at each step; each record has a History box. Also in the phone
+  app (Me → My Purchases; Payments → Staff Purchases).
 - **Due Payments.** Each period is created automatically 60 days ahead. Payments are recorded in part or in
   full, never more than is owed.
 - **Invoices and duplicate warnings.** A repeated invoice number or a repeated payment is stopped. Only the CFO
@@ -873,6 +970,18 @@ Marketing → Menu Screens.
     aside, and cannot be matched to a payment as well. There too, a payment request is tied only to a line of the same amount.
   - When every money-out line of a month is matched or set aside, and every money-in line is booked to an account or
     matched to a customer, the CFO closes the month. The reconciliation page lists the money-in lines not yet in the books.
+  - **Between our accounts.** A transfer from one of our bank accounts to another (card machine account to main account,
+    main account to the government fees account…) is paired by itself when both statements are in: ANB writes the same
+    reference (TBC…) on both sides; failing that, two lines of the same amount within three days are paired when the bank
+    calls both a transfer and only one fits. The pairing runs after every import and from the "Find transfers" button; the
+    other side is also suggested on the line, to pair by hand. A pair is one entry in the books (from the one bank account
+    to the other) and both lines are finished: they cannot be matched, set aside or booked, Money Received does not offer
+    the credit as sales money, and they count as done when the month closes. A pairing is undone with a reason, never deleted.
+  - **Government fees.** A money-out line of the same amount as a fee GR recorded (SADAD) suggests it, with the SADAD
+    number when the line carries it. Accounts match them: the fee is posted as paid from that bank account and the line is
+    finished. Taken back out of the books, the fee waits to be posted again. On the phone too.
+  - **ANB card machine rules.** In Bank Lines to Book, one click adds the three rules for ANB's card machine lines: the
+    settlement to the card money the tills booked, the fee to bank charges, the VAT on the fee to input VAT.
 - **Upload suppliers from Excel.** From Company & Suppliers, the accountant uploads a file (name, VAT and CR numbers,
   contact, mobile, email, address, bank, IBAN, payment terms) with Arabic or English headings. Every row is checked and
   shown before anything is saved. A supplier that looks like one already here (similar name, or the same VAT number, CR
@@ -1094,8 +1203,8 @@ Marketing → Menu Screens.
   that expire within 7 days and have no GR task yet, other tills and licences to look at, and supplier bills and recurring payments due
   within 7 days.
 - **Nothing is counted twice**: a payment that waits for the reader's approval is not also in the supplier bills.
-- **Each role sees its own.** Purchase orders, documents, complaints, handbook pages and payments above the limit are the administrator's;
-  payment requests, quote prices and changes to recurring payments are the CFO's. A branch that uses far more stock than its sales explain is in the
+- **Each role sees its own.** Documents, complaints, handbook pages and payments above the limit are the administrator's;
+  payment requests, purchase orders, quote prices and changes to recurring payments are the CFO's (purchase orders also the administrator's). A branch that uses far more stock than its sales explain is in the
   sales alerts already, so it has no line of its own. An application the administrator has hidden takes its lines with it.
 - **It keeps nothing of its own**: every line is counted from the ERP's own screens at that moment. If one of them cannot be
   read, the list names it and still shows the others. A new feature joins with one entry in `SOURCES` in `src/fixfirst.js`.
@@ -1159,7 +1268,22 @@ or real sales. Stage 1 is the server side and the office screen; the iPad sellin
   - **Never changed, never deleted.** The database refuses any change to an issued invoice. When ZATCA refuses one, the
     office corrects the cause and presses **Issue again**: the till makes a new invoice with a new number for the same sale,
     and the refused one is kept beside it. **Send again** is only for an invoice that could not be sent.
-  - **Archive.** The signed XML of any period, for every branch or one, as ZIP files under ZATCA's file names.
+  - **When a company buys at a till** (`src/tilltax.js`). ZATCA wants a full tax invoice when the buyer is a company, or is
+    registered for VAT, from SAR 1,000 before VAT; a person always gets the till's simplified one. On such a sale the till
+    asks who is buying, and the cashier can also press **Tax invoice for a company** on a smaller one. The company's VAT
+    number finds its details when we know them; else they are typed once and checked. The iPad then signs nothing itself:
+    the ERP makes the full tax invoice in the chain of the invoices to companies, ZATCA accepts it, usually
+    within seconds, and the cashier prints it at the till. The receipt says that it is not the tax invoice. With no signal the sale goes on, and the
+    invoice is made once the signal is back. A void or refund makes the credit note the same way.
+  - **Correcting it.** When ZATCA refuses one, or details are missing, the cashier (under Sales) or the office (the list
+    **Tax invoices to companies from the tills** on this tab, website and phone) corrects the company's details and it goes
+    again with the same number. A credit note ZATCA refused is sent again from the office (**Send again**). Those refused, or
+    waiting over an hour, have their own line in **Fix First**, also when the link is gone or another environment was chosen.
+    The real environment cannot be left while a real sale to a company has no finished invoice or credit note, and the VAT
+    number cannot be changed while one can still be finished with the present link. The receipt's window in Branch POS shows where each one is. It needs the invoices to
+    companies to be linked to ZATCA on this tab; the office downloads each as XML there.
+  - **Archive.** The signed XML of any period, for every branch (with all invoices to companies) or one (with its own till sales to companies), as ZIP files under
+    ZATCA's file names.
   - **Certificates.** Each till's certificate end is shown, on the tab and on the iPad; it is linked again from 60 days before.
     The iPad warns when its clock is wrong.
   - **Sandbox and simulation only, for now.** The real ZATCA system can be chosen only when the server has `ZATCA_LIVE=1`,
@@ -1261,15 +1385,35 @@ built in steps.
   `sma.reference_*`).
 - **Step 4a, branches:** a branch's own page (`#/sma-branches/<id>`, `src/smabranch.js`), opened from App Branches.
   **Details** (names, addresses, phone, email, delivery fee, minimum order, delivery minutes, latitude and longitude,
-  shown, pickup, delivery; only what changed is written and logged), **Opening hours** for the seven days (the app's
-  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app shows them
-  and does not use them to open or close ordering), **Delivery areas** (the app's `admin_add_delivery_area`,
-  `admin_update_delivery_area`, `admin_delete_delivery_area`: add, rename, move up or down, delete), and the
-  **Delivery zone**: there is no map drawing in the ERP, so the zone is drawn elsewhere (for example geojson.io),
-  uploaded as a GeoJSON file (one polygon, checked before it is sent) and saved through the app's
-  `set_branch_delivery_zone`; **Download the zone** gives the current one, and **Remove the zone** calls
-  `clear_branch_delivery_zone` (the app then refuses delivery orders from that branch). A branch with no orders can be
-  deleted. Every change is in the change log (`sma.branch_*`, `sma.area_*`, `sma.zone_*`).
+  shown, pickup, delivery; only what changed is written and logged, and a switch only when it was moved on the page, so
+  a page left open does not reopen a branch its hours closed), **Opening hours** for the seven days (the app's
+  `admin_upsert_branch_working_hours`; a closing time before the opening time runs past midnight; the app opens and
+  closes the branch by itself at these times, and a branch closed by a person stays closed), and the **Delivery zone**
+  (its size and last change, with a link to the delivery map). A branch with no orders can be deleted. Every change is
+  in the change log (`sma.branch_*`, `sma.zone_*`).
+- **29 Dec 2026, the seven gaps against the app's own console:**
+  - **Order page:** the add-ons chosen for each item with their prices; the full delivery address (label, description,
+    national short address, link to the map); and the latest card payment (state, card, payment number, why it
+    failed). **Check with Moyasar** runs the app's own `payment-test-config` check for that order
+    (`POST /api/sma/orders/:id/payment-check`): if Moyasar says it was paid, the app confirms the order. Shown only for
+    an unpaid Moyasar order; it never charges or refunds. Logged as `sma.payment_check`.
+  - **New-order sound:** a sound and a strip at the top when a new app order arrives while any Spicy Meal App screen is
+    open, also when the tab is in the background (checked every 20 seconds). Switched on or off per browser in App
+    Orders. Browsers play the sound only after the person has clicked somewhere on the site.
+  - **App Delivery Map** (`#/sma-map`, `public/smamap.js`): every branch's delivery areas on one map. Each tap adds a
+    pin, closing the shape gives an area, and the area is given to a branch; pins are dragged, added or deleted;
+    **Undo**; areas of one branch that overlap are joined into one (`public/vendor/polygon-clipping`); a search box goes
+    to any place Google Maps knows; **Try a customer** shows which branch gets the order (the nearest open one that covers the place); and the
+    residential streets with no delivery are coloured and listed by neighbourhood. Only branches that changed are saved
+    (`set_branch_delivery_zone`, `clear_branch_delivery_zone`), and a zone somebody else changed meanwhile is refused.
+    It replaces the GeoJSON upload and the typed list of area names. The map and the place search
+    are Google Maps (the Maps JavaScript API and Places API (New)), as in the app's own console. The browser key is the server
+    setting `GOOGLE_MAPS_KEY`; without it, or when Google refuses it, the page says so and draws nothing. The site's security
+    policy allows no other outside address. The street data for the coverage is `public/sma-streets.json` (OpenStreetMap and
+    Overture Maps, ODbL).
+    Areas are drawn on the website; the phone app's link opens its Branches tab.
+  - **First-order gift:** a promo code marked so is applied by the app itself for a customer who has never ordered, once
+    per phone number. One can be on at a time, and it cannot make an order free.
 - **Step 3c, loyalty:** App Loyalty (`#/sma-loyalty`, `src/smaloyalty.js`) shows the programme's totals (the app's
   `admin_loyalty_stats`) and changes its rules in the app's settings row: on or off, points per riyal, value of a point,
   points needed, pickup orders only, and points expiry (month, day 1 to 28, every 1, 2, 3, 4, 6 or 12 months; turning
@@ -1338,6 +1482,13 @@ built in steps.
   receipt), **Read the supplier invoice (AI)** fills the invoice number and each unit price before VAT, and lists
   quantities that differ, items not on the invoice, invoice lines not received and a different total. Nothing is
   saved until the accountant saves.
+- **Reading the branches' supplier invoice photos** (branches; switch "Read the branches' supplier invoice photos"
+  on the AI screen). On Invoice Photos, as soon as the branch manager takes the photo, Claude reads the header and the
+  totals box and prefills the **Invoice number** and the **Total** (VAT included); the manager checks them against the
+  paper and saves. Doubts are listed under the form: an uncertain digit, a date that is not the chosen day, a supplier
+  or a branch name on the paper that is not the one chosen. Only the photo is sent; reading uses the `branch_invoices`
+  feature in the usage log and the monthly cap. If AI is off or the reading fails, the form simply stays empty to type.
+  ASSUMPTION: the fields stay editable and nothing is saved until the manager presses Save.
 - **Email helper** (everyone with a mailbox). **Summarise (AI)** on an email gives a short summary, what the sender
   asks for and whether it is urgent, in the reader's language. **Write with AI** on a reply or a new email drafts the
   text from a short instruction, in the email's language or the one chosen; unknown facts are left as [to fill].
@@ -1501,6 +1652,11 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - **GOSI.** The percentages are in HR settings. Saudis first registered from 3 July 2024 (the GOSI registration date in
   the file) pay the newer scheme's higher share, which rises by half a percent every 1 July until 2028.
 - **Advances.** Asked for in the app, paid back in monthly instalments, which can be paused.
+- **Where HR money is paid from.** When a payroll is marked paid, an advance is paid out or a final settlement is paid,
+  the person says which bank account paid it, or for cash which petty cash box it came from (rules chosen in the
+  28 December audit). The books post to that account instead of the clearing account; cash paid from a box is a record of
+  that box, so the box's balance and the books agree. Cashier custody given or returned goes through a box the same way.
+  The choice is required once the company has a bank account (or a box); what was recorded before is unchanged.
 - **Cashier custody.** The change money each cashier carries. HR records it when it is given (at signing) and when it
   is handed back (on leaving), from the person's file or the Cashier Custody page. The page shows who holds how much,
   current cashiers with nothing recorded, and people who left and still hold it. Accounts, the CFO and the administrator
@@ -1570,18 +1726,27 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
   sign**). Each gets a notification with the link, signs, or **declines** with a reason. The uploader is told of each
   signature and when everyone asked has signed, then presses **Mark as finished**, which locks the document. A
   document can also be cancelled with a reason; the file and the signatures stay on record.
-- **Who sees it.** The uploader, the people asked, and the administrator. Nobody else can open the file or the
-  signatures.
+- **Who sees it.** The uploader and the people asked. Nobody else can open the file or the signatures, the
+  administrator included: a contract or letter uploaded for signing stays between the people on it (assumption from
+  the 28 Dec 2026 audit; before, the administrator saw every document). The administrator can still cancel a
+  document by its link, with a reason, when someone asks.
 - **The record.** Every signature keeps who, when, the page and place, the address it came from, and a SHA-256
   fingerprint of the signature picture; the document keeps the fingerprint of the original file. Signatures are
   never changed or deleted (database triggers). Each step is in the Change Log.
 - **The signed copy.** The original file is never altered. **Download the signed PDF** draws every page with its
   signatures in the browser and saves a PDF made of page pictures. **Open the original** shows the file as uploaded.
 - Tables `sign_docs`, `sign_parties`, `sign_marks`, `sign_saved` (`src/signschema.js`); files in the file store.
-- **Who sees what.** The uploader, the people asked and the administrator. The read-only General Manager login
-  (an administrator who only looks) sees only documents of their own or that they were asked to sign.
+- **Who sees what.** The uploader and the people asked, and that holds for the administrator and the read-only General
+  Manager login too: each sees only documents of their own or that they were asked to sign.
+- **Company stamps.** The administrator keeps the company's stamps under **Company stamps** on the Signatures
+  screen: a PNG picture with a see-through background, a name, and the people who may place it (the administrator
+  always may; each change is in the Change Log). A person allowed presses **Add the company stamp** on a document and
+  places it like a signature. The server copies the stamp picture onto the document, so the browser never sends it,
+  and the record names the stamp beside who placed it, when and from where. A stamp taken out of use stays on every
+  document it was placed on. Tables `sign_stamps`, `sign_stamp_users`; column `sign_marks.stamp_id`.
 - **In the phone app** (My Day > Signatures): the same list, upload, "My signature" pad, placing and saving
-  signatures, the record, asking others, decline, finish, cancel, and the signed PDF handed to the share sheet.
+  signatures and the company stamp, the record, asking others, decline, finish, cancel, and the signed PDF handed to the
+  share sheet. The stamps themselves are kept on the website.
   The pages are drawn inside the app by the server's own copy of pdf.js (`mobile/src/lib/sign-view.ts`).
 
 ## Email
@@ -1743,5 +1908,5 @@ every time someone opens a person's pay it is recorded. Nothing is deleted.
 - Till Sales, Delivery drivers, Sales Intelligence and Customer insights: the automatic sync waits until the administrator connects LazyWait in Settings.
 - Sales Intelligence: discount names and void reasons (not in the order data the ERP keeps), kitchen and delivery times.
 - Sending payroll to Mudad directly (the bank file is made, but uploaded by hand).
-- Sending e-invoices to ZATCA.
+- The real ZATCA system is switched on by the owner (`ZATCA_LIVE=1`).
 - Payment reminders by SMS or WhatsApp (they go inside the system and by e-mail).
