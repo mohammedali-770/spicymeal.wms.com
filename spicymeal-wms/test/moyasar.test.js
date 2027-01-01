@@ -126,7 +126,7 @@ test('moyasar: payments are matched with the app’s orders, also over midnight'
   order('O6', '2026-12-17 22:00', 143);                                            // no payment
   order('O7', '2026-12-17 22:00', 99, { method: 'Online - Locate', source: 'Locate' });
   order('O8', '2026-12-17 22:00', 98, { method: 'Mada' });                         // an API order paid at the branch
-  order('O10', '2026-12-18 20:02', 10, { detail: false }); order('O9', '2026-12-18 23:00', 97);                                             // after the end of the list
+  order('O10', '2026-12-18 20:02', 10, { detail: false, source: 'Spicy Meal App' }); order('O9', '2026-12-18 23:00', 97);                                             // after the end of the list
   db.prepare("INSERT INTO lw_days (lw_branch, business_date, net_h, vat_h, gross_h, payments, updated_at) VALUES ('TEST-B','2026-12-17',0,0,0,?,'x')").run(JSON.stringify([{ name: 'ONLINE CREDIT CARD', kind: 'other', amount_h: 2500 }, { name: 'CASH', kind: 'cash', amount_h: 900 }]));
   const o = M.compare(db, cfo, {});
   assert.deepEqual(o.odd.map((x) => [x.kind, x.payment_id, x.order_number, x.amount_h]).sort(), [['KEPT', 'P4', '#O4', 7000], ['NO_ORDER', 'P3', null, 6000], ['NO_PAYMENT', null, '#O6', 14300]]);

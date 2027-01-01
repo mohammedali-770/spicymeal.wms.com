@@ -1126,6 +1126,9 @@ Marketing → Menu Screens.
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
+- **Spicy Meal App is a channel of its own.** Orders LazyWait lists under the source "Spicy Meal App" show under that name in the
+  channel tables, inside the group "LazyWait API (other)" they were in before, so that group's totals stay comparable. Delivery
+  Drivers and App payments read them by the same rules as LazyWait's own app (LWAPI). Older orders keep LWAPI.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
 - **Serious alerts every morning.** The High alerts of the day before go to the administrator and the CFO in the bell, at the

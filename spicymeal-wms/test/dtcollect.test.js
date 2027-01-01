@@ -47,13 +47,13 @@ const ord = (branch, hm, type, extra = {}) => ({ order_ref: `TESTREF${++n}`, ord
 test('Collector: pages every branch, reads order detail only where a rule needs it, drops personal data', async () => {
   const { db } = openDb(':memory:');
   const orders = [ord(A, '12:00', 'محمد علي'), ord(A, '12:10', 'pickup'), ord(A, '12:20', 'delivery', { source: 'LWAPI', app: true }),
-    ord(A, '12:30', 'delivery', { source: 'LW_CC' }), ord(B, '12:40', 'جماهير'), ord(B, '12:50', 'delivery', { source: 'LWAPI' })];
+    ord(A, '12:30', 'delivery', { source: 'LW_CC' }), ord(B, '12:40', 'جماهير'), ord(B, '12:50', 'delivery', { source: 'Spicy Meal App' })];
   const { source, asked } = fakeLazyWait({ orders });
   const out = await DC.collect(db, source, { op_date: D, slot: '13:00', trigger: 'manual', sleep: nosleep, nowMs: () => R.slotAt(D, '13:00') + 120e3 });
   assert.equal(out.outcome, 'success');
   assert.equal(out.orders, 6);
-  assert.equal(asked.filter((t) => t === 'get_order').length, 2);                     // only the two LWAPI generic deliveries
-  const rows = db.prepare("SELECT class, staff_present FROM dt_orders WHERE source='LWAPI' ORDER BY created_at").all().map((x) => [x.class, x.staff_present]);
+  assert.equal(asked.filter((t) => t === 'get_order').length, 2);                     // only the two generic deliveries that came through the API
+  const rows = db.prepare("SELECT class, staff_present FROM dt_orders WHERE source IN ('LWAPI','Spicy Meal App') ORDER BY created_at").all().map((x) => [x.class, x.staff_present]);
   assert.deepEqual(rows, [['LWA', 0], ['UNK', 1]]);
   const dump = db.prepare('SELECT * FROM dt_orders').all().map((x) => JSON.stringify(x)).join();
   for (const s of ['SYNTH CUSTOMER', 'SYNTH CASHIER', '0551112233']) assert.ok(!dump.includes(s));

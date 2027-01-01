@@ -46,7 +46,7 @@ test('rules: every branch or one branch, invoices per day, delivery weekdays; a 
   assert.deepEqual(BI.expectedFor(db, jish.branch_id, friday).map((r) => r.supplier_name), ['TEST Bakery']);
   assert.equal(BI.listRules(db, acc).length, 3);
   BI.removeRule(db, acc, BI.listRules(db, acc).find((r) => r.branch_id).id);
-  assert.deepEqual(BI.expectedFor(db, awjam.branch_id, T).map((r) => r.supplier_name), ['TEST Almarai', 'TEST Bakery']);
+  assert.deepEqual(BI.expectedFor(db, awjam.branch_id, S.addDays(friday, 1)).map((r) => r.supplier_name), ['TEST Almarai', 'TEST Bakery']);
 });
 
 test('the gate: no rules = nothing blocked; with rules the order waits for one photo per supplier or a "no delivery" mark; before 15:00 it looks at yesterday', () => {
