@@ -15,7 +15,7 @@ const histAction = (a) => HIST_ACTION[a] || (typeof ACTION_LABEL === 'function' 
 function recordLink(entity, id, text = 'Open') {
   const page = RECORD_PAGE[entity];
   if (!page || !id) return '';
-  const table = { ...(ROUTES[state.me.role] || {}), ...(typeof hrRoutes === 'function' ? hrRoutes(state.me) : {}), ...(typeof grRoutes === 'function' ? grRoutes(state.me) : {}) };
+  const table = screensOf(state.me);
   if (!table[`${page}/:id`]) return '';
   return `<a href="#/${page}/${id}">${text}</a>`;
 }

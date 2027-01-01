@@ -140,6 +140,7 @@ const MSA = require('./msapp');
 const GOV = require('./gov');
 const LOC = require('./locate');
 const MI = require('./moneyin');
+const PT = require('./permtree');
 const ES = require('./esign');
 const HV = require('./helpvideos');
 const BI = require('./branchinvoices');
@@ -153,7 +154,7 @@ const SESSION_HOURS = 12;
 const EMPLOYEE_SESSION_HOURS = 30 * 24;
 // A menu screen (a TV in a branch) signs in once and plays for a year; marketing gives it a new password to sign it out.
 const SCREEN_SESSION_HOURS = 365 * 24;
-const sessionHours = (u) => (u && u.role === 'EMPLOYEE' ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
+const sessionHours = (u) => (u && u.role === 'EMPLOYEE' && !u.admin_level ? EMPLOYEE_SESSION_HOURS : u && u.role === 'SCREEN' ? SCREEN_SESSION_HOURS : SESSION_HOURS);
 const MGR = 'WAREHOUSE_MANAGER', BR = 'BRANCH', ACC = 'ACCOUNTANT', DRV = 'DRIVER', CFO = 'CFO', SUP = 'MAINT_SUPERVISOR', TEC = 'TECHNICIAN', ADM = 'ADMIN', GM = 'GENERAL_MANAGER';
 
 // ───── tiny router ─────
@@ -177,7 +178,7 @@ const SCREEN_ROUTES = new Set(['GET /api/me', 'PUT /api/me/lang', 'POST /api/log
 // administrator, the CFO or the accountants), except the screens that hold keys and passwords, and it may change
 // nothing but its own password, language and read marks. Every other request is refused here, whatever the screen shows.
 const GM_WRITES = new Set(['POST /api/logout', 'POST /api/me/password', 'PUT /api/me/lang', 'POST /api/notifications/read', 'POST /api/me/authenticator/start', 'POST /api/me/authenticator/confirm']);
-const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
+const GM_HIDDEN = new Set(['/api/admin/health', '/api/admin/users', '/api/admin/permissions', '/api/admin/settings', '/api/admin/lazywait', '/api/lazywait/settings', '/api/petty/settings', '/api/ai', '/api/mail/shared', '/api/teams', '/api/whatsapp',
   '/api/social/connections', '/api/costing/settings', '/api/hr/settings', '/api/hr/payroll/:id/bank-file', '/api/hr/payroll/bank-test', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos', '/api/sma/staff', '/api/sma/staff/search', '/api/hr/logins', '/api/hr/phones', '/api/calls/settings', '/api/report-mail']);
 const GM_READS = [ADM, CFO, ACC];
 const gmMay = (r) => (r.method === 'GET' ? !GM_HIDDEN.has(r.pattern) && (!r.roles.length || r.roles.some((x) => GM_READS.includes(x))) : GM_WRITES.has(`${r.method} ${r.pattern}`));
@@ -226,6 +227,7 @@ function signIn({ db, body, req, failedLogins }) {
   if (byIp.n >= IP_LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts from this network. Try again in ${minutesLeft(Date.parse(byIp.first) + LOGIN_WINDOW_MS, t)} minutes.`);
   if (f && f.count >= LOGIN_MAX) throw new S.AppError(429, `Too many wrong attempts. Try again in ${minutesLeft(f.first + LOGIN_WINDOW_MS, t)} minutes.`);
   const u = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
+  if (u && u.role !== 'ADMIN') u.admin_level = PT.adminLevel(db, u.id); // a task on the tree that opens money, pay or settings needs the code too
   if (u?.locked_until && Date.parse(u.locked_until) > t) {
     throw new S.AppError(429, `Too many wrong passwords for this username. Try again in ${minutesLeft(Date.parse(u.locked_until), t)} minutes, or ask the administrator to reset your password.`);
   }
@@ -290,8 +292,9 @@ route('GET', '/api/me', [], ({ db, user, viewed }) => ({ ...publicUser(db, user)
 route('POST', '/api/view-as', [ADM], ({ db, user, token, body }) => VA.start(db, user, token, body));
 route('POST', '/api/view-as/stop', [ADM], ({ db, user, token, viewed }) => VA.stop(db, user, token, viewed));
 // Setting up one's own authenticator: a QR code to scan, then the first code to confirm it.
-route('POST', '/api/me/authenticator/start', MFA.ROLES, ({ db, user }) => MFA.startSetup(db, user));
-route('POST', '/api/me/authenticator/confirm', MFA.ROLES, ({ db, user, body }) => {
+// (the roles in mfa.js, and people with a task on the permissions tree that opens the same: checked in mfa.js)
+route('POST', '/api/me/authenticator/start', [], ({ db, user }) => MFA.startSetup(db, user));
+route('POST', '/api/me/authenticator/confirm', [], ({ db, user, body }) => {
   const out = MFA.confirmSetup(db, user, body.code);
   S.audit(db, user, 'user.authenticator_on', 'user', user.id, `${user.name} set up their authenticator`);
   return out;
@@ -334,7 +337,13 @@ route('GET', '/api/branches', [MGR, ACC, CFO], ({ db, query }) => S.listBranches
 route('GET', '/api/orders', [BR, MGR, ACC, CFO], ({ db, user, query }) => S.listOrders(db, user, query));
 route('GET', '/api/orders/:id', [BR, MGR, ACC, CFO], ({ db, user, params }) => S.getOrder(db, user, params.id));
 // The history of one record (who created, changed or cancelled it): who may open the record may read it.
-route('GET', '/api/history/:entity/:id', [], ({ db, user, params }) => HY.recordHistory(db, user, params.entity, params.id));
+route('GET', '/api/history/:entity/:id', [], ({ db, user, params }) => {
+  try { return HY.recordHistory(db, user, params.entity, params.id); } catch (e) {
+    // a screen given by the permissions tree answers as that feature's role; the person's own records stay open to them
+    if (!user.acting_from || e.status !== 403) throw e;
+    return HY.recordHistory(db, { ...user, role: user.acting_from }, params.entity, params.id);
+  }
+});
 
 // Branch
 route('GET', '/api/branch/home', [BR], ({ db, user }) => S.branchHome(db, user));
@@ -1516,6 +1525,11 @@ route('POST', '/api/mail/:id/flags', [], ({ db, user, params, body }) => ML.setF
 route('POST', '/api/mail/:id/move', [], ({ db, user, params, body }) => ML.moveMessages(db, user, params.id, body));
 route('POST', '/api/mail/:id/send', [], ({ db, user, params, body }) => ML.send(db, user, params.id, body), { maxBody: 4.4e6 });
 route('POST', '/api/mail/:id/draft', [], ({ db, user, params, body }) => ML.saveDraft(db, user, params.id, body), { maxBody: 4.4e6 });
+// Permissions tree: tasks, sub-tasks and the people on them (src/permtree.js)
+route('GET', '/api/admin/permissions', [ADM], ({ db }) => PT.tree(db));
+route('POST', '/api/admin/permissions/nodes', [ADM], ({ db, user, body }) => PT.addNode(db, user, body));
+route('PUT', '/api/admin/permissions/nodes/:id', [ADM], ({ db, user, params, body }) => PT.updateNode(db, user, params.id, body));
+route('PUT', '/api/admin/permissions/nodes/:id/members', [ADM], ({ db, user, params, body }) => PT.setMembers(db, user, params.id, body));
 route('GET', '/api/teams', [ADM], ({ db, user }) => IB.listTeams(db, user));
 route('POST', '/api/teams', [ADM], ({ db, user, body }) => IB.saveTeam(db, user, null, body));
 route('PUT', '/api/teams/:id', [ADM], ({ db, user, params, body }) => IB.saveTeam(db, user, Number(params.id), body));
@@ -1778,6 +1792,7 @@ function publicUser(db, u) {
     must_change_password: !!u.must_change_password,
     needs_authenticator: MFA.needsSetup(u), has_authenticator: MFA.enabled(u),
     ...hrFlags(db, u),
+    features: PT.userFeatures(db, u.id),
     hidden_apps: AV.hidden(db), // applications the administrator keeps out of the menus
     lang: db.prepare('SELECT value FROM app_meta WHERE key=?').get(`lang.user.${u.id}`)?.value || null };
 }
@@ -2117,17 +2132,24 @@ function createServer({ dbFile, timers = true }) {
         let s = token && db.prepare(`SELECT u.*, s.view_user_id FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token=? AND s.expires_at > ? AND u.active=1`).get(token, new Date().toISOString());
         if (!s) throw new S.AppError(401, 'Please sign in');
+        if (s.role !== 'ADMIN') s.admin_level = PT.adminLevel(db, s.id);
         if (s.must_change_password && !FIRST_LOGIN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please choose a new password first');
         if (MFA.needsSetup(s) && !MFA_SETUP_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'Please set up your authenticator first');
         viewed = VA.viewedBy(db, s);
-        if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); }
+        if (viewed) { admin = s; s = VA.answerFor(admin, viewed, r); if (s.role !== 'ADMIN') s.admin_level = PT.adminLevel(db, s.id); }
         if (viewed && s === admin && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'Pay and other private parts stay closed while you view the ERP as another user.');
-        if (s.role === GM) { if (!gmMay(r)) throw new S.AppError(403, r.method === 'GET' ? 'You do not have access to this' : GM_REFUSED); }
-        else if (r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
+        if (s.role === GM && !gmMay(r)) throw new S.AppError(403, r.method === 'GET' ? 'You do not have access to this' : GM_REFUSED);
         if (s.role === 'SCREEN' && !r.roles.includes('SCREEN') && !SCREEN_ROUTES.has(`${r.method} ${r.pattern}`)) throw new S.AppError(403, 'You do not have access to this');
-        // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served;
-        // e-mail stays its own: only a mailbox shared with it by name or role opens (src/mail.js decides by role)
-        user = s.role === GM && r.method === 'GET' && !GM_OWN(r.pattern) ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
+        if (s.role === GM) {
+          // reading, the General Manager is served what the administrator (or, where only accounts read, the CFO) is served;
+          // e-mail stays its own: only a mailbox shared with it by name or role opens (src/mail.js decides by role)
+          user = r.method === 'GET' && !GM_OWN(r.pattern) ? { ...s, role: GM_READS.find((x) => r.roles.includes(x)) || ADM, look_only: true } : s;
+        } else {
+          // a feature given through the permissions tree (src/permtree.js) opens the route as that feature's role
+          const as = s.role === 'SCREEN' ? null : PT.roleFor(db, s, r, req.headers['x-acts-as']);
+          if (!as && r.roles.length && !r.roles.includes(s.role)) throw new S.AppError(403, 'You do not have access to this');
+          user = as && as !== s.role ? { ...s, role: as, acting_from: s.role } : s;
+        }
       }
       const body = req.method === 'GET' ? {} : r.raw ? await readRaw(req, r.maxBody) : await readBody(req, r.maxBody);
       const query = Object.fromEntries(url.searchParams);
@@ -2163,7 +2185,7 @@ function createServer({ dbFile, timers = true }) {
   return { server, handler, db, seeded, migrated, jobs: { tick, minute } };
 }
 
-module.exports = { createServer, internal: { routes, gmMay, GM_OWN } };
+module.exports = { createServer, routes, internal: { routes, gmMay, GM_OWN } };
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);

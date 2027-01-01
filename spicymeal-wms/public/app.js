@@ -42,7 +42,8 @@ async function api(method, path, body) {
       method, credentials: 'same-origin',
       // the server refuses anything that changes data unless it is sent as JSON (other websites cannot do that),
       // so a request with nothing to say still sends an empty object
-      headers: sending ? { 'Content-Type': 'application/json', 'X-Request-Key': press.key } : {},
+      // X-Acts-As: for someone with permissions-tree features, the role the open screen is shown as (permtree.js)
+      headers: { ...(sending ? { 'Content-Type': 'application/json', 'X-Request-Key': press.key } : {}), ...(state.me?.features?.length ? { 'X-Acts-As': state.me.role } : {}) },
       body: sending ? JSON.stringify(body === undefined ? {} : body) : undefined,
       signal: AbortSignal.timeout?.(sending ? 180e3 : 70e3), // the server stops at 60 seconds; a big photo needs time to go up
     });
@@ -89,6 +90,7 @@ async function busy(btn, fn) {
 }
 
 const ICON = {
+  tree: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/>',
   stamp: '<circle cx="12" cy="10" r="6"/><circle cx="12" cy="10" r="2.5"/><path d="M8 15l-2 6 6-3 6 3-2-6"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   video: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-3.5v9L15 13"/>',
@@ -148,7 +150,7 @@ async function items(source = '') {
   return state.items[source];
 }
 async function sources() { if (!state.sources) state.sources = await GET('/api/sources'); return state.sources; }
-const isFactoryMgr = (me = state.me) => me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC';
+const isFactoryMgr = (me = state.me) => { me = me?.real || me; return me?.role === 'WAREHOUSE_MANAGER' && me.warehouse_code === 'FAC'; };
 const roleLabel = (me) => (me.role === 'WAREHOUSE_MANAGER' ? `${srcLabel(me.warehouse_code, me.warehouse_name)} Manager` : ROLE_LABEL[me.role]);
 
 const NAV = {
@@ -242,9 +244,9 @@ for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].cash = CashCollect;
 for (const r of ['CFO', 'ADMIN', 'ACCOUNTANT']) ROUTES[r].pos = PosOffice;
 // The launcher, messages, requests, the calendar and my notifications — for everyone who signs in.
 const COMMS_ROUTES = { panel: Launcher, mail: MailPage, 'mail/new': MailCompose, 'mail/settings': MailSettings, inbox: Inbox, 'inbox/new': InboxNew, 'inbox/:id': InboxThread, calendar: CalendarPage, notifications: MyNotifications, help: HelpManual, handbook: Handbook, 'handbook/ask': HandbookAsk, 'handbook/new': HandbookEdit, 'handbook/edit/:id': HandbookEdit, 'handbook/:id': HandbookPage, 'assets/:id': AssetScan, sign: SignDocs, 'sign/:id': SignDoc };
-for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, whatsapp: AdminWhatsApp, applications: AdminApps, 'help-videos': HelpVideosAdmin } : {}) };
+for (const r of Object.keys(ROUTES)) ROUTES[r] = { ...COMMS_ROUTES, ...ROUTES[r], ...(r === 'ADMIN' ? { teams: AdminTeams, permissions: PermTree, whatsapp: AdminWhatsApp, applications: AdminApps, 'help-videos': HelpVideosAdmin } : {}) };
 for (const r of Object.keys(NAV)) NAV[r].splice(1, 0, ['#/inbox', 'Messages', 'chat'], ...(['DRIVER', 'EMPLOYEE'].includes(r) ? [] : [['#/mail', 'Email', 'mail']]), ['#/calendar', 'Calendar', 'cal'], ['#/handbook', 'Staff Handbook', 'file'], ['#/sign', 'Signatures', 'pen']);
-NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
+NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/teams', 'Teams', 'users'], ['#/permissions', 'Permissions Tree', 'tree'], ['#/whatsapp', 'WhatsApp', 'phone'], ['#/applications', 'Applications', 'grid']);
 // Claude (AI): the daily brief for the administrator and the CFO; the AI settings for the administrator
 for (const r of ['ADMIN', 'CFO']) {
   ROUTES[r].brief = DailyBrief; ROUTES[r].ask = AskErp;
@@ -261,7 +263,7 @@ for (const r of ['MARKETING', 'ADMIN']) Object.assign(ROUTES[r], { 'loyalty-card
 NAV.ADMIN.splice(NAV.ADMIN.findIndex((n) => n[0] === '#/settings'), 0, ['#/ai', 'AI Settings', 'star']);
 // The General Manager only looks: the administrator's screens without the ones that set things up (users, settings,
 // keys), and without the "new", "edit" and "import" screens. The server refuses every change from this login anyway.
-const GM_HIDE = new Set(['users', 'settings', 'teams', 'whatsapp', 'applications', 'help-videos', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens', 'report-mail']);
+const GM_HIDE = new Set(['users', 'permissions', 'settings', 'teams', 'whatsapp', 'applications', 'help-videos', 'ai', 'social/connections', 'sma-settings', 'sma-payment', 'sma-messages', 'sma-pos', 'sma-staff', 'mail/settings', 'menu-screens', 'report-mail']);
 ROUTES.GENERAL_MANAGER = Object.fromEntries(Object.entries(ROUTES.ADMIN).filter(([k]) => !GM_HIDE.has(k) && !/\/(new|edit|import|build|add)$/.test(k) && !k.endsWith('-import')));
 NAV.GENERAL_MANAGER = NAV.ADMIN.filter(([h]) => !GM_HIDE.has(h.slice(2)));
 const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
@@ -269,7 +271,7 @@ const isLookOnly = () => state.me?.role === 'GENERAL_MANAGER';
 function hasScreen(href) {
   if (!state.me || !href || href[0] !== '#') return true;
   const p = href.slice(2).split('?')[0];
-  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
+  const table = screensOf(state.me);
   return Object.keys(table).some((pat) => new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$').test(p));
 }
 const isFin = () => ['ACCOUNTANT', 'CFO'].includes(state.me?.role);
@@ -284,11 +286,12 @@ function parseHash() {
 async function router(quiet) {
   quiet = quiet === true;
   if (!state.me) return;
+  if (state.me.real) state.me = state.me.real; // back to the person's own role after a screen given by the permissions tree
   if (state.me.must_change_password) return renderFirstPassword();
   if (state.me.needs_authenticator) return renderAuthenticatorSetup();
   if (state.me.role === 'SCREEN') { location.replace('/screen.html'); return; } // a menu screen only plays (screen.js)
   const { path, query } = parseHash();
-  const table = { ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) };
+  const table = screensOf(state.me);
   let page = null, params = {};
   for (const [pat, fn] of Object.entries(table)) {
     const re = new RegExp('^' + pat.replace(/:(\w+)/g, '([^/]+)') + '$');
@@ -656,6 +659,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { li
 const navFor = (me) => navAll(me).filter((n) => !appHidden(me, n[0]));
 /** Every screen of the person's role (the factory manager's differ from the warehouse manager's). */
 function navAll(me) {
+  me = me.real || me; // on a screen given by the permissions tree, the menu stays the person's own
   let nav = NAV[me.role];
   if (isFactoryMgr(me)) {
     nav = nav.map((n) => (n[0] === '#/supplier' ? ['#/supplier', 'Purchases', 'inbox'] : n));
@@ -663,7 +667,8 @@ function navAll(me) {
   } else if (me.role === 'WAREHOUSE_MANAGER') {
     nav = [...nav.slice(0, 3), ['#/drivers', 'Drivers', 'user'], ...nav.slice(3)];
   }
-  return [...nav, ...hrNav(me), ...grNav(me)];
+  const all = [...nav, ...hrNav(me), ...grNav(me)];
+  return [...all, ...featureNav(me, all)]; // screens given through the permissions tree (permtree.js)
 }
 
 /** Grey placeholder blocks while a screen loads (instead of the word "Loading…"). */
@@ -1097,7 +1102,7 @@ function renderOffline(retry) {
 }
 
 /** An empty list says what to do next: the sentence, then a small button when the reader can take the step. */
-const canOpen = (k) => !!(state.me && ROUTES[state.me.role]?.[k]);
+const canOpen = (k) => !!(state.me && screensOf(state.me)[k]);
 const nextStep = (href, label) => (href ? `<span class="next"><a class="btn sm" href="${href}">${label}</a></span>` : '');
 const emptyNote = (text, href = '', label = '') => `<div class="empty">${text}${nextStep(href, label)}</div>`;
 const emptyRow = (cols, text, href = '', label = '') => `<tr><td colspan="${cols}" class="empty">${text}${nextStep(href, label)}</td></tr>`;

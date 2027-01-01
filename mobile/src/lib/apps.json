@@ -355,6 +355,7 @@
    ["#/branches", "Branches", "grid"],
    ["#/items", "Items", "box"],
    ["#/teams", "Teams", "users"],
+   ["#/permissions", "Permissions Tree", "tree"],
    ["#/whatsapp", "WhatsApp", "phone"],
    ["#/applications", "Applications", "grid"],
    ["#/ai", "AI Settings", "star"],
@@ -723,6 +724,7 @@
    "screens": [
     "users",
     "teams",
+    "permissions",
     "whatsapp",
     "applications",
     "branches",
@@ -878,6 +880,7 @@
   "Payments": "المدفوعات",
   "Payments Dashboard": "لوحة المدفوعات",
   "Payroll": "الرواتب",
+  "Permissions Tree": "شجرة الصلاحيات",
   "Petty Cash": "العهدة النقدية",
   "Phone Orders": "طلبات الهاتف",
   "Price Check": "تدقيق الأسعار",

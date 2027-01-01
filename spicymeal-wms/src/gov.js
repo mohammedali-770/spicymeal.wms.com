@@ -289,6 +289,7 @@ function postFee(db, user, feeId, { account_id } = {}) {
     const f = db.prepare('SELECT * FROM gr_fees WHERE id=?').get(id(feeId, 'fee'));
     if (!f) throw notFound('Fee not found');
     if (f.status !== 'RECORDED') throw conflict('This fee is not waiting to be posted');
+    S.notOwn(user, f.created_by);
     // no month-end check: a fee paid in a month that is closed by now is booked on an open day (ledger.js), else it would never be in the books
     const acc = id(account_id, 'bank or cash account');
     const a = db.prepare('SELECT grp, active FROM gl_accounts WHERE id=?').get(acc);

@@ -61,6 +61,12 @@ function money(v, field = 'price') {
 }
 
 // ───── change log (append-only) ─────
+// Separation of duties: nobody approves, posts or pays what they raised themselves. Roles kept these apart; the
+// permissions tree can give one person both sides, so the check is on the person.
+function notOwn(user, ...by) {
+  if (by.some((b) => b != null && Number(b) === Number(user.id))) throw new AppError(403, 'You raised this yourself, so someone else must approve it');
+}
+
 let heard = null;
 /** Runs fn (not async) and gives the numbers of the change log lines written while it ran, by this server only. */
 function hearAudit(fn) {
@@ -1658,6 +1664,7 @@ function driverProfile(db, user, driverId, range = {}) {
 }
 
 module.exports = {
+  notOwn,
   money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
   AppError, today, stockOf, setReorderLevel, stockMap, listItems, itemNames, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,

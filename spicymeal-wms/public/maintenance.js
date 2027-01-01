@@ -150,7 +150,7 @@ const LOC_LABEL = { BRANCH: 'Branch', WAREHOUSE: 'Warehouse', FACTORY: 'Factory'
 const CAT_ICON = { VEHICLE: '🚚', HARDWARE: '🖨️', SOFTWARE: '💻', LIGHTING: '💡', SWITCHES: '🔌', ELECTRICAL: '⚡', PLUMBING: '🚰', GOVERNMENT: '📋', OTHER: '🛠️' };
 const isSupv = () => state.me?.role === 'MAINT_SUPERVISOR';
 const isTech = () => state.me?.role === 'TECHNICIAN';
-async function mMeta(force) { if (!state.mmeta || force) state.mmeta = await GET('/api/maint/meta'); return state.mmeta; }
+async function mMeta(force) { if (!state.mmeta || force || state.mmetaRole !== state.me.role) { state.mmetaRole = state.me.role; state.mmeta = await GET('/api/maint/meta'); } return state.mmeta; } // the lists differ by role
 const assetLabel = (a) => `${a.code ? a.code + ' · ' : ''}${a.name}${a.tag ? ` (${a.tag})` : ''}`;
 const everyLabel = (s) => `Every ${s.every_n === 1 ? '' : s.every_n + ' '}${{ DAY: 'day', WEEK: 'week', MONTH: 'month' }[s.every_unit]}${s.every_n === 1 ? '' : 's'}`;
 const whereCell = (j) => `${esc(j.location_name || LOC_LABEL[j.location_type])}${j.asset_name ? `<div class="muted">${esc(j.asset_name)}${j.asset_tag ? ` · ${esc(j.asset_tag)}` : ''}</div>` : ''}`;

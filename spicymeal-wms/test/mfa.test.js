@@ -95,6 +95,64 @@ test('another administrator can reset an authenticator; nobody resets their own;
   } finally { process.env.ADMIN_MFA = 'on'; server.close(); }
 });
 
+test('a task on the permissions tree that opens money, pay or settings needs the authenticator too, and signs the person out when given', async () => {
+  const PT = require('../src/permtree');
+  const { server, db, login, call } = await start();
+  try {
+    const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const driver = db.prepare("SELECT * FROM users WHERE email='driver1'").get();
+    const viewer = PT.addNode(db, admin, { name: 'TEST campaigns', feature: 'customers' });
+    PT.setMembers(db, admin, viewer.id, { user_ids: [driver.id] });
+    const t1 = (await (await login('driver1')).json()).token;
+    assert.equal((await call(t1, 'GET', '/api/crm/campaigns')).status, 200, 'a feature of a role without the code needs none');
+
+    const appr = PT.addNode(db, admin, { name: 'TEST books', feature: 'po_view' });
+    PT.setMembers(db, admin, appr.id, { user_ids: [driver.id] });
+    assert.equal((await call(t1, 'GET', '/api/me')).status, 401, 'given a feature that acts as an accountant: signed out');
+
+    const r = await login('driver1');
+    assert.equal(r.status, 200, 'first sign-in with the password alone, to set the authenticator up');
+    const { token, user } = await r.json();
+    assert.equal(user.needs_authenticator, true);
+    assert.equal((await call(token, 'GET', '/api/po')).status, 403, 'nothing else answers before the setup');
+    const st = await (await call(token, 'POST', '/api/me/authenticator/start', {})).json();
+    const secret = plain(st.secret);
+    assert.equal((await call(token, 'POST', '/api/me/authenticator/confirm', { code: MFA.totp(secret) })).status, 200);
+    assert.equal((await call(token, 'GET', '/api/po')).status, 200);
+    assert.equal((await login('driver1')).status, 401, 'from now on the password alone is not enough');
+    assert.equal((await login('driver1', '1234', MFA.totp(secret, Date.now() + 30e3))).status, 200);
+    // other people without such a task are not affected
+    assert.equal((await login('warehouse')).status, 200);
+    assert.equal((await call((await (await login('warehouse')).json()).token, 'POST', '/api/me/authenticator/start', {})).status, 403);
+  } finally { server.close(); }
+});
+
+test('every feature that acts as a role with the code needs the code: the same list as MFA.ROLES', async () => {
+  const PT = require('../src/permtree');
+  for (const [k, f] of Object.entries(PT.FEATURES)) assert.equal(PT.ADMIN_LEVEL.has(k), MFA.ROLES.includes(f.as), `${k} acts as ${f.as}`);
+  for (const k of ['finance_cfo', 'hr', 'accounting', 'payments', 'tills', 'pos_office', 'reports', 'sales_intel', 'delivery_drivers', 'po_view', 'po_approve']) assert.ok(PT.ADMIN_LEVEL.has(k), k);
+  const { server, db, login, call } = await start();
+  try {
+    const admin = db.prepare("SELECT * FROM users WHERE email='admin'").get();
+    const wm = db.prepare("SELECT * FROM users WHERE email='warehouse'").get(), acc = db.prepare("SELECT * FROM users WHERE email='accounts'").get();
+    const node = PT.addNode(db, admin, { name: 'TEST any' });
+    for (const k of ['finance_cfo', 'hr', 'accounting']) {
+      PT.setMembers(db, admin, node.id, { user_ids: [] });
+      PT.updateNode(db, admin, node.id, { feature: '' });
+      const token = (await (await login('warehouse')).json()).token;
+      PT.setMembers(db, admin, node.id, { user_ids: [wm.id] });
+      assert.equal((await call(token, 'GET', '/api/me')).status, 200, 'a task without a feature signs nobody out');
+      PT.updateNode(db, admin, node.id, { feature: k });
+      assert.equal((await call(token, 'GET', '/api/me')).status, 401, `${k}: signed out when the task gets the feature`);
+      assert.equal((await (await login('warehouse')).json()).user.needs_authenticator, true, k);
+    }
+    // someone whose own role already has the code is not signed out again
+    db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES ('test-acc', ?, '2099-01-01')").run(acc.id);
+    PT.setMembers(db, admin, node.id, { user_ids: [wm.id, acc.id] });
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions WHERE user_id=?').get(acc.id).n, 1);
+  } finally { server.close(); }
+});
+
 test('the CFO, HR, accountants and the General Manager need the code too; an administrator resets it; other roles do not', async () => {
   const { server, db, login, call } = await start();
   try {

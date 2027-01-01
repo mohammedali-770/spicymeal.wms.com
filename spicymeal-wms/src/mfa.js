@@ -21,7 +21,9 @@ const STEP = 30;
 const required = (env = process.env) => env.ADMIN_MFA !== 'off';
 /** Does this user's role need an authenticator? */
 const ROLES = ['ADMIN', 'CFO', 'HR_MANAGER', 'ACCOUNTANT', 'GENERAL_MANAGER']; // the General Manager reads pay and the books too
-const appliesTo = (u) => ROLES.includes(u?.role);
+// ...and people given a feature of one of those roles on the permissions tree (src/permtree.js), which the server marks
+// as admin_level when it loads them (the name is older than the CFO, HR and accounts needing the code).
+const appliesTo = (u) => ROLES.includes(u?.role) || !!u?.admin_level;
 
 function toBase32(buf) {
   let bits = 0, value = 0, out = '';

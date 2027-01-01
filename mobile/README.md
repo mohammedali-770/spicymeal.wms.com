@@ -32,6 +32,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   overview tiles), today's calendar and the unread notifications, which open the conversation, entry or screen.
   Other roles get a link to their website overview. Data: `/api/notifications`, `/api/calendar`, `/api/hr/me/today`,
   `/api/branch/home`, `/api/manager/home`.
+- **Permissions Tree (administrator):** tasks, sub-tasks, the feature each one opens and the people on it, as on the
+  website (`/api/admin/permissions`). The screens a feature gives open on the website only; this app shows the screens of
+  the person's own role.
 - **Applications (administrator):** which applications the others see, as on the website. A hidden application leaves
   everyone else's Applications tab and search, and a link to it says it is not available yet. Hiding Branch POS also
   removes the branch's POS till tile. The list comes with `/api/me`, read again when the app returns after a minute.

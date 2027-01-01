@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const PUB = path.join(__dirname, '..', 'public');
 const src = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
 const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to));
-const ctx = vm.createContext({ state: { me: { role: 'BRANCH' } }, ROUTES: { BRANCH: { 'maintenance/new': 1, orders: 1 }, CFO: { requests: 1 } } });
+const ctx = vm.createContext({ state: { me: { role: 'BRANCH' } }, ROUTES: { BRANCH: { 'maintenance/new': 1, orders: 1 }, CFO: { requests: 1 } }, screensOf: (me) => ctx.ROUTES[me.role] || {} });
 vm.runInContext(`${cut('const canOpen =', 'const head =')}\n;globalThis.o = { canOpen, emptyNote, emptyRow };`, ctx);
 
 test('empty lists: the sentence, and a button only for a screen this role has', () => {
