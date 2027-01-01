@@ -28,7 +28,7 @@ test('the privacy and support pages open without signing in, in both languages',
 test('the privacy page names every use of location and the customer and supplier details staff handle', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/privacy.html'), 'utf8');
   for (const words of ['Use where I am', 'استخدم موقعي', 'Customers’ names, phone numbers', 'أسماء العملاء وأرقام جوالاتهم', 'message a supplier on WhatsApp', 'نراسل موردًا عبر واتساب',
-    'the AI system Claude may read what you wrote', 'فقد يقرأ نظام الذكاء الاصطناعي Claude ما كتبته', 'Instagram, Google Maps and WhatsApp', 'إنستغرام وخرائط جوجل وواتساب']) {
+    'the AI system Claude may read what you wrote', 'فقد يقرأ نظام الذكاء الاصطناعي Claude ما كتبته', 'Instagram, Google Maps and WhatsApp', 'إنستغرام وخرائط جوجل وواتساب', 'our website’s contact form', 'نموذج التواصل في موقعنا']) {
     assert.ok(html.includes(words), words);
   }
 });
@@ -44,6 +44,7 @@ test('the TV app page has a short address, one download button in each language,
       assert.ok(html.includes('Download the app') && html.includes('تحميل التطبيق'), `${url} has both languages`);
       assert.equal(html.match(/href="\/tv\.apk"/g).length, 2);
       assert.equal(html.match(/autofocus/g).length, 1, 'the remote starts on the first button');
+      assert.equal(html.match(/>[^<]*Safety Guard[^<]*Auto Launch Permission/g).length, 2, 'the extra step of a TCL TV, in each language');
       assert.ok(!html.includes('<script'), 'no code on the page');
     }
     for (const url of ['/tv.apk', '/Tv.apk']) {

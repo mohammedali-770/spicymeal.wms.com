@@ -95,7 +95,10 @@ does not allow an app from its store to update itself. The `production` build mu
    code screen and the remote already stands on it (on a linked screen, press Back to see it). Switch on First Taste Co
    in the settings page that opens and press Back until the app is in front again. It answers "Done" and the button is
    gone. Android 9 and older do not show the button.
-5. Try it: restart the TV from its own settings (the remote's power button only puts it to sleep) and wait a minute.
+5. Only on a TCL TV: open the TV's own app **Safety Guard** (or T-Guard), then Permission Shield, then Auto Launch
+   Permission. Set Auto Manager to Closed and First Taste Co to Opened; do the same under Relevance Start Permission where
+   the TV has it. Without this the app stays closed after a power cut.
+6. Try it: restart the TV from its own settings (the remote's power button only puts it to sleep) and wait a minute.
 
 To take a TV out of use: "Unlink TV" on the website, or Back on the remote and "Unlink this TV".
 
@@ -108,8 +111,9 @@ A TV is not a locked kiosk. The app does what Android lets an ordinary app do.
   person allows once on the TV ("Linking a TV", step 4). If the button opens nothing, the setting is under Settings >
   Apps > Special app access > Display over other apps. Some small TV boxes do not have it at all; there, after a power
   cut, someone opens the app once with the remote.
-- **TCL and similar TVs may hold it back too.** If the TV still does not open the app after a restart, look for the
-  maker's own guard app (on TCL "Safety Guard" > Permission Shield > Auto Launch Permission) and allow First Taste Co.
+- **TCL holds it back too** (seen on the first branch TV, 1 January 2027): its own guard app stops the start until First
+  Taste Co is allowed there ("Linking a TV", step 5). No app can read or change that setting, so the app shows the step on
+  every TCL TV. Another maker may have a guard app of its own: look for one if the app stays closed after a restart.
 - **Coming back after the power returns.** The TV has to switch itself on. Where it stays dark, look for "power on
   behaviour" in its settings.
 - **Staying in front.** Most TVs go to standby when switched off with the remote, and come back to the app that was in

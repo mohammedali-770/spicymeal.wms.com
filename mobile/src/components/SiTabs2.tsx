@@ -139,7 +139,7 @@ export function SiDeliveryTab({ f, meta, onPeriod }: SiTabProps) {
     <SiCard title={t('Delivery apps')} right={<SiCsv name="delivery_apps" period={P} rows={d.apps} cols={[['App', (x) => String(x.channel)], ['Paid orders', (x) => Number(x.paid)], ['Gross sales (SAR)', (x) => csvSar(x.v)], ['Branches', (x) => Number(x.branches)]]} />}>
       <RowList rows={d.apps} title={(x) => String(x.channel)} main={(x) => money(x.v as number)} figures={(x) => [['Paid orders', num(x.paid as number)], ['Branches', num(x.branches as number)]]} />
     </SiCard>
-    <SiCard title={t('Where orders came from')} sub={t('LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps')}>
+    <SiCard title={t('Where orders came from')} sub={t('LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps; Spicy Meal App = our own app')}>
       <RowList rows={d.sources} title={(x) => String(x.source ?? '—')} main={(x) => num(x.n as number)} figures={() => []} />
     </SiCard>
     <Note tone="info">{t('Not available: delivery times, routes and driver ratings. LazyWait’s order list has no driver ID, timeline or location.')}</Note>

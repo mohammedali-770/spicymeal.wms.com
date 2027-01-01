@@ -88,9 +88,11 @@ const PROB = require('./problems');
 const MR = require('./mktresults');
 const LK = require('./links');
 const SOC = require('./social');
+const IGP = require('./igpublish');
 const SOCAI = require('./socialai');
 const SOCK = require('./socialknow');
 const SOCP = require('./socialpages');
+const SOCB = require('./socialbranches');
 const SOCNET = require('./socialnet');
 const POS = require('./pos');
 const PZ = require('./poszatca');
@@ -142,6 +144,7 @@ const ES = require('./esign');
 const HV = require('./helpvideos');
 const BI = require('./branchinvoices');
 const CALLS = require('./calls');
+const WEBC = require('./webcontact');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const SESSION_HOURS = 12;
@@ -158,7 +161,7 @@ const routes = [];
 function route(method, pattern, roles, handler, opts = {}) {
   const keys = [];
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw, quiet: !!opts.quiet });
+  routes.push({ method, pattern, re, keys, roles, handler, maxBody: opts.maxBody || 1e6, raw: !!opts.raw, quiet: !!opts.quiet, cors: opts.cors || null });
 }
 
 // Until a temporary password is replaced, only these routes answer.
@@ -1203,13 +1206,23 @@ route('POST', '/api/stamps/branch/cards/:id/link', [BR], ({ db, user, params, bo
 route('POST', '/api/stamps/branch/cards/:id/stamp', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { card: params.id, code: body.code }); return STAMP.give(db, user, params.id, body); });
 route('POST', '/api/stamps/branch/rewards/:id/use', [BR], ({ db, user, params, body }) => { STAMP.mustHold(db, user, { reward: params.id, code: body.code }); return STAMP.useReward(db, user, params.id); });
 route('POST', '/api/stamps/branch/undo', [BR], ({ db, user, body }) => STAMP.undo(db, user, body));
-// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING; nothing is posted from here)
+// Instagram marketing: post plan, comments to answer, weekly check, branches post (ADMIN and MARKETING)
 const IGR = [ADM, MKT];
 route('GET', '/api/instagram', IGR, ({ db, user }) => IG.overview(db, user));
 route('POST', '/api/instagram/starter', IGR, ({ db, user }) => IG.loadStarter(db, user));
 route('GET', '/api/instagram/posts', IGR, ({ db, user, query }) => IG.listPosts(db, user, query));
 route('POST', '/api/instagram/posts', IGR, ({ db, user, body }) => IG.savePost(db, user, null, body));
 route('PUT', '/api/instagram/posts/:id', IGR, ({ db, user, params, body }) => IG.savePost(db, user, params.id, body));
+// publishing a post from here: its pictures and videos (sent in parts), their order, and the time it goes out
+route('GET', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params }) => IGP.forPost(db, user, params.id));
+route('POST', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params, body }) => IGP.schedule(db, user, params.id, body));
+route('DELETE', '/api/instagram/posts/:id/publish', IGR, ({ db, user, params }) => IGP.unschedule(db, user, params.id));
+route('POST', '/api/instagram/posts/:id/files', IGR, ({ db, user, params, body }) => IGP.startFile(db, user, params.id, body));
+route('PUT', '/api/instagram/posts/:id/files', IGR, ({ db, user, params, body }) => IGP.orderFiles(db, user, params.id, body));
+route('POST', '/api/instagram/files/:id/parts/:n', IGR, ({ db, user, params, body }) => IGP.addPart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('POST', '/api/instagram/files/:id/finish', IGR, ({ db, user, params }) => IGP.finish(db, user, params.id));
+route('GET', '/api/instagram/files/:id', IGR, ({ db, user, params }) => IGP.getFile(db, user, params.id));
+route('DELETE', '/api/instagram/files/:id', IGR, ({ db, user, params }) => IGP.removeFile(db, user, params.id));
 // the complaints list carries each complaint's follow-up; status=FOLLOW keeps the ones not settled yet
 route('GET', '/api/instagram/comments', IGR, ({ db, user, viewed, query }) => CP.list(db, user, query, { masked: !!viewed }));
 route('POST', '/api/instagram/comments', IGR, ({ db, user, body }) => IG.addComment(db, user, body));
@@ -1240,6 +1253,8 @@ route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => M
 const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));
 route('GET', '/api/marketing/links', IGR, ({ db, user, req }) => LK.list(db, user, linksBase(req)));
 route('POST', '/api/marketing/links', IGR, ({ db, user, body }) => LK.save(db, user, null, body));
+route('POST', '/api/marketing/links/starter', IGR, ({ db, user }) => LK.starter(db, user));
+route('GET', '/api/public/links', null, ({ db, req }) => LK.publicList(db, linksBase(req)));   // read by the public website
 route('PUT', '/api/marketing/links/:id', IGR, ({ db, user, params, body }) => LK.save(db, user, params.id, body));
 route('GET', '/api/marketing/links/:id/days', IGR, ({ db, user, params }) => LK.days(db, user, params.id));
 route('GET', '/api/marketing/links/:id/qr', IGR, ({ db, user, params, req }) => LK.qr(db, user, params.id, linksBase(req)));
@@ -1255,6 +1270,8 @@ route('PUT', '/api/price-check/places/:id', [ADM, MKT], ({ db, user, params, bod
 route('PUT', '/api/price-check/places/:id/list', [ADM, MKT], ({ db, user, params, body }) => PCK.saveList(db, user, params.id, body));
 route('PUT', '/api/price-check/places/:id/price', [ADM, MKT], ({ db, user, params, body }) => PCK.typePrice(db, user, params.id, body));
 // Customer Inbox: chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here (ADMIN and MARKETING)
+// the website's contact form, sent by the visitor's own browser from www.spicymeal.com.sa
+route('POST', '/api/public/contact', null, ({ db, body, req }) => WEBC.receive(db, body, ipHash(db, clientIp(req))), { cors: WEBC.allowed, maxBody: 20e3 });
 route('GET', '/api/social', IGR, ({ db, user, query }) => SOC.list(db, user, query));
 route('GET', '/api/social/connections', IGR, ({ db, user, req }) => SOC.connections(db, user, publicBase(req)));
 route('PUT', '/api/social/settings', IGR, ({ db, user, body }) => SOC.saveSettings(db, user, body));
@@ -1290,6 +1307,9 @@ route('PUT', '/api/social/knowledge/:id', IGR, ({ db, user, params, body }) => S
 route('POST', '/api/social/knowledge/:id/check', IGR, ({ db, user, params }) => SOCK.checkEntry(db, user, params.id));
 // the public information pages (/info/<subject>): written here, read by anyone and by the AI
 route('GET', '/api/social/pages', IGR, ({ db, user }) => SOCP.list(db, user));
+route('POST', '/api/social/pages', IGR, ({ db, user, body }) => SOCP.add(db, user, body));
+route('POST', '/api/social/pages/fill', IGR, ({ db, user }) => SOCP.fill(db, user));
+route('DELETE', '/api/social/pages/:slug', IGR, ({ db, user, params }) => SOCP.remove(db, user, params.slug));
 route('PUT', '/api/social/pages/:slug', IGR, ({ db, user, params, body }) => SOCP.save(db, user, params.slug, body));
 route('DELETE', '/api/social/knowledge/:id', IGR, ({ db, user, params }) => SOCK.removeEntry(db, user, params.id));
 route('GET', '/api/social/results', IGR, ({ db, user, query }) => SOCK.results(db, user, query));
@@ -1904,11 +1924,15 @@ function createServer({ dbFile, timers = true }) {
       await step('LazyWait check', 1e3, () => LWA.watch(db));
       await step('Morning sales alerts', 1e3, () => SIA.tellMorning(db));
       await step('WhatsApp sending', 5e3, async () => { await WA.processOutbox(db, { deadline: until - 2e3 }); return false; });
+      // Instagram posts whose time has come (or comes within the hour). It mostly waits for Instagram, so it runs beside the rest.
+      const posts = left() > 10e3 ? IGP.minute(db, { deadline: until - 5e3 }).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Instagram posts', e)) : null;
       // Customer Inbox: new comments, chats and reviews, and the AI answers. It mostly waits for other servers, so it runs beside
       // the LazyWait work below instead of before it (the 60 seconds are shared). It does nothing until an account is connected.
       const social = left() > 10e3 ? SOC.minute(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Customer Inbox check', e)) : null;
       // Scheduled Reports: what is due goes out by email. It mostly waits for the mail server, so it also runs beside the rest.
       const mailed = left() > 10e3 ? RM.tick(db).then((n) => { if (n) changes += 1; }).catch((e) => failMinute('Scheduled reports', e)) : null;
+      // the branches and their hours from the ordering app, for the public pages and the AI (nothing until its address is set)
+      const places = left() > 10e3 ? SOCB.refresh(db).then((r) => { if (r) changes += 1; }).catch((e) => failMinute('Branch hours from the app', e)) : null;
       // LazyWait (read only): the shared orders sync (Sales Intelligence, Customer insights) and the Delivery drivers collection.
       // Both do nothing until LazyWait is connected (Settings, or LW_MCP_URL and LW_MCP_TOKEN). See deploy/VERCEL-SUPABASE.md.
       // The sync works in pieces: it stops at its deadline (LW_BUDGET_MS, default 40 s, never past the run's own) and goes on
@@ -1948,8 +1972,10 @@ function createServer({ dbFile, timers = true }) {
       // Loyalty cards in Apple Wallet and Google Wallet hear that their card changed (nothing without their keys)
       await step('Wallet cards', 3e3, async () => { await STAMPW.push(db); return false; });
       if (left() > 2e3) await crmAfterNight();
+      if (posts) await posts;
       if (social) await social;
       if (mailed) await mailed;
+      if (places) await places;
     } finally { PROB.beat(db, 'minute'); }
   };
   // Delivery drivers: the hourly collection at the 13 slots (13:00 to 01:00 Riyadh), only when LazyWait is connected to this server.
@@ -2034,7 +2060,7 @@ function createServer({ dbFile, timers = true }) {
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
       // the public information pages are written in the ERP (Customer Inbox) and read here by anyone
-      const info = /^\/info(?:\/([a-z]+))?\/?$/.exec(url.pathname);
+      const info = /^\/info(?:\/([a-z0-9-]{1,40}))?\/?$/.exec(url.pathname);
       if (info) {
         try { const out = SOCP.page(db, info[1] || null); res.writeHead(out.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(req.method === 'HEAD' ? undefined : out.html); }
         catch (e) { console.error('Public page failed:', e.message); if (!res.headersSent) res.writeHead(500); return res.end(); }
@@ -2060,6 +2086,12 @@ function createServer({ dbFile, timers = true }) {
     let hit = null;
     try {
       let match, params = {};
+      // a route the public website may call from its own pages: the browser asks first (OPTIONS), then sends
+      const foreign = req.headers.origin, open = foreign && routes.some((x) => x.cors && x.re.test(url.pathname) && x.cors(foreign));
+      if (open) {
+        res.setHeader('Access-Control-Allow-Origin', foreign); res.setHeader('Vary', 'Origin');
+        if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }); return res.end(); }
+      }
       const r = routes.find((x) => x.method === req.method && (match = x.re.exec(url.pathname)));
       if (!r) return send(404, { error: 'This is no longer available here. Refresh the page or update the app.' }); // an older app asks for something that moved
       hit = r.pattern;
@@ -2077,8 +2109,8 @@ function createServer({ dbFile, timers = true }) {
         const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
         let originHost = null;
         try { originHost = origin === undefined ? null : new URL(origin).host; } catch { /* "null" or not an address */ }
-        if ((origin !== undefined && (!originHost || originHost.toLowerCase() !== String(req.headers.host || '').toLowerCase()))
-          || (site !== undefined && site !== 'same-origin' && site !== 'none')) {
+        if (!(open && r.cors) && ((origin !== undefined && (!originHost || originHost.toLowerCase() !== String(req.headers.host || '').toLowerCase()))
+          || (site !== undefined && site !== 'same-origin' && site !== 'none'))) {
           throw new S.AppError(403, 'This request did not come from the SpicyMeal ERP screens. Open the system from its own address and try again.');
         }
       }

@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const S = require('./services');
 const PDF = require('./moyasarpdf');
 const { putFile, readFile } = require('./filestore');
+const { fromApi } = require('./dtrules');
 
 const { AppError, bad, notFound, conflict, id, audit, now, reqDate, addDays } = S;
 const READERS = ['ACCOUNTANT', 'CFO', 'ADMIN'], KEEPERS = ['CFO', 'ADMIN'];
@@ -232,14 +233,14 @@ function getFile(db, user, tid) {
 // How LazyWait names a payment made in its app. Locate's "Online - Locate" is not one.
 const isAppPay = (name) => /^online credit card$|moyasar|ميسر/i.test(String(name || '').trim());
 const minutes = (at) => Date.parse(`${at.slice(0, 16).replace(' ', 'T')}:00Z`) / 60000;
-/** The app's orders by branch. An order read in detail tells how it was paid; until then an order from LWAPI (not the call centre) counts. */
+/** The app's orders by branch. An order read in detail tells how it was paid; until then an order from the API (not the call centre) counts. */
 function appOrders(db, from, to) {
   const pays = new Map();
   for (const p of db.prepare('SELECT p.order_ref, p.method, p.amount_h FROM lw_order_payments p JOIN lw_orders o ON o.order_ref=p.order_ref WHERE o.cal_date BETWEEN ? AND ?').all(from, to)) {
     if (isAppPay(p.method)) pays.set(p.order_ref, (pays.get(p.order_ref) || 0) + p.amount_h);
   }
   return db.prepare("SELECT order_ref, order_number, lw_branch, local_ts, cal_date, source, channel, status, total_h, detail_at FROM lw_orders WHERE cal_date BETWEEN ? AND ? AND status<>'UNPAID' ORDER BY local_ts, order_ref").all(from, to)
-    .filter((o) => pays.has(o.order_ref) || (!o.detail_at && o.source === 'LWAPI' && o.channel !== 'Call center'))
+    .filter((o) => pays.has(o.order_ref) || (!o.detail_at && fromApi(o.source) && o.channel !== 'Call center'))
     .map((o) => ({ ...o, paid_h: pays.get(o.order_ref) ?? o.total_h }));
 }
 /** Pairs payments with orders of the same branch and amount made within minutes, the closest pairs first. */

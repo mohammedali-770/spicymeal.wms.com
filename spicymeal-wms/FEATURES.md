@@ -519,8 +519,8 @@ Each person has their own login and sees only the applications and screens their
 
 The menu item is called **Marketing**.
 
-The plan for the @spicymeal Instagram account. The ERP never signs in to Instagram, never posts and never replies:
-marketing copies the text from here, does it on Instagram, and records what happened.
+The plan for the @spicymeal Instagram account. A post that is given its files and a time is published by the ERP. Any other
+post is put on Instagram by hand, and what happened is recorded here. Comments and chats are answered in the Customer Inbox.
 
 - **Overview.** Day of the last post and how many days ago, the next planned posts, planned posts past their day,
   comments waiting for a reply by subject, complaints waiting, and posts this week done against planned.
@@ -531,6 +531,14 @@ marketing copies the text from here, does it on Instagram, and records what happ
   Offer prices are left as [..] to fill in. It loads only once.
 - **Post plan.** Add or edit a post (day, type, theme, captions, what to shoot). Copy the caption with one press.
   After posting, mark it Posted with its Instagram link, likes, comments and views. Or mark it Skipped.
+- **Publish from here** (on a planned post, website only). Add the picture or video, choose a day and time (Riyadh) or Now, and the ERP
+  publishes it: a photo, a carousel of 2 to 10, a Reel (MP4 or MOV up to 50 MB) or a story. Pictures are turned into JPEG by the browser;
+  the feed takes 4:5 to 1.91:1. The Arabic caption and hashtags go with it, and the English caption if ticked. The files are handed to
+  Instagram up to an hour before the time, so a file it refuses is known early. Then the post is marked Posted with its link, and
+  Marketing is told in the bell; if it fails they are told why. A scheduled post cannot be changed until it is taken off the schedule.
+  An answer from Instagram that gets lost is looked up before anything is tried again, so a post does not go out twice, and a post more than
+  3 hours late waits for a person. Needs the Instagram connection with the publishing permission, and the file storage. Filters, music from
+  Instagram's library, stickers and shopping tags cannot be added this way.
 - **Comments.** Record a question or complaint (subject, branch if named, link) with our reply. Copy the reply, answer
   on Instagram, then mark it Replied, Moved to private message, Hidden or No reply needed. Who did it and when is kept.
 - **Weekly check.** The week (Sunday to Saturday) in numbers: posts made and their likes, comments by subject, and
@@ -576,6 +584,10 @@ marketing copies the text from here, does it on Instagram, and records what happ
   the links marked "Show it on the link page". Visits are counted per link and day, with visits from the QR code counted separately;
   link previews of chat apps and search engines are not counted, and nothing about the visitor is kept. The Offer check
   shows the visits of the offer's links on its days. Tables `mkt_links`, `mkt_link_days`; code `src/links.js`.
+  The **public website** (www.spicymeal.com.sa/links) shows the same links: it reads `GET /api/public/links` (no sign-in, titles and
+  addresses only) and keeps the answer for a minute. Social accounts become round icons there, the rest buttons. A link can also be a phone
+  number; it is dialled straight from the page, so those taps are not counted. "Load the usual links" fills an empty page with the app, menu,
+  branches, phone, website and social links. `LINKS_PAGE_URL` (optional) changes the website address that the Links tab opens and copies.
   `LINKS_URL` (optional) sets a shorter web address for the links; without it they use the ERP's own address.
 - **Phone orders.** Call-centre orders (LazyWait channel "Call center") in the last 28 business days: average per weekday and
   hour, per branch against the 28 days before, and their share of sales. LazyWait's call-centre module records no calls
@@ -637,24 +649,39 @@ The ERP's own stamp card, for customers who come to a branch and do not use the 
 
 ## Customer Inbox (administrator and marketing)
 
-What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered
-from the ERP or the phone app. It starts empty and does nothing until the administrator connects an account.
+What customers write on Instagram (private chats and comments), Google Maps (reviews), WhatsApp and the website's contact form,
+in one list, answered from the ERP or the phone app (contact form: by phone or e-mail). It starts empty; the accounts are
+connected by the administrator, the contact form needs no connection.
 
 - **One list.** Waiting, Needs a person, AI answers, Answered, Closed, All. Search, and filter by platform. Each conversation
   shows the platform, the kind (chat, comment, review with its stars), the branch and who answered. Customers' WhatsApp numbers are masked.
 - **Answering.** Reply to a chat, publicly to a comment or a review, or once privately to a comment within 7 days. Hide an
   Instagram comment. The platforms allow a chat reply only within 24 hours of the customer's last message; after that the
   reply box closes and says why. A reply whose sending could not be confirmed is marked, never sent twice by itself.
+- **The website's contact form.** A message sent at `www.spicymeal.com.sa/contact` arrives as its own conversation (Website,
+  Contact form) with the visitor's name, phone number, e-mail if given, what it is about and the branch. Marketing is told at
+  once, calls or e-mails with one press and then presses Answered. Nothing is sent to the visitor from the ERP and the AI never
+  reads or answers these. A customer complaint also goes into Marketing, All complaints, with its subject and branch
+  (where it came from shows there as Other). Only the
+  website's own pages can send the form from a browser (`POST /api/public/contact`); at most 10 messages an hour from one network, 5 a
+  day from one phone number and 200 an hour in all.
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
-- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes five pages customers can open
-  without signing in: offers, working hours, how to order, the menu and where the meat comes from, each in Arabic and English.
-  Every page has its own link, `/info/offers`, `/info/hours`, `/info/order`, `/info/menu` and `/info/sources` (`/info` lists
-  them), to put behind an Instagram highlight, a QR code or a message. A page is hidden until "Show this page to customers" is
-  switched on. The offers, hours and menu pages can also show the list the ERP already keeps (running offers, branch hours, the
-  menu with prices). The AI is given the same text as the customer reads, with the page's link, so the two never disagree.
-  Every change is logged with the text as it was before. The AI gives the link only when `PUBLIC_URL` is set on the server.
+- **Public information pages.** On the AI knowledge page Marketing (or the administrator) also writes the pages customers can open
+  without signing in, one for every Instagram highlight: offers, branches, working hours, how to order, the menu and where the meat
+  comes from, each in Arabic and English. Every page has its own link, `/info/offers`, `/info/branches`, `/info/hours`, `/info/order`,
+  `/info/menu` and `/info/sources` (`/info` lists them), to put behind a highlight, a QR code or a message. **Add the page** makes
+  one more for any other highlight (its link comes from the English title) and only those can be removed. **Fill the empty pages
+  and show them** writes the agreed text into the pages nobody has written yet. A page is hidden until "Show this page to
+  customers" is switched on. The offers, branches, hours and menu pages can also show the list the ERP already keeps (running
+  offers, the branches with area, hours and map, the menu with prices). The AI is given the same text as the customer reads, with
+  the page's link, so the two never disagree. Every change is logged with the text as it was before. The AI gives the link only
+  when `PUBLIC_URL` is set on the server.
+- **Branches and opening hours from the ordering app.** The pages and the AI take the branches, their areas, hours and map places
+  from the ordering app, read every ten minutes with the key any visitor of the app has (`SMA_SUPABASE_URL`, `SMA_PUBLIC_KEY`;
+  `src/socialbranches.js`). Hours are changed in the app only, and the public website reads the same. If the app does not answer,
+  the last copy stays. Without those settings the details Marketing wrote for the branches post are used.
 - **AI knowledge.** A page where Marketing writes the questions customers ask and our answers, by subject (ordering, delivery,
   payment, loyalty, branches, catering, jobs, suppliers, other). Each entry can be switched off, changed, marked "still correct"
   (the date it was last checked shows) or removed; every change, with the earlier answer, is in the activity log. The free
@@ -777,7 +804,7 @@ Marketing → Menu Screens.
   address `/tv` (a page with one download button, no sign-in; `/tv.apk` is the file itself) or from a USB stick. A linked
   screen opens the app by itself when its device starts. Android 10 and newer want that allowed once on each TV: the code
   screen, and the small menu behind the remote's Back button, show **Open by itself after a power cut** as their first button, already
-  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
+  chosen, until it is allowed, open the TV's own setting for it, and then answer that it is done. A TCL TV also shows the step in TCL's own Safety Guard app, which holds the start back until First Taste Co is allowed there; `/tv` says it too. A phone is never asked. If drawing ever fails, the screen starts again after 5 seconds.
 - **Updates of the TV app, from the ERP itself** (`src/msapp.js`, table `ms_apps`; tab **TV app**; `mobile/src/lib/tv-update.ts`).
   The administrator uploads a new install file (`.apk`) once. The page reads its version in the browser
   (`public/apkinfo.js`) and refuses a file of another app, one that cannot update itself, or one that is not newer. The
@@ -1114,6 +1141,9 @@ Marketing → Menu Screens.
   stopped in the middle of is not complete); comparison with
   the period before or the same days last year; branch filter; CSV on every table; Print / A4 of the section on screen; English
   and Arabic.
+- **Spicy Meal App is a channel of its own.** Orders LazyWait lists under the source "Spicy Meal App" show under that name in the
+  channel tables, inside the group "LazyWait API (other)" they were in before, so that group's totals stay comparable. Delivery
+  Drivers and App payments read them by the same rules as LazyWait's own app (LWAPI). Older orders keep LWAPI.
 - **Alerts** each night with facts and labelled possible explanations, never naming a cashier. A follow-up (investigating,
   resolved, dismissed) stays with the alert from night to night.
 - **Serious alerts every morning.** The High alerts of the day before go to the administrator and the CFO in the bell, at the

@@ -12,7 +12,7 @@ import { Badge, Button, Loading, PageHead, Screen, T, TopBar } from '@/component
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useSession } from '@/lib/session';
-import { SO_KIND, SO_PLATFORM, SO_VIEWS, soPreview, soQs, soStars, soViews, type SoList, type SoRow, type SoView } from '@/lib/social-core';
+import { SO_PLATFORM, SO_VIEWS, soKind, soPreview, soQs, soStars, soViews, type SoList, type SoRow, type SoView } from '@/lib/social-core';
 import { color, radius, space } from '@/lib/theme';
 
 export default function CustomerInbox() {
@@ -37,7 +37,7 @@ export default function CustomerInbox() {
     <Screen>
       <TopBar title={t('Customer Inbox')} icon="chatbubble-ellipses-outline" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <ScrollView contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh(); }} tintColor={color.accent} />}>
-        <PageHead title={t('Customer Inbox')} sub={t('Chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here.')} icon="chatbubble-ellipses-outline" />
+        <PageHead title={t('Customer Inbox')} sub={t('What customers write on Instagram, Google Maps, WhatsApp and the website, in one list.')} icon="chatbubble-ellipses-outline" />
         {settings}
         {q.isPending ? <Loading /> : q.isError && !d ? <Failed error={q.error} retry={() => { void q.refetch(); }} /> : !d ? null : !d.connected ? (
           <Empty icon="chatbubble-ellipses-outline" text={t('The administrator connects Instagram, Google Maps and WhatsApp. After that, everything customers write appears here.')} />
@@ -72,7 +72,7 @@ function Row({ r }: { r: SoRow }) {
         <T size="sm" muted={!r.unread} weight={r.unread ? '600' : '400'} numberOfLines={2}>{line.own ? t(line.text) : line.text}</T>
         <View style={s.tags}>
           <Badge dot={false} label={t(SO_PLATFORM[r.platform] ?? r.platform)} />
-          <Badge dot={false} label={t(SO_KIND[r.kind] ?? r.kind)} />
+          <Badge dot={false} label={t(soKind(r))} />
           {r.rating ? <T size="sm" color={color.goldInk}>{soStars(r.rating)}</T> : null}
           {r.ai_state === 'PERSON' && r.status === 'OPEN' ? <Badge tone="bad" label={t('Needs a person')} /> : r.ai_state === 'DRAFT' ? <Badge tone="info" label={t('AI answer ready')} /> : null}
           {r.branch_name ? <T size="xs" muted>{r.branch_name}</T> : null}

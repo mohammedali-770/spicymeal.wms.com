@@ -53,6 +53,7 @@ if LazyWait must send the browser back to an address other than the one the admi
 answers from the pages but gives no link.
 `LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
 page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
+`LINKS_PAGE_URL` (optional) is the public website's links page that the Links tab opens and copies; without it, `https://www.spicymeal.com.sa/links`.
 
 ## Upload size
 
@@ -105,6 +106,10 @@ except `test/mfa.test.js`.
 The Spicy Meal App screens read the customer app's own Supabase project. Set, on the server only (never `VITE_` or in
 code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
 mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
+
+`SMA_SUPABASE_URL` with `SMA_PUBLIC_KEY` (the app's publishable key, `sb_publishable_...`, which every copy of the app already
+carries; not a secret, but kept out of the code) is enough for the branches and opening hours on the public pages `/info/branches`
+and `/info/hours` and in the AI's answers. It reads only what any visitor of the app may read.
 
 Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
 
@@ -166,7 +171,8 @@ shows the exact addresses to enter at Meta and Google.
 - Instagram needs a professional account inside the business portfolio that owns the Meta app. New Meta apps only offer "Unified login":
   its configuration needs `instagram_basic`, `instagram_manage_messages` and `instagram_manage_comments`, the Instagram account as asset and
   a system-user token that never expires. Add the sign-in address there, and the webhook with the fields `messages` and `comments`.
-  "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
+  To publish the posts of the Post plan, add `instagram_content_publish` and `pages_read_engagement` to that configuration and connect again;
+  the files need the file storage (`MS_STORAGE_URL`, `MS_STORAGE_KEY`), from which Instagram fetches them. "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
 
