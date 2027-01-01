@@ -41,10 +41,11 @@ H("social", "MARKETING ADMIN", {
 });
 H("instagram", "MARKETING ADMIN", {
   title: ["Marketing", "التسويق"],
-  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Nothing is posted from here: copy the text and do it on Instagram.", "خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. لا يُنشر شيء من هنا: انسخ النص ونفّذه في إنستغرام."],
+  what: ["The plan for @spicymeal: posts to make, comments to answer, a weekly check and the pinned branches post. Give a post its files and a time and the ERP publishes it, or copy the text and post it yourself.", "خطة حساب @spicymeal: منشورات للنشر، وتعليقات للرد عليها، ومراجعة أسبوعية، ومنشور الفروع المثبّت. أعطِ المنشور ملفاته ووقته وينشره النظام، أو انسخ النص وانشره بنفسك."],
   steps: [
     ["The first time, press **Load the plan** on **Overview**: four weeks of posts and the open comments with drafted replies.", "أول مرة، اضغط **تحميل الخطة** في **نظرة عامة**: منشورات أربعة أسابيع والتعليقات المفتوحة مع ردود مكتوبة."],
-    ["**Post plan**: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.", "**خطة المنشورات**: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
+    ["**Post plan**: press **Publish from here** on a post, add the picture or video, choose the day and time, then **Schedule**. The ERP publishes it and tells you in the bell.", "**خطة المنشورات**: اضغط **النشر من هنا** على المنشور، وأضف الصورة أو الفيديو، واختر اليوم والوقت، ثم **جدولة**. ينشره النظام ويخبرك في الجرس."],
+    ["To post it yourself: press **Copy caption**, post on Instagram, then **Edit** it to **Posted on Instagram** with its link, likes and comments.", "للنشر بنفسك: اضغط **نسخ النص**، وانشر في إنستغرام، ثم **تعديل** إلى **نُشر على إنستغرام** مع الرابط والإعجابات والتعليقات."],
     ["**Comments**: add new questions and complaints, press **Copy reply**, answer on Instagram, then **Done**.", "**التعليقات**: أضف الأسئلة والشكاوى الجديدة، واضغط **نسخ الرد**، وردّ في إنستغرام، ثم **تم**."],
     ["**Weekly check**: once a week record the followers, what people said and anything urgent.", "**المراجعة الأسبوعية**: مرة في الأسبوع سجّل المتابعين وما قاله الناس وأي شيء عاجل."],
     ["**Branches post**: fill in each branch once, copy the text and pin the post.", "**منشور الفروع**: عبّئ بيانات كل فرع مرة واحدة، وانسخ النص وثبّت المنشور."],
@@ -75,7 +76,7 @@ H("company-sales", "ACCOUNTANT", {
     ["Press **Choose the customer**, or **New customer** when the company is not in the list.", "اضغط **اختر العميل**، أو **عميل جديد** إذا لم تكن الشركة في القائمة."],
     ["For cooked meals press **Issue invoice**. For goods the manager records the sale first, and you invoice it in **Direct Sales**.", "للوجبات المطبوخة اضغط **إصدار الفاتورة**. أما البضاعة فيسجّل المدير بيعها أولًا ثم تصدر فاتورتها في **المبيعات المباشرة**."]
   ],
-  tips: [["The invoice of cooked meals moves no warehouse stock. The official e-invoice is still made in the e-invoicing system.", "فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وتبقى الفاتورة الإلكترونية الرسمية في نظام الفوترة الإلكترونية."]],
+  tips: [["The invoice of cooked meals moves no warehouse stock. When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself; otherwise make it in the e-invoicing system.", "فاتورة الوجبات المطبوخة لا تُحرّك مخزون المستودع. وعند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا، وإلا فأصدرها من نظام الفوترة الإلكترونية."]],
 });
 H("company-sales/:id", "MARKETING FACTORY WAREHOUSE_MANAGER CFO ADMIN ACCOUNTANT", {
   title: ["One company", "شركة واحدة"],
@@ -174,6 +175,7 @@ H("menu-screens", "MARKETING ADMIN", {
     ["**Play log** says what the screens showed, how many times and for how long. Use it to check that an offer really ran.", "**سجل العرض** يبيّن ما عرضته الشاشات، وكم مرة، ولأي مدة. استخدمه للتأكد من أن العرض ظهر فعلًا."],
   ],
   tips: [
+    ["A new version of the TV app: the administrator uploads its file once under **TV app**, and the TVs install it by themselves at night. To update one TV at once, press Back on its remote and choose **Search for updates**.", "إصدار جديد من تطبيق الشاشات: يرفع المدير الملف مرة واحدة في **تطبيق الشاشات**، وتثبّته الشاشات وحدها ليلًا. لتحديث تلفاز واحد فورًا اضغط زر الرجوع في الريموت واختر **البحث عن تحديثات**."],
     ["What plays first: closed hours, then an urgent message, a campaign, a time slot, the usual playlist, and last the default playlist.", "ترتيب الأولوية: ساعات الإغلاق، ثم الرسالة العاجلة، ثم الحملة، ثم الفترة الزمنية، ثم قائمة العرض المعتادة، وأخيرًا القائمة الافتراضية."],
     ["A TV that is switched off shows as offline too. Set the closed hours so that you hear only about real problems.", "التلفاز المطفأ يظهر غير متصل أيضًا. حدّد ساعات الإغلاق حتى تصلك المشاكل الحقيقية فقط."],
     ["Moving a TV to another screen, or replacing it: press **Unlink TV**, then link it again with the new code.", "عند نقل تلفاز إلى شاشة أخرى أو استبداله: اضغط **فك ربط التلفاز** ثم اربطه من جديد بالرمز الجديد."],

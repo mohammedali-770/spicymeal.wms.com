@@ -55,7 +55,8 @@ test('permissions tree: a feature opens its routes for its people, and never mor
   const login = async (email) => (await (await fetch(base + '/api/app/login', { method: 'POST', headers: json, body: JSON.stringify({ email, password: '1234' }) })).json()).token;
   const call = (token, method, p, body) => fetch(base + p, { method, headers: { ...json, Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
   try {
-    const drv = await login('driver1'), adm = await login('admin');
+    let drv = await login('driver1');
+    const adm = await login('admin');
     const driver = user(db, 'driver1');
     assert.equal((await call(drv, 'GET', '/api/po')).status, 403);
     assert.equal((await call(drv, 'GET', '/api/crm/campaigns')).status, 403);
@@ -65,6 +66,8 @@ test('permissions tree: a feature opens its routes for its people, and never mor
     const node = await (await call(adm, 'POST', '/api/admin/permissions/nodes', { name: 'TEST Purchasing', feature: 'po_view' })).json();
     assert.equal((await call(adm, 'PUT', `/api/admin/permissions/nodes/${node.id}/members`, { user_ids: [driver.id] })).status, 200);
 
+    assert.equal((await call(drv, 'GET', '/api/me')).status, 401, 'their first feature that needs the code signs them out');
+    drv = await login('driver1');
     const me = await (await call(drv, 'GET', '/api/me')).json();
     assert.deepEqual(me.features, [{ key: 'po_view', as: 'ACCOUNTANT' }]);
     assert.equal(me.role, 'DRIVER', 'their own role is unchanged');
@@ -83,10 +86,21 @@ test('permissions tree: a feature opens its routes for its people, and never mor
     // a second task: an accountant-free login gets HR as the HR manager would
     const hr = await (await call(adm, 'POST', '/api/admin/permissions/nodes', { name: 'TEST Recruitment', feature: 'hr' })).json();
     await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}/members`, { user_ids: [driver.id] });
+    drv = await login('driver1');
     assert.equal((await call(drv, 'GET', '/api/hr/people')).status, 200, 'HR opens');
     assert.equal((await call(drv, 'GET', '/api/crm/campaigns')).status, 200, 'and customers still open');
     await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}`, { active: 0 });
     assert.equal((await call(drv, 'GET', '/api/po')).status, 403, 'the old feature is gone');
+
+    // a route open to both the person's own role and a feature's: the open screen says which one it is shown as
+    await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}`, { active: 1, feature: 'maintenance' });
+    const meta = async (as) => (await (await fetch(base + '/api/maint/meta', { headers: { Authorization: `Bearer ${drv}`, ...(as ? { 'X-Acts-As': as } : {}) } })).json());
+    assert.ok((await meta('MAINT_SUPERVISOR')).technicians, 'on the maintenance screens: as the supervisor');
+    assert.ok(!(await meta('DRIVER')).technicians, 'on their own screens: as themselves');
+    assert.ok(!(await meta()).technicians);
+    assert.equal((await fetch(base + '/api/admin/users', { headers: { Authorization: `Bearer ${drv}`, 'X-Acts-As': 'ADMIN' } })).status, 403, 'it never gives a role the person does not hold');
+    assert.ok(!(await meta('CFO')).technicians, 'nor one their features do not have');
+    await call(adm, 'PUT', `/api/admin/permissions/nodes/${hr.id}`, { active: 0 });
 
     // switched off: nothing
     await call(adm, 'PUT', `/api/admin/permissions/nodes/${node.id}`, { active: 0 });
@@ -99,12 +113,16 @@ test('permissions tree: every head-office area is on the tree; giving away acces
   const { routes } = require('../src/server');
   const opened = (r) => r.roles && Object.values(PT.FEATURES).some((f) => r.roles.includes(f.as) && PT.covers(f, r.method, r.pattern));
   for (const r of routes) {
-    if (/^\/api\/(admin\/(users|permissions)|teams|whatsapp|me\/authenticator)/.test(r.pattern)) assert.ok(!opened(r), `${r.method} ${r.pattern} must stay administrator-only`);
+    if (/^\/api\/(admin\/(users|permissions)|teams|whatsapp|me\/authenticator|sma\/(staff|settings|payment|messaging|pos)(\/|$)|ai$|view-as)/.test(r.pattern)) assert.ok(!opened(r), `${r.method} ${r.pattern} must stay administrator-only`);
   }
+  const { gmMay } = require('../src/server').internal;
+  assert.ok(!gmMay(routes.find((r) => r.pattern === '/api/admin/permissions')), 'the General Manager, who only looks, does not see it');
   // features act only as head-office roles, never as a place (branch, warehouse, driver, technician, employee)
   for (const f of Object.values(PT.FEATURES)) assert.ok(!['BRANCH', 'WAREHOUSE_MANAGER', 'DRIVER', 'TECHNICIAN', 'EMPLOYEE'].includes(f.as), f.en);
   // each area of the ERP is reachable through some feature
-  for (const area of ['gr', 'menu-screens', 'quotes', 'gl', 'finance', 'petty', 'vat', 'bank', 'recurring', 'due-payments', 'pay', 'lazywait', 'cash', 'pos', 'si', 'crm', 'instagram', 'marketing', 'hr', 'staff', 'schedules', 'maint', 'sma', 'po', 'dashboard', 'scorecard']) {
+  for (const area of ['gr', 'menu-screens', 'quotes', 'gl', 'finance', 'petty', 'vat', 'bank', 'recurring', 'due-payments', 'pay', 'lazywait', 'cash', 'pos', 'si', 'crm', 'instagram', 'marketing', 'hr', 'staff', 'schedules', 'maint', 'sma', 'po', 'dashboard', 'scorecard', 'stamps', 'social', 'complaints', 'ratings',
+    'price-check', 'company-sales', 'direct-sales', 'selling-prices', 'menu-recipes', 'branch-invoices', 'claims', 'money-received', 'card-machines', 'app-payments', 'locate', 'report-mail',
+    'till-watch', 'fix-first', 'checklists', 'calls', 'callers', 'phone-orders', 'ai/brief', 'ai/ask', 'supplier-scores']) {
     assert.ok(routes.some((r) => r.pattern.startsWith(`/api/${area}`) && opened(r)), `${area} is on the tree`);
   }
 });

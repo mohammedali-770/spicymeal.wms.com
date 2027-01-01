@@ -290,7 +290,7 @@ test('books: budgets by account, the books check, export and who may open what',
     assert.equal(await call(a, 'PUT', '/api/gl/budgets', { year: y, rows: [] }), 403);
     assert.equal(await call(a, 'POST', '/api/gl/journals/1/decide', { approve: true }), 403);
     assert.equal(await call(a, 'POST', '/api/vat/returns', {}), 403);
-    assert.equal(await call(cf, 'POST', '/api/ar/invoices', {}), 403);
+    assert.equal(await call(cf, 'POST', '/api/ar/invoices', {}), 400, 'the CFO may issue an invoice (over the credit limit only the CFO does, audit MO-6)');
     assert.equal(await call(a, 'POST', '/api/gl/refresh'), 200);
     // the lists behind the forms: books roles only (branches have no petty cash, so they need none of it)
     const opts = (c) => fetch(base + '/api/gl/options', { headers: { cookie: c } }).then((r) => r.json());
@@ -299,4 +299,56 @@ test('books: budgets by account, the books check, export and who may open what',
     assert.ok(od.accounts.length > 20, 'the administrator can read them');
     assert.equal(await call(mgr, 'GET', '/api/gl/options'), 403, 'the warehouse has no books');
   } finally { server.close(); }
+});
+
+test('books: daily reminders for payment requests waiting, approved past due, waiting for the owner, reopen and change requests (audit MO-7)', () => {
+  const { db, mgr, acc, cfo, admin } = setup();
+  const notes = (u) => db.prepare('SELECT title, link FROM notifications WHERE user_id=? ORDER BY id').all(u.id);
+  const FF = db.prepare("SELECT id FROM items WHERE item_code='W0001'").get().id;
+  F.setItemCosts(db, acc, { effective_from: D, lines: [{ item_id: FF, unit_cost: '40' }] });
+  const rec = (no) => { const r = S.supplierReceipt(db, mgr, { supplier_name: 'TEST Remind Co', invoice_no: no, date: D, lines: [{ item_id: FF, quantity: 10, unit_price: '40' }] }); F.setInvoiceMatched(db, acc, r.id, { matched: true }); return r.id; };
+  const sup = () => db.prepare("SELECT id FROM suppliers WHERE supplier_name='TEST Remind Co'").get().id;
+  const r1 = rec('TEST-R-1'), r2 = rec('TEST-R-2'), r3 = rec('TEST-R-3');
+  const waiting = F.createPaymentRequest(db, acc, { supplier_id: sup(), receipt_ids: [r1] });
+  db.prepare('UPDATE payment_requests SET created_at=? WHERE id=?').run(new Date(Date.now() - 3 * 864e5).toISOString(), waiting.id);
+  const late = F.createPaymentRequest(db, acc, { supplier_id: sup(), receipt_ids: [r2], due_date: S.addDays(D, -2) });
+  F.approveRequest(db, cfo, late.id);
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('pay.owner_approval_above_h', '100') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  const big = F.createPaymentRequest(db, acc, { supplier_id: sup(), receipt_ids: [r3] });
+  assert.equal(F.approveRequest(db, cfo, big.id).needs_owner, 1);
+  // a closed month the accountant asks to reopen
+  const pm = GL.internal.prevMonth(D.slice(0, 7));
+  F.lockPeriod(db, acc, { month: pm });
+  F.askReopen(db, acc, { month: pm, reason: 'TEST a late invoice' });
+  const before = { cfo: notes(cfo).length, admin: notes(admin).length };
+  GR.reminders(db);
+  const cfoNew = notes(cfo).slice(before.cfo), adminNew = notes(admin).slice(before.admin);
+  assert.ok(cfoNew.some((n) => n.title === `1 payment request(s) waiting for your approval for more than two days: ${waiting.number}` && n.link === '#/requests'), JSON.stringify(cfoNew));
+  assert.ok(cfoNew.some((n) => n.title === `1 approved payment request(s) past their due date and not paid: ${late.number}`));
+  assert.ok(cfoNew.some((n) => n.title === `1 request(s) to reopen a month waiting for you: ${pm}` && n.link === '#/periods'));
+  assert.ok(adminNew.some((n) => n.title === `1 payment request(s) waiting for your second approval: ${big.number}`));
+  assert.ok(!cfoNew.some((n) => n.title.includes('change request')), 'no change requests waiting');
+  assert.equal(GR.reminders(db).sent, 0, 'once a day');
+});
+
+test('books: an automatic entry that does not balance is set aside and shown in the books check, not a failure of every screen (audit MO-12)', () => {
+  const { db, acc, cfo, bal } = setup();
+  const GOV = require('../src/gov');
+  const orig = GOV.glEntries;
+  GOV.glEntries = (ctx) => { orig(ctx); ctx.add({ source: 'TEST:bad', date: D, ref: 'TEST', memo: 'TEST unbalanced', lines: [{ a: ctx.acc('CASH_HQ'), v: 100 }] }); };
+  try {
+    assert.throws(() => GL.sync(db, { force: true }), /TEST:bad: does not balance/, 'in the tests it still throws');
+    process.env.GL_STRICT = '0';
+    const s = GL.sync(db, { force: true });
+    assert.deepEqual(s.notes.entries_set_aside, [{ source: 'TEST:bad', why: 'does not balance (100)' }]);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM gl_entries WHERE source='TEST:bad'").get().n, 0, 'nothing of it was booked');
+    const h = GR.health(db, cfo, {});
+    const c = h.checks.find((x) => x.key === 'set_aside');
+    assert.equal(c.ok, false);
+    assert.match(c.text, /1 automatic entry could not be booked and is set aside: TEST:bad/);
+    assert.ok(bal('CASH_HQ') !== undefined, 'the other screens still work');
+    balanced(db, acc);
+  } finally { GOV.glEntries = orig; delete process.env.GL_STRICT; }
+  GL.sync(db, { force: true });
+  assert.equal(GR.health(db, cfo, {}).checks.find((x) => x.key === 'set_aside').ok, true);
 });

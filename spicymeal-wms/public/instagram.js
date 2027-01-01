@@ -1,7 +1,7 @@
 'use strict';
 /* SpicyMeal ERP — Instagram marketing (@spicymeal). Administrator and Marketing.
    The plan of posts, comments waiting for a reply, the weekly check and the branches post.
-   Nothing is posted or replied to from here: copy the text, do it on Instagram, then record it here. */
+   A post with its files and a time is published by the ERP; other posts and the replies are done on Instagram, then recorded here. */
 
 const IG_TABS = [['overview', 'Overview'], ['plan', 'Post plan'], ['comments', 'Comments'], ['complaints', 'All complaints'], ['ratings', 'Ratings'], ['week', 'Weekly check'], ['branches', 'Branches post'], ['offers', 'Offer check'], ['links', 'Links'], ['phone', 'Phone orders']];
 const IG_KIND = { PHOTO: 'Photo', CAROUSEL: 'Carousel', REEL: 'Reel', STORY: 'Story' };
@@ -22,7 +22,7 @@ async function Instagram(main, p, q) {
   const tab = IG_TABS.some(([k]) => k === q.tab) ? q.tab : 'overview';
   const tabs = `<div class="seg no-print">${IG_TABS.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/instagram?tab=${k}">${l}</a>`).join('')}</div>`;
   const top = (sub) => head('Marketing', sub, '<a class="btn" href="https://www.instagram.com/spicymeal/" target="_blank" rel="noopener">Open @spicymeal</a>') + tabs;
-  if (tab === 'plan') return igPlan(main, top('Three posts a week, at least one of them a Reel. Copy the caption, post it on Instagram, then mark it posted with its link.'), q);
+  if (tab === 'plan') return igPlan(main, top('Three posts a week, at least one of them a Reel. Add the photo or video and a time, and the ERP publishes it. Or copy the caption, post it yourself, then mark it posted with its link.'), q);
   if (tab === 'comments') return igComments(main, top('Every question and complaint gets an answer within a day. Copy the reply, answer on Instagram, then mark it done. Complaints go to private messages.'), q, false);
   if (tab === 'complaints') return igComments(main, top('One list of complaints from Instagram, Google Maps, delivery apps, calls and WhatsApp, with the branch on each. Record every complaint here, then answer it where it was made.'), q, true);
   if (tab === 'ratings') return mktRatings(main, top('The day after an order a few customers are asked on WhatsApp how it was. One tap is enough. 3 stars or less opens a complaint with the order on it.'), q);
@@ -78,13 +78,119 @@ function igPostForm(x = {}) {
 }
 const igPostBody = (f) => Object.fromEntries(['plan_day', 'kind', 'theme', 'status', 'title', 'caption_ar', 'caption_en', 'hashtags', 'visual_brief', 'post_url', 'posted_at', 'likes', 'comments', 'views', 'notes'].map((k) => [k, f.elements[k].value]));
 
+// ───────────────────────── publishing a post from here ─────────────────────────
+const igWaits = (p) => !!p && ['SCHEDULED', 'PREPARING', 'READY'].includes(p.state);
+/** Under the status of a post: when it goes out by itself, or why it did not. */
+function igGoes(p) {
+  if (igWaits(p)) return `<div class="muted"><span>Goes out by itself</span> <span data-noi18n>${fmtTime(p.publish_at)}</span></div>`;
+  if (p?.state === 'PUBLISHING') return '<div class="muted">Being published now</div>';
+  if (p?.state === 'FAILED') return `<div style="color:var(--bad)"><span>It was not published</span>: <span>${esc(p.error || '')}</span></div>`;
+  return '';
+}
+/** A picture as Instagram takes it: a JPEG at most 1440 wide. */
+async function igJpeg(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('That picture could not be read. Save it as a JPEG and try again.'); }
+  const scale = Math.min(1, 1440 / bmp.width), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  const blob = await new Promise((ok) => { c.toBlob(ok, 'image/jpeg', 0.92); });
+  if (!blob) throw new Error('That picture could not be read. Save it as a JPEG and try again.');
+  return { blob, info: { mime: 'image/jpeg', size: blob.size, width: c.width, height: c.height } };
+}
+/** Length and size of a video, as far as this browser can read it (some phone videos it cannot; Instagram still takes them). */
+const igVideo = (file) => new Promise((ok) => {
+  const v = document.createElement('video'), url = URL.createObjectURL(file);
+  const end = () => { clearTimeout(t); URL.revokeObjectURL(url); ok({ blob: file, info: { mime: file.type || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4'), size: file.size, seconds: v.duration || null, width: v.videoWidth || null, height: v.videoHeight || null } }); };
+  const t = setTimeout(end, 8e3);
+  v.preload = 'metadata'; v.onloadedmetadata = end; v.onerror = end; v.src = url;
+});
+async function igUpload(postId, file, say) {
+  const video = file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name);
+  const { blob, info } = video ? await igVideo(file) : await igJpeg(file);
+  const up = await api('POST', `/api/instagram/posts/${postId}/files`, info);
+  for (let n = 0; n < up.parts; n += 1) {
+    say(Math.round((n / up.parts) * 100));
+    await msSendPart(`/api/instagram/files/${up.id}/parts/${n}`, await msReadPart(blob.slice(n * up.part_size, (n + 1) * up.part_size)));
+  }
+  say(100);
+  return api('POST', `/api/instagram/files/${up.id}/finish`);
+}
+
+async function igPublish(id) {
+  let d = await GET(`/api/instagram/posts/${id}/publish`), changed = false, loading = false;
+  const post = d.post, many = post.kind === 'CAROUSEL', waits = igWaits(d.publish), story = post.kind === 'STORY';
+  const need = { PHOTO: 'One picture. Instagram takes shapes from 4:5 (tall) to 1.91:1 (wide).', CAROUSEL: '2 to 10 pictures or videos, shown in this order. Instagram takes picture shapes from 4:5 (tall) to 1.91:1 (wide).',
+    REEL: 'One video, MP4 or MOV, 9:16 (tall), up to 50 MB. Its sound must already be in it.', STORY: 'One picture or video, 9:16 (tall). A video can be up to 60 seconds and 50 MB. A story has no caption, stickers or links.' }[post.kind];
+  const files = () => d.files.map((f, i) => `<div class="card" style="width:128px;overflow:hidden">
+      <div style="height:128px;background:var(--bg);display:grid;place-items:center;overflow:hidden">${f.kind === 'IMAGE' ? `<img src="/api/instagram/files/${f.id}" alt="" style="width:100%;height:100%;object-fit:contain">` : `<a href="/api/instagram/files/${f.id}" target="_blank" rel="noopener">▶ <span>Video</span>${f.seconds ? ` <span data-noi18n>${f.seconds} s</span>` : ''}</a>`}</div>
+      ${waits ? '' : `<div class="row" style="padding:6px;gap:4px;justify-content:center">${many && i ? `<button type="button" class="btn sm" data-first="${i}" aria-label="${esc(tr('Move earlier'))}" title="${esc(tr('Move earlier'))}">${say('←', '→')}</button>` : ''}<button type="button" class="btn sm" data-drop="${f.id}">Remove</button></div>`}</div>`).join('')
+    || '<div class="muted">No picture or video yet</div>';
+  const room = () => !waits && (many ? 10 : 1) > d.files.length;
+  const riyadh = (iso) => new Date(Date.parse(iso) + 3 * 3600e3).toISOString().slice(0, 16);
+  const start = d.publish ? riyadh(d.publish.publish_at) : `${post.plan_day}T18:00`;
+  const soon = riyadh(new Date().toISOString());
+  const text = (en) => [post.caption_ar, (en || !post.caption_ar) && post.caption_en, post.hashtags].filter(Boolean).join('\n\n');
+  const ans = await dialog({ title: waits ? 'Scheduled post' : 'Publish from here', wide: true, ok: waits ? 'Take it off the schedule' : say('Schedule', 'جدولة'), okClass: waits ? 'danger' : 'primary', cancel: 'Close',
+    body: `<div style="display:grid;gap:12px"><div><b data-noi18n>${esc(post.title)}</b> · <span>${esc(IG_KIND[post.kind])}</span></div>
+      ${d.storage ? '' : '<div class="note warn">The file storage is not set up on this server, so posts cannot be published from here</div>'}
+      ${d.connected ? '' : '<div class="note warn">Instagram is not connected yet. The administrator connects it under Customer Inbox, Connections.</div>'}
+      ${d.publish?.state === 'FAILED' ? `<div class="note bad"><span>It was not published</span>: <span>${esc(d.publish.error || '')}</span></div>` : ''}
+      ${waits ? `<div class="note"><span>Goes out by itself</span> <b data-noi18n>${fmtTime(d.publish.publish_at)}</b></div>` : `<div class="muted">${need}</div>`}
+      <div class="row" id="igp-files" style="flex-wrap:wrap;gap:10px;align-items:flex-start"></div>
+      ${waits ? '' : `<div class="row" id="igp-add"><label class="btn" style="cursor:pointer"><span>${many ? 'Add pictures or videos' : post.kind === 'REEL' ? 'Add the video' : story ? 'Add the picture or video' : 'Add the picture'}</span><input type="file" id="igp-file" accept="${post.kind === 'REEL' ? 'video/mp4,video/quicktime' : post.kind === 'PHOTO' ? 'image/*' : 'image/*,video/mp4,video/quicktime'}" ${many ? 'multiple' : ''} hidden></label></div>
+      <div class="muted" id="igp-say" role="status" aria-live="polite"></div>
+      <div class="form-grid"><label class="f">${say('When', 'متى')}<select class="input" name="when"><option value="at">At a day and time</option><option value="now">Now</option></select></label>
+        <label class="f" id="igp-at">Day and time (Riyadh)<input class="input" type="datetime-local" name="at" value="${esc(start > soon ? start : '')}" min="${esc(soon)}" required></label></div>`}
+      ${story ? '' : `${!waits && post.caption_ar && post.caption_en ? '<label class="row" style="gap:8px"><input type="checkbox" name="english"> <span>Add the English caption under the Arabic one</span></label>' : ''}
+      <div class="f">Caption on Instagram<div class="card card-b" id="igp-text" dir="auto" data-noi18n style="white-space:pre-wrap;unicode-bidi:plaintext;max-height:180px;overflow:auto"></div></div>`}</div>`,
+    onOpen: (form) => {
+      const paint = () => { $('#igp-files', form).innerHTML = files(); const a = $('#igp-add', form); if (a) a.hidden = !room(); };
+      const words = () => { const t = $('#igp-text', form); if (t) t.textContent = text(waits ? d.publish.english : form.elements.english?.checked) || '—'; };
+      const err = (m) => { const e = $('.dlg-err', form); e.textContent = m || ''; e.hidden = !m; };
+      paint(); words();
+      form.elements.english?.addEventListener('change', words);
+      form.elements.when?.addEventListener('change', (e) => { const now = e.target.value === 'now'; $('#igp-at', form).hidden = now; $('[data-ok]', form).textContent = now ? tr('Publish now') : say('Schedule', 'جدولة'); });
+      $('#igp-file', form)?.addEventListener('change', async (e) => {
+        const list = [...e.target.files].slice(0, many ? 10 - d.files.length : 1), line = $('#igp-say', form), ok = $('[data-ok]', form);
+        e.target.value = ''; if (!list.length || loading) return;
+        loading = true; ok.disabled = true; err('');
+        try {
+          for (const [i, f] of list.entries()) { d = await igUpload(id, f, (p) => { line.textContent = `${tr('Uploading')} ${i + 1}/${list.length}: ${p}%`; }); changed = true; paint(); }
+        } catch (x) { err(tr(x.message)); }
+        loading = false; ok.disabled = false; line.textContent = '';
+      });
+      $('#igp-files', form).addEventListener('click', (e) => {
+        const out = e.target.closest('[data-drop]'), up = e.target.closest('[data-first]');
+        if (!out && !up) return;
+        busy(out || up, async () => {
+          err('');
+          try {
+            if (out) d = await api('DELETE', `/api/instagram/files/${out.dataset.drop}`);
+            else { const o = d.files.map((f) => f.id), i = Number(up.dataset.first); [o[i - 1], o[i]] = [o[i], o[i - 1]]; d = await api('PUT', `/api/instagram/posts/${id}/files`, { order: o }); }
+            changed = true; paint();
+          } catch (x) { err(tr(x.message)); }
+        });
+      });
+    },
+    onOk: async (form) => {
+      if (loading) return false;
+      if (waits) { await api('DELETE', `/api/instagram/posts/${id}/publish`); return { off: true }; }
+      const now = form.elements.when.value === 'now';
+      await api('POST', `/api/instagram/posts/${id}/publish`, { ...(now ? { now: true } : { at: `${form.elements.at.value}:00+03:00` }), english: !!form.elements.english?.checked });
+      return { now };
+    } });
+  if (ans) toast(ans.off ? 'Taken off the schedule' : ans.now ? 'It goes out within a few minutes' : 'Scheduled');
+  if (ans || changed) router();
+}
+
 async function igPlan(main, top, q) {
   const r = await GET(`/api/instagram/posts?from=${encodeURIComponent(q.from || '')}&to=${encodeURIComponent(q.to || '')}`);
   const rows = r.posts.map((x) => `<tr><td data-noi18n>${fmtDate(x.plan_day)}</td><td>${esc(IG_KIND[x.kind])}</td><td>${esc(IG_THEME[x.theme])}</td>
     <td><b data-noi18n>${esc(x.title)}</b>${x.caption_ar ? `<div class="muted" dir="rtl" data-noi18n style="white-space:pre-wrap">${esc(x.caption_ar)}</div>` : ''}${x.visual_brief ? `<div class="muted"><span>Shoot</span>: <span data-noi18n>${esc(x.visual_brief)}</span></div>` : ''}</td>
-    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a></div>` : ''}</td>
+    <td><span class="badge ${IG_PBADGE[x.status]}">${esc(IG_PSTATUS[x.status])}</span>${igGoes(x.publish)}${x.post_url ? `<div><a href="${esc(x.post_url)}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a></div>` : ''}</td>
     <td class="num" data-noi18n>${x.status === 'POSTED' ? `${igNum(x.likes)} ♥ · ${igNum(x.comments)} 💬${x.views ? ` · ${igNum(x.views)} ▶` : ''}` : ''}</td>
-    <td class="no-print">${x.caption_ar ? `<button class="btn" data-copy="${x.id}">Copy caption</button> ` : ''}<button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
+    <td class="no-print">${x.caption_ar ? `<button class="btn" data-copy="${x.id}">Copy caption</button> ` : ''}${['PLANNED', 'READY'].includes(x.status) ? `<button class="btn" data-pub="${x.id}">Publish from here</button> ` : ''}<button class="btn" data-edit="${x.id}">Edit</button></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
     <div class="row no-print"><div class="muted"><span>From</span> <span data-noi18n>${fmtDate(r.from)}</span> <span>to</span> <span data-noi18n>${fmtDate(r.to)}</span></div><a class="btn" href="#/instagram?tab=plan&from=${igDay(r.from, -60)}&to=${igDay(r.to, -60)}">Earlier</a><a class="btn" href="#/instagram?tab=plan&from=${igDay(r.from, 60)}&to=${igDay(r.to, 60)}">Later</a><div class="grow"></div><button class="btn primary" id="ig-add">Add a post</button></div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Date</th><th>Type</th><th>Theme</th><th>What we post</th><th>Status</th><th class="num">Result</th><th></th></tr></thead>
@@ -96,6 +202,7 @@ async function igPlan(main, top, q) {
   };
   $('#ig-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(r.posts.find((x) => String(x.id) === b.dataset.edit)))));
+  main.querySelectorAll('[data-pub]').forEach((b) => b.addEventListener('click', () => busy(b, () => igPublish(b.dataset.pub))));
   main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
     const x = r.posts.find((y) => String(y.id) === b.dataset.copy);
     igCopy([x.caption_ar, x.hashtags].filter(Boolean).join('\n\n'));
@@ -283,7 +390,7 @@ const lkCopy = async (url) => { try { await navigator.clipboard.writeText(url); 
 
 function lkForm(x, r) {
   return `<div class="stack"><label class="f">Link name (only staff see it)<input class="input" name="name" dir="auto" value="${esc(x.name || '')}" maxlength="120" required></label>
-    <label class="f">Address it opens<input class="input" name="target" dir="ltr" value="${esc(x.target || '')}" maxlength="1000" placeholder="https://" required></label>
+    <label class="f">Address it opens<input class="input" name="target" dir="ltr" value="${esc(x.target || '')}" maxlength="1000" placeholder="https://" required><span class="muted small">A web address starting with https://, or a phone number.</span></label>
     ${r.pages.length ? `<label class="f">Or one of our information pages<select class="input" name="info" data-noi18n>${opt('', '—', x.target || '')}${r.pages.map((p) => opt(p.path, LANG === 'ar' ? p.title_ar : p.title_en, x.target || '')).join('')}</select></label>` : ''}
     <div class="form-grid">
       ${x.id ? `<div class="f"><span>Short name</span><b data-noi18n dir="ltr">${esc(x.code)}</b></div>` : '<label class="f">Short name (empty = made for you)<input class="input" name="code" dir="ltr" maxlength="30" autocapitalize="none" spellcheck="false"></label>'}
@@ -328,8 +435,11 @@ async function mkLinks(main, top, q) {
     <td class="num" data-noi18n>${igNum(l.week.visits)}</td><td class="num" data-noi18n>${igNum(l.month.visits)}</td><td class="num" data-noi18n>${igNum(l.month.scans)}</td>
     <td class="no-print"><div class="row"><button class="btn sm" data-copy="${l.id}">Copy link</button><button class="btn sm" data-qr="${l.id}">QR code</button><button class="btn sm" data-edit="${l.id}">Edit</button></div></td></tr>`).join('');
   main.innerHTML = top + `<div class="stack">
-    <div class="row no-print"><a class="btn" href="/links" target="_blank" rel="noopener">Open the link page</a><button class="btn" id="lk-pagecopy">Copy the link page’s link</button><div class="grow"></div><button class="btn primary" id="lk-add">Add a link</button></div>
-    <div class="tiles">${tile(sum('week', 'visits'), 'Link visits, last 7 days')}${tile(sum('month', 'visits'), 'Link visits, last 30 days')}${tile(sum('month', 'scans'), 'Of these, from QR codes')}${tile(r.page.month.visits, 'Link page visits, last 30 days', '#/instagram?tab=links&link=page')}</div>
+    <div class="row no-print"><a class="btn" href="${esc(r.page_url)}" target="_blank" rel="noopener">Open the link page</a><button class="btn" id="lk-pagecopy">Copy the link page’s link</button><div class="grow"></div><button class="btn primary" id="lk-add">Add a link</button></div>
+    ${r.links.some((l) => l.on_page) ? '<div class="muted">A change shows on the link page within about a minute. Social accounts show as round icons at the top, the rest as buttons in their place order.</div>'
+    : `<div class="card card-b"><h2>Start with the usual links</h2><div class="muted">The link page now shows its built-in links. Load them here (apps, menu, branches, phone, website, social accounts), then change, add or switch off any of them.</div>
+      <div class="row"><div class="grow"></div><button class="btn primary" id="lk-starter">Load the usual links</button></div></div>`}
+    <div class="tiles">${tile(sum('week', 'visits'), 'Link visits, last 7 days')}${tile(sum('month', 'visits'), 'Link visits, last 30 days')}${tile(sum('month', 'scans'), 'Of these, from QR codes')}${tile(r.page.month.visits, 'Visits to the ERP’s own link page, last 30 days', '#/instagram?tab=links&link=page')}</div>
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Short link</th><th>Offer</th><th>Status</th><th class="num">Visits, 7 days</th><th class="num">Visits, 30 days</th><th class="num">QR visits, 30 days</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="7" class="empty">No links yet. Add one for the Instagram profile, an offer or a printed QR code.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">A visit is one opening of the link. Nothing about the visitor is kept, so one person who opens a link twice counts twice.</div></div>
@@ -343,8 +453,9 @@ async function mkLinks(main, top, q) {
     toast('Saved'); const to = `#/instagram?tab=links&link=${ans.id}`; if (location.hash === to) router(); else location.hash = to;
   };
   const link = (b, k) => r.links.find((l) => String(l.id) === b.dataset[k]);
+  $('#lk-starter')?.addEventListener('click', (e) => busy(e.currentTarget, async () => { await api('POST', '/api/marketing/links/starter'); toast('Saved'); router(); }));
   $('#lk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));
-  $('#lk-pagecopy').addEventListener('click', () => lkCopy(`${r.base}/links`));
+  $('#lk-pagecopy').addEventListener('click', () => lkCopy(r.page_url));
   main.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => lkCopy(`${r.base}/go/${link(b, 'copy').code}`)));
   main.querySelectorAll('[data-qr]').forEach((b) => b.addEventListener('click', () => busy(b, () => lkQr(b.dataset.qr))));
   main.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => busy(b, () => edit(link(b, 'edit')))));

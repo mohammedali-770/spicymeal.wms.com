@@ -1,5 +1,5 @@
 'use strict';
-/* SpicyMeal ERP — till sales and till closings from LazyWait (the restaurant tills). For the CFO and the administrator only.
+/* SpicyMeal ERP — till sales and till closings from LazyWait (the restaurant tills). For the CFO, the administrator and the accountants (who read; files, setup and keys are the CFO's and the administrator's).
    Four tabs: sales by branch and day, till closings, bringing in a file, and the setup (branches, payment types, booking).
    The server books the sales into the books once the CFO switches that on; this screen only brings data in and shows it.
    Helpers (amt, accLabel…) are in ledger.js. */
@@ -15,12 +15,12 @@ const lwPeriod = (q, o, tab) => `<form class="card card-b no-print" id="lw-f"><d
   </div><div class="row"><div class="grow"></div><button class="btn primary">Show</button></div></form>`;
 
 async function TillSales(main, _p, q) {
-  // the accountants see the till closings, the cashiers, the card machines and the app's payments only; the sales are for the CFO and the administrator
+  // the accountants read everything; bringing in a file and the setup are the CFO's and the administrator's
   const acc = state.me?.role === 'ACCOUNTANT';
-  const mine = acc ? LW_TABS.filter(([k]) => k === 'closings' || k === 'cashiers' || k === 'cards' || k === 'app') : LW_TABS;
+  const mine = acc ? LW_TABS.filter(([k]) => k !== 'import' && k !== 'setup') : LW_TABS;
   const tab = mine.some(([k]) => k === q.tab) ? q.tab : mine[0][0];
   const tabs = `<div class="seg no-print">${mine.map(([k, l]) => `<a class="${tab === k ? 'on' : ''}" href="#/lazywait?${qs({ tab: k, from: q.from || '', to: q.to || '', branch: q.branch || '' })}">${l}</a>`).join('')}</div>`;
-  const top = (sub) => head(acc ? 'Till Closings (LazyWait)' : 'Till Sales (LazyWait)', sub, '');
+  const top = (sub) => head('Till Sales (LazyWait)', sub, '');
   if (tab === 'closings') return lwClosings(main, q, top('Each shift closed at a till: what the system expected, what the cashier counted, and the difference. Review each one: fine, or send it to HR.') + tabs);
   if (tab === 'cashiers') return lwCashiers(main, q, top('Each cashier’s till closings: how often and by how much the cash was short or over') + tabs);
   if (tab === 'cards') return CardMachines(main, q, top('What the bank settled on each branch’s card machines, against the card sales the cashiers entered at closing') + tabs);   // cardmachines.js
@@ -32,7 +32,7 @@ async function TillSales(main, _p, q) {
   const o = await GET('/api/lazywait?' + qs({ from: q.from || '', to: q.to || '', branch: q.branch || '' }));
   const bookNote = o.settings.book ? `<div class="note"><span>Booked into the books from</span> <span data-noi18n>${fmtDate(o.settings.book_from)}</span>.</div>`
     : `<div class="note warn"><span>These sales are not in the books yet.</span> ${o.can.settings ? '<span>Switch booking on under Setup when the branches and payment types are right.</span>' : '<span>The CFO switches booking on.</span>'}</div>`;
-  const warn = o.warnings.map((w) => `<div class="note warn"><span>${esc(w.text)}</span>${w.names ? `: <span data-noi18n>${esc(w.names.join(', '))}</span> · <a href="#/lazywait?tab=setup">Match them</a>` : ''}</div>`).join('');
+  const warn = o.warnings.map((w) => `<div class="note warn"><span>${esc(w.text)}</span>${w.names ? `: <span data-noi18n>${esc(w.names.join(', '))}</span>${o.can.branches ? ' · <a href="#/lazywait?tab=setup">Match them</a>' : ''}` : ''}</div>`).join('');
   const last = o.last_import ? `<div class="muted"><span>Last brought in</span>: <span data-noi18n>${fmtDate(String(o.last_import.imported_at).slice(0, 10))} · ${fmtDate(o.last_import.date_from)} – ${fmtDate(o.last_import.date_to)}</span>${o.last_import.source === 'PUSH' ? ' · <span>automatic</span>' : ''}</div>` : '<div class="empty">Nothing brought in from LazyWait yet. Use “Bring in a file”.</div>';
   {
     const t = o.totals;
@@ -230,6 +230,7 @@ async function lwImport(main, top) {
     $('#lwfile', main).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       let data; try { data = JSON.parse(await file.text()); } catch { return toast('This file is not a LazyWait sales file', true); }
+      if (bodyTooBig({ data, file_name: file.name })) { e.target.value = ''; return toast(TOO_BIG, true); }
       st.data = data; st.file = file.name; st.res = null;
       try { st.res = await api('POST', '/api/lazywait/import', { data, file_name: file.name }); state.dirty = true; } catch (err) { st.file = null; st.data = null; toast(err.message, true); }
       draw(); $('#lwres', main)?.scrollIntoView({ behavior: 'smooth' });

@@ -31,7 +31,7 @@ test('fix first: what is late comes first, then what waits for the reader, then 
   assert.deepEqual(keys(a), ['NOW TILLS 1', 'NOW ORDERS_LATE 1', 'NOW BILLS_LATE 2', 'NOW CASH_LATE 1', 'NOW TILL_DIFF 1', 'NOW PAPERS_ENDED 1', 'NOW MY_REQUESTS_LATE 1',
     'TODAY PAY_APPROVE 1', 'TODAY PO_APPROVE 1', 'TODAY SALES_ALERTS 1', `TODAY LISTS_MISSED ${branches - 1}`, 'TODAY LISTS_PROBLEMS 1', 'SOON PAPERS_SOON 1', 'SOON TILLS_WATCH 1', 'SOON BILLS_WEEK 2']);
   assert.deepEqual(keys(f), ['NOW TILLS 1', 'NOW ORDERS_LATE 1', 'NOW BILLS_LATE 2', 'NOW CASH_LATE 1', 'NOW TILL_DIFF 1',
-    'TODAY PAY_APPROVE 1', 'TODAY SALES_ALERTS 1', `TODAY LISTS_MISSED ${branches - 1}`, 'TODAY LISTS_PROBLEMS 1', 'SOON TILLS_WATCH 1', 'SOON BILLS_WEEK 2']);
+    'TODAY PAY_APPROVE 1', 'TODAY PO_APPROVE 1', 'TODAY SALES_ALERTS 1', `TODAY LISTS_MISSED ${branches - 1}`, 'TODAY LISTS_PROBLEMS 1', 'SOON TILLS_WATCH 1', 'SOON BILLS_WEEK 2']);
 
   // the figures behind the lines
   const late = line(a, 'BILLS_LATE');

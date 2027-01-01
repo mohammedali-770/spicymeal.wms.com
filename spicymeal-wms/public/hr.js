@@ -14,6 +14,15 @@ const DAY_ST = { ON_TIME: ['On time', 'b-RECEIVED'], LATE: ['Late', 'b-SUBMITTED
 const dayBadges = (st) => st.map((k) => `<span class="badge ${DAY_ST[k]?.[1] || ''}">${DAY_ST[k]?.[0] || esc(k)}</span>`).join(' ');
 const hrMins = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '—');
 const isHrM = () => state.me?.role === 'HR_MANAGER';
+// Where HR money is paid from (audit MO-11, PA-5): the bank account of a transfer, the petty cash box of cash. The
+// fields appear only once the company has a bank account (or a box); then the server insists on the choice.
+async function paySourceFields(kinds, { back = false } = {}) {
+  const src = await GET('/api/hr/pay-sources');
+  const f = [], both = kinds.length > 1;
+  if (kinds.includes('BANK') && src.banks.length) f.push({ name: 'bank_account_id', label: both ? 'Bank account (if by bank transfer)' : 'Paid from bank account', options: src.banks.map((b) => [b.id, `${b.name}${b.last4 ? ` ····${b.last4}` : ''}`]) });
+  if (kinds.includes('CASH') && src.boxes.length) f.push({ name: 'box_id', label: both ? 'Petty cash box (if in cash)' : back ? 'Petty cash box the cash goes back to' : 'Petty cash box the cash comes from', options: src.boxes.map((b) => [b.id, b.name]) });
+  return f;
+}
 const hrPay = () => ['HR_MANAGER', 'ACCOUNTANT', 'CFO'].includes(state.me?.role);
 const hrFiles = () => ['HR_MANAGER', 'ACCOUNTANT', 'CFO', 'ADMIN'].includes(state.me?.role);
 const hrTile = (v, l, href, hot) => `<a class="card tile ${hot ? 'hot' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
@@ -22,6 +31,27 @@ const hrTable = (head, rows, empty = 'Nothing here.') => (rows.length ? `<div cl
 const hrKv = (l, v) => `<div><div class="k">${l}</div><div class="v">${v || '<span class="muted">Not recorded</span>'}</div></div>`;
 // a file chosen in a form, read as base64 for the server
 const readAsData = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('The file could not be read')); r.readAsDataURL(file); });
+// A document for the file or a leave paper: photos are shrunk in the browser first (a phone photo is 3-8 MB; the hosted site refuses
+// requests over 4.5 MB before the server sees them), and a PDF that is still too big is refused here with a clear message.
+const HR_FILE_MAX = 3 * 1024 * 1024;
+const hrShrink = (file, size = 1600) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, size / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.8));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(tr('That file is not a photo'))); };
+  img.src = url;
+});
+async function hrFileData(file) {
+  if (!file || !file.size) return undefined;
+  let data = /^image\//.test(file.type) ? await hrShrink(file) : await readAsData(file);
+  if (/^image\//.test(file.type) && data.length > HR_FILE_MAX * 4 / 3) data = await hrShrink(file, 1000);
+  if (data.length > HR_FILE_MAX * 4 / 3) throw new Error(tr('The file is too large (at most 3 MB). Scan it smaller or send a photo of it.'));
+  return data;
+}
 async function hrDownload(path, name) {
   const res = await fetch(path, { credentials: 'same-origin' });
   if (!res.ok) { let m = `Request failed (${res.status})`; try { m = (await res.json()).error || m; } catch { /* text */ } throw new Error(m); }
@@ -83,9 +113,9 @@ async function HrPersonMonth(main, { id }, query) {
   wireExport(main, `attendance-${r.staff.staff_no}-${r.month}`, () => [{ name: 'Days', header: ['Date', 'Shift', 'From', 'To', 'Time in', 'Time out', 'Worked (min)', 'Late (min)', 'Status'], rows: r.days.map((d) => [d.day, d.shift?.label || '', d.shift?.from || '', d.shift?.to || '', d.in || '', d.out || '', d.worked_min, d.late_min, d.status.map((k) => DAY_ST[k]?.[0] || k).join(', ')]) }]);
   for (const b of $$('[data-day]', main)) b.onclick = async () => {
     const list = await GET('/api/hr/punches?' + qs({ staff_id: r.staff.id, day: b.dataset.day }));
-    const ref = r.staff.photo_at ? `<div class="row" style="gap:12px;align-items:center;margin-bottom:12px"><img src="/api/hr/people/${r.staff.id}/photo?v=${encodeURIComponent(r.staff.photo_at)}" alt="Reference photo" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><span class="muted">Reference photo from the employee file. Compare it with each selfie.</span></div>` : '';
+    const ref = r.staff.photo_at ? `<div class="row" style="gap:12px;align-items:center;margin-bottom:12px"><img src="/api/hr/people/${r.staff.id}/photo?v=${encodeURIComponent(r.staff.photo_at)}" alt="Reference photo" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><span class="muted">Reference photo from the employee file. Compare it with each selfie.</span></div>` : '';
     await dialog({ title: `Punches ${fmtDate(b.dataset.day)}`, ok: '', cancel: 'Close', wide: true, body: ref + hrTable(['Time', 'In/out', 'How', 'Distance', 'Notes', 'Selfie'], list.map((p) => `<tr${p.void_at ? ' style="opacity:.5;text-decoration:line-through"' : ''}><td data-noi18n>${p.time}</td><td>${p.kind === 'IN' ? 'Clock in' : 'Clock out'}</td><td>${p.source === 'FIX' ? 'Correction' : 'App'}${p.sent_late ? ' · sent late' : ''}</td>
-      <td data-noi18n>${p.distance_m != null ? `${p.distance_m} m` : '—'}</td><td>${String(p.flags || '').split(/[ ,]+/).filter(Boolean).map((f) => `<span>${esc(HR_FLAG[f] || f)}</span>`).join(', ')}${p.void_reason ? ` <span data-noi18n>${esc(p.void_reason)}</span>` : ''}</td><td>${p.has_selfie ? `<img src="/api/hr/punches/${p.id}/selfie" alt="Selfie" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : ''}</td></tr>`)) });
+      <td data-noi18n>${p.distance_m != null ? `${p.distance_m} m` : '—'}</td><td>${String(p.flags || '').split(/[ ,]+/).filter(Boolean).map((f) => `<span>${esc(HR_FLAG[f] || f)}</span>`).join(', ')}${p.void_reason ? ` <span data-noi18n>${esc(p.void_reason)}</span>` : ''}</td><td>${p.has_selfie ? `<img src="/api/hr/punches/${p.id}/selfie" alt="Selfie" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : ''}</td></tr>`)) });
   };
   $('#fixb', main).onclick = async () => {
     const v = await formModal({ title: mine ? 'Ask for a fix' : 'Fix a day', ok: 'Send', note: `<div class="muted" style="margin-bottom:10px">${mine ? 'Your manager and then HR approve it. The original punches stay on record.' : 'HR approves it. The original punches stay on record.'}</div>`,
@@ -199,7 +229,7 @@ async function MeLeave(main, _p, query) {
     const v = await formModal({ title: 'Ask for leave', ok: 'Send', note: '<div class="muted" style="margin-bottom:10px">Your manager approves first, then HR. Public holidays and your days off are not counted in working-day leave.</div>',
       fields: [{ name: 'type_id', label: 'Leave type', options: types, required: true }, { name: 'start_date', label: 'First day', type: 'date', required: true }, { name: 'end_date', label: 'Last day of leave', type: 'date', required: true },
         { name: 'file', label: 'Medical report or other document (if needed)', type: 'file', attrs: 'accept="application/pdf,image/jpeg,image/png"' }, { name: 'reason', label: 'Note (optional)', full: true }],
-      save: async (v) => { const f = v.file && v.file.size ? await readAsData(v.file) : undefined; const out = await api('POST', '/api/hr/leave', { type_id: v.type_id, start_date: v.start_date, end_date: v.end_date, reason: v.reason, data: f, staff_id: query.staff || undefined }); if (out.warning) toast(out.warning); } });
+      save: async (v) => { const f = await hrFileData(v.file); const out = await api('POST', '/api/hr/leave', { type_id: v.type_id, start_date: v.start_date, end_date: v.end_date, reason: v.reason, data: f, staff_id: query.staff || undefined }); if (out.warning) toast(out.warning); } });
     if (v) { toast('Sent'); router(); }
   };
 }
@@ -300,7 +330,7 @@ async function HrRequest(main, { id }) {
   const d = r.data, lv = r.leave;
   main.innerHTML = head(`<span>${esc(reqName(r))}</span> <span data-noi18n>#${r.id}</span>`, `<span data-noi18n>${esc(r.name)}</span> · ${hrBadge(r.status)}`, `${r.can.cancel ? '<button class="btn" id="rcancel">Cancel request</button>' : ''}${r.can.decide ? '<button class="btn danger" id="rno">Refuse</button><button class="btn primary" id="ryes">Approve</button>' : ''}`) + `<div class="stack">
     <div class="card card-b"><div class="form-grid">${hrKv('What', REQ_WHAT(r))}${hrKv('Reason', r.reason ? `<span data-noi18n>${esc(r.reason)}</span>` : '')}${hrKv('Workplace', esc(r.place || ''))}${hrKv('Asked by', `<span data-noi18n>${esc(r.created_by_name || '')}</span>`)}
-      ${d.doc ? hrKv('Document', `<a href="/api/hr/leave/${r.id}/document" target="_blank" rel="noopener">${say('Open', 'فتح')}</a>`) : ''}${r.letter ? hrKv('Letter', `<a href="#/hr/letters/${r.letter.id}" data-noi18n>${esc(r.letter.ref_no)}</a>`) : ''}</div></div>
+      ${d.doc ? hrKv('Document', `<a href="/api/hr/leave/${r.id}/document" target="_blank" rel="noopener">${say('Open', 'فتح')}</a>`) : d.doc_private ? hrKv('Document', `<span class="muted">${say('Attached; opens for HR, the CFO and the person', 'مرفق؛ يفتحه الموارد البشرية والمدير المالي وصاحب الطلب')}</span>`) : ''}${r.letter ? hrKv('Letter', `<a href="#/hr/letters/${r.letter.id}" data-noi18n>${esc(r.letter.ref_no)}</a>`) : ''}</div></div>
     ${lv ? `<div class="card card-b"><div class="form-grid">${lv.balance?.available !== undefined ? hrKv('Available before', `<span data-noi18n>${lv.balance.available}</span>`) + hrKv('Left after', `<span data-noi18n>${lv.after}</span>`) : ''}${hrKv('Others in the team away', lv.team_away.length ? lv.team_away.map((x) => `<div data-noi18n>${esc(x.name)} · ${fmtDate(x.start_date)}–${fmtDate(x.end_date)}</div>`).join('') : '<span class="muted">Nobody</span>')}</div>${lv.warning ? `<div class="note warn" style="margin-top:10px">${esc(lv.warning)}</div>` : ''}</div>` : ''}
     ${hrCard('Steps', hrTable(['When', 'Who', 'Step', 'Decision', 'Note'], r.steps.map((s) => `<tr><td data-noi18n>${fmtTime(s.at)}</td><td data-noi18n>${esc(s.by_name)}</td><td>${esc({ ASK: 'Asked', MANAGER: 'Manager', HR: 'HR', CFO: 'CFO' }[s.step] || s.step)}</td><td>${esc({ ASKED: 'Asked', APPROVED: 'Approved', REFUSED: 'Refused', CANCELLED: 'Cancelled' }[s.decision] || s.decision)}${s.data?.minutes_ok !== undefined ? ` <span data-noi18n>(${hrMins(s.data.minutes_ok)})</span>` : ''}</td><td data-noi18n>${esc(s.note || '')}</td></tr>`)))}</div>`;
   const yes = $('#ryes', main), no = $('#rno', main), cancel = $('#rcancel', main);
@@ -347,7 +377,7 @@ const custodyCard = (c, s) => (c?.entries.length || s ? hrCard('Cashier custody'
 async function custodyForm(kind, s, held, startDate) {
   const give = kind === 'GIVEN';
   const v = await formModal({ title: give ? 'Custody given' : 'Custody returned', note: `<div class="muted" style="margin-bottom:10px"><span data-noi18n>${esc(s.staff_no)} · ${esc(s.name)}</span></div>`,
-    fields: [{ name: 'amount', label: 'Amount (SAR)', required: true, value: give ? '' : sarIn(held), attrs: 'inputmode="decimal"' }, { name: 'day', label: give ? 'Date given' : 'Date returned', type: 'date', required: true, value: give && startDate && startDate <= state.me.today ? startDate : state.me.today, attrs: `max="${state.me.today}"` }, { name: 'note', label: 'Note (optional)', full: true }],
+    fields: [{ name: 'amount', label: 'Amount (SAR)', required: true, value: give ? '' : sarIn(held), attrs: 'inputmode="decimal"' }, { name: 'day', label: give ? 'Date given' : 'Date returned', type: 'date', required: true, value: give && startDate && startDate <= state.me.today ? startDate : state.me.today, attrs: `max="${state.me.today}"` }, ...(await paySourceFields(['CASH'], { back: !give })), { name: 'note', label: 'Note (optional)', full: true }],
     save: (v) => api('POST', `/api/hr/people/${s.id}/custody`, { ...v, kind }) });
   if (v) { toast('Saved'); router(); }
 }
@@ -397,7 +427,7 @@ async function HrPerson(main, { id }) {
     ${hrCard('Documents', hrTable(['Document', 'Number', 'Expires', 'Status', 'File', ''], r.documents.map((d) => `<tr><td>${esc(d.label)}</td><td data-noi18n>${esc(d.number || '')}</td><td>${d.expiry_date ? `<span data-noi18n>${fmtDate(d.expiry_date)}</span>${d.alert === 'EXPIRED' ? ' <span class="badge b-REJECTED">Expired</span>' : d.alert === 'SOON' ? ' <span class="badge b-SUBMITTED">Soon</span>' : ''}` : '—'}</td><td>${hrBadge(d.status)}</td>
       <td>${d.has_file ? `<a href="/api/hr/documents/${d.id}" target="_blank" rel="noopener">${say('Open', 'فتح')}</a>` : ''}</td><td>${isHrM() && d.status === 'PENDING' ? `<button class="btn sm" data-doc="${d.id}" data-act="accept">Accept</button><button class="btn sm" data-doc="${d.id}" data-act="refuse">Refuse</button>` : isHrM() && d.status === 'ACTIVE' ? `<button class="btn sm" data-doc="${d.id}" data-act="remove">Remove</button>` : ''}</td></tr>`)),
       isHrM() ? '<button class="btn" id="pdoc">Add a document</button>' : '')}
-    ${r.photo_at !== undefined ? hrCard('Reference photo', `<div class="card-b row" style="gap:16px;align-items:center">${r.photo_at ? `<img src="/api/hr/people/${s.id}/photo?v=${encodeURIComponent(r.photo_at)}" alt="Reference photo" style="width:120px;height:120px;object-fit:cover;border-radius:12px">` : ''}<div class="muted">${r.photo_at ? 'Shown beside each clock-in selfie, so a manager can check the right person clocked in.' : 'No photo yet. Add one so managers can compare it with the clock-in selfies.'}</div></div>`,
+    ${r.photo_at !== undefined ? hrCard('Reference photo', `<div class="card-b row" style="gap:16px;align-items:center">${r.photo_at ? `<img src="/api/hr/people/${s.id}/photo?v=${encodeURIComponent(r.photo_at)}" alt="Reference photo" loading="lazy" style="width:120px;height:120px;object-fit:cover;border-radius:12px">` : ''}<div class="muted">${r.photo_at ? 'Shown beside each clock-in selfie, so a manager can check the right person clocked in.' : 'No photo yet. Add one so managers can compare it with the clock-in selfies.'}</div></div>`,
       can.photo ? `<button class="btn" id="pphoto">${r.photo_at ? 'Replace photo' : 'Add photo'}</button>${r.photo_at ? '<button class="btn" id="pphotox">Remove</button>' : ''}` : '') : ''}
     ${custodyCard(r.custody, isHrM() ? s : null)}
     ${r.team.length ? hrCard('Reports to this person', hrTable(['Name'], r.team.map((x) => `<tr class="click" data-href="#/hr/people/${x.id}"><td data-noi18n>${esc(x.name)}</td></tr>`))) : ''}
@@ -454,7 +484,7 @@ async function HrPerson(main, { id }) {
     const v = await formModal({ title: 'Add a document', ok: 'Add', note: '<div class="muted" style="margin-bottom:10px">A new document of the same kind replaces the old one, which stays on record.</div>',
       fields: [{ name: 'kind', label: 'Document', options: Object.entries(DOC_KIND), required: true }, { name: 'number', label: 'Number' }, { name: 'issue_date', label: 'Issued', type: 'date' }, { name: 'expiry_date', label: 'Expires', type: 'date' },
         { name: 'file', label: 'File (PDF, JPEG or PNG)', type: 'file', attrs: 'accept="application/pdf,image/jpeg,image/png"' }, { name: 'note', label: 'Note', full: true }],
-      save: async (v) => { const data = v.file && v.file.size ? await readAsData(v.file) : undefined; return api('POST', `/api/hr/people/${s.id}/documents`, { ...v, file: undefined, data, file_name: v.file?.name }); } });
+      save: async (v) => { const data = await hrFileData(v.file); return api('POST', `/api/hr/people/${s.id}/documents`, { ...v, file: undefined, data, file_name: v.file?.name }); } });
     if (v) { toast('Added'); router(); }
   });
   for (const b of $$('[data-doc]', main)) b.onclick = async () => {
@@ -632,7 +662,7 @@ async function HrPayrun(main, { id }) {
   on('#pcheck', async () => { if (await modal({ title: `Send payroll ${monthName(x.month)} to the CFO?`, body: `Net SAR ${sar(t.net_h)}. You can take it back until the CFO approves it.`, ok: 'Send to the CFO' })) await step({ action: 'check' }, 'Sent to the CFO'); });
   on('#papprove', async () => { if (await modal({ title: `Approve payroll ${monthName(x.month)}?`, body: `Net SAR ${sar(t.net_h)}. After approval it can no longer change; payslips go to everyone.`, ok: 'Approve' })) await step({ action: 'approve' }, 'Approved'); });
   on('#pback', async () => { const v = await formModal({ title: hr ? 'Take it back' : 'Send back to HR', ok: hr ? 'Take it back' : 'Send back', fields: [{ name: 'note', label: 'What needs changing', required: true, full: true }], save: (v) => api('POST', `${url}/step`, { action: 'send_back', note: v.note }) }); if (v) router(); });
-  on('#ppaid', async () => { const v = await formModal({ title: 'Mark paid', ok: 'Mark paid', fields: [{ name: 'paid_date', label: 'Date the bank paid', type: 'date', value: state.me.today, required: true }], save: (v) => api('POST', `${url}/step`, { action: 'paid', ...v }) }); if (v) { toast('Marked paid'); router(); } });
+  on('#ppaid', async () => { const v = await formModal({ title: 'Mark paid', ok: 'Mark paid', fields: [{ name: 'paid_date', label: 'Date the bank paid', type: 'date', value: state.me.today, required: true }, ...(await paySourceFields(['BANK']))], save: (v) => api('POST', `${url}/step`, { action: 'paid', ...v }) }); if (v) { toast('Marked paid'); router(); } });
   on('#pcancel', async () => { const v = await formModal({ title: 'Cancel payroll', ok: 'Cancel payroll', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `${url}/step`, { action: 'cancel', ...v }) }); if (v) { location.hash = '#/hr/payroll'; } });
   on('#popen', async () => { const v = await formModal({ title: 'Reopen attendance', ok: 'Reopen', note: '<div class="muted" style="margin-bottom:10px">Put the attendance right, then come back here and work the payroll out again.</div>', fields: [{ name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', '/api/hr/months/reopen', { month: x.month, reason: v.reason }) }); if (v) { toast('Reopened'); router(); } });
   on('#pbank', async () => {
@@ -707,7 +737,7 @@ async function MeRequests(main) {
   clickRows(main);
   $('#madv', main).onclick = async () => { const v = await formModal({ title: 'Ask for an advance', ok: 'Send', note: '<div class="muted" style="margin-bottom:10px">It is repaid from your salary each month, starting the month after it is paid.</div>', fields: [{ name: 'amount', label: 'Amount (SAR)', required: true }, { name: 'months', label: 'Repay over (months)', type: 'number', value: 3, required: true, attrs: 'min="1" max="24"' }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', '/api/hr/advances', { ...v, months: Number(v.months) }) }); if (v) { toast('Sent'); router(); } };
   $('#mlet', main).onclick = async () => { const v = await formModal({ title: 'Ask for a letter', ok: 'Send to HR', fields: [{ name: 'kind', label: 'Letter', options: [['SALARY', 'Salary certificate'], ['EMPLOYMENT', 'Employment letter'], ['EXPERIENCE', 'Experience letter']], required: true }, { name: 'lang', label: 'Language', options: [['en', 'English'], ['ar', 'Arabic']] }, { name: 'addressee', label: 'Addressed to (optional)', placeholder: 'To whom it may concern' }, { name: 'reason', label: 'What it is for (optional)', full: true }], save: (v) => api('POST', '/api/hr/letters', v) }); if (v) { toast('Sent'); router(); } };
-  $('#mdoc', main).onclick = async () => { const v = await formModal({ title: 'Upload a renewed document', ok: 'Send to HR', fields: [{ name: 'kind', label: 'Document', options: Object.entries(DOC_KIND), required: true }, { name: 'expiry_date', label: 'New expiry date', type: 'date' }, { name: 'file', label: 'Photo or PDF', type: 'file', attrs: 'accept="application/pdf,image/jpeg,image/png" required' }], save: async (v) => api('POST', `/api/hr/people/${state.me.staff_id}/documents`, { kind: v.kind, expiry_date: v.expiry_date, data: await readAsData(v.file), file_name: v.file.name }) }); if (v) { toast('Sent to HR'); router(); } };
+  $('#mdoc', main).onclick = async () => { const v = await formModal({ title: 'Upload a renewed document', ok: 'Send to HR', fields: [{ name: 'kind', label: 'Document', options: Object.entries(DOC_KIND), required: true }, { name: 'expiry_date', label: 'New expiry date', type: 'date' }, { name: 'file', label: 'Photo or PDF', type: 'file', attrs: 'accept="application/pdf,image/jpeg,image/png" required' }], save: async (v) => api('POST', `/api/hr/people/${state.me.staff_id}/documents`, { kind: v.kind, expiry_date: v.expiry_date, data: await hrFileData(v.file), file_name: v.file.name }) }); if (v) { toast('Sent to HR'); router(); } };
 }
 async function HrLetter(main, { id }) {
   const l = await GET('/api/hr/letters/' + id);
@@ -868,21 +898,21 @@ async function HrAdvances(main) {
   const r = await GET('/api/hr/advances');
   main.innerHTML = head('Salary advances', 'Approved advances, paid out and repaid from payroll') + hrCard('Advances', hrTable(['#', 'Person', 'Amount', 'Months', 'Paid out', 'Repaid', 'Left', ''], r.advances.map((a) => `<tr><td data-noi18n>${a.id}</td><td data-noi18n>${esc(a.staff_no)} ${esc(a.name)}</td><td class="num" data-noi18n>${sar(a.amount_h)}</td><td data-noi18n>${a.months}</td><td data-noi18n>${a.paid_date ? fmtDate(a.paid_date) : '<span class="badge b-SUBMITTED">To pay out</span>'}</td><td class="num" data-noi18n>${sar(a.repaid_h)}</td><td class="num" data-noi18n>${sar(a.left_h)}</td>
     <td>${!a.paid_date && ['HR_MANAGER', 'ACCOUNTANT'].includes(state.me.role) ? `<button class="btn sm" data-pay="${a.id}">Paid out</button>` : ''}${a.paid_date && a.left_h > 0 && isHrM() ? `<button class="btn sm" data-pause="${a.id}">Pause a month</button>` : ''}</td></tr>`), 'No advances.'));
-  for (const b of $$('[data-pay]', main)) b.onclick = async () => { const v = await formModal({ title: 'Advance paid out', fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }, { name: 'method', label: 'How', options: [['BANK', 'Bank transfer'], ['CASH', 'Cash']] }], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pay}/pay`, v) }); if (v) { toast('Saved'); router(); } };
+  for (const b of $$('[data-pay]', main)) b.onclick = async () => { const v = await formModal({ title: 'Advance paid out', fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }, { name: 'method', label: 'How', options: [['BANK', 'Bank transfer'], ['CASH', 'Cash']] }, ...(await paySourceFields(['BANK', 'CASH']))], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pay}/pay`, v) }); if (v) { toast('Saved'); router(); } };
   for (const b of $$('[data-pause]', main)) b.onclick = async () => { const v = await formModal({ title: 'Pause repayment for a month', fields: [{ name: 'month', label: 'Month', options: [-1, 0, 1, 2].map((i) => { const [y, mo] = state.me.today.split('-').map(Number), x = new Date(Date.UTC(y, mo - 1 + i, 1)).toISOString().slice(0, 7); return [x, monthName(x)]; }) }, { name: 'reason', label: 'Reason', required: true, full: true }], save: (v) => api('POST', `/api/hr/advances/${b.dataset.pause}/pause`, v) }); if (v) { toast('Saved'); router(); } };
 }
 async function HrEosb(main) {
   const [r, s] = await Promise.all([GET('/api/hr/eosb'), GET('/api/hr/settlements')]);
   main.innerHTML = head('End of service', `<span>Owed if everyone left today</span>: <b>SAR <span data-noi18n>${sar(r.total_h)}</span></b>`, exportBtns()) + `<div class="stack">
-    ${hrCard('Final settlements', hrTable(['Person', 'Last day', 'Gratuity', 'Leave pay', 'Advances', 'To pay', 'Status', ''], s.settlements.map((x) => `<tr><td data-noi18n>${esc(x.staff_no)} ${esc(x.name)}</td><td data-noi18n>${fmtDate(x.last_day)}</td><td class="num" data-noi18n>${sar(x.gratuity_h)}</td><td class="num" data-noi18n>${sar(x.leave_pay_h)}</td><td class="num" data-noi18n>${sar(x.advances_h)}</td><td class="num"><b data-noi18n>${sar(x.total_h)}</b></td><td>${hrBadge(x.status)}${x.custody_h > 0 && x.status !== 'CANCELLED' ? ` <span class="badge b-REJECTED">Custody not returned</span>` : ''}</td>
+    ${hrCard('Final settlements', hrTable(['Person', 'Last day', 'Gratuity', 'Leave pay', 'Advances', 'To pay', 'Status', ''], s.settlements.map((x) => `<tr><td data-noi18n>${esc(x.staff_no)} ${esc(x.name)}</td><td data-noi18n>${fmtDate(x.last_day)}</td><td class="num" data-noi18n>${sar(x.gratuity_h)}</td><td class="num" data-noi18n>${sar(x.leave_pay_h)}</td><td class="num" data-noi18n>${sar(x.advances_h)}</td><td class="num"><b data-noi18n>${sar(x.total_h)}</b></td><td>${hrBadge(x.status)}${x.custody_h > 0 && x.status !== 'CANCELLED' ? ` <span class="badge b-REJECTED">Custody not returned</span>` : ''}${['APPROVED', 'PAID'].includes(x.status) ? (x.left ? ` <span class="badge b-RECEIVED">Marked as left</span>${x.left_differs ? ` <span class="badge b-SUBMITTED" title="${say('The staff list has another leaving date', 'في قائمة الموظفين تاريخ مغادرة آخر')}" data-noi18n>${fmtDate(x.left_on)}</span>` : ''}` : ` <span class="badge b-SUBMITTED">Not yet marked as left</span>`) : ''}</td>
       <td>${x.status === 'DRAFT' && state.me.role === 'CFO' ? `<button class="btn sm" data-st="${x.id}" data-a="approve">Approve</button>` : ''}${x.status === 'APPROVED' && ['HR_MANAGER', 'ACCOUNTANT'].includes(state.me.role) ? `<button class="btn sm" data-st="${x.id}" data-a="paid">Paid</button>` : ''}${x.status === 'DRAFT' && isHrM() ? `<button class="btn sm" data-st="${x.id}" data-a="cancel">Cancel</button>` : ''}</td></tr>`), 'No settlements.'))}
     ${hrCard('What is owed to each person', hrTable(['Number', 'Name', 'Workplace', 'Since', 'Years', 'Owed (SAR)'], r.rows.map((x) => `<tr><td class="code" data-noi18n>${esc(x.staff_no)}</td><td data-noi18n>${esc(x.name)}</td><td>${esc(x.place || '')}</td><td data-noi18n>${fmtDate(x.start_date)}</td><td data-noi18n>${x.years}</td><td class="num" data-noi18n>${sar(x.full_h)}</td></tr>`), 'Nobody has a start date and pay in their file yet.'))}</div>`;
   wireExport(main, 'end-of-service', () => [{ name: 'End of service', header: ['Number', 'Name', 'Workplace', 'Since', 'Years', 'Owed'], rows: r.rows.map((x) => [x.staff_no, x.name, x.place || '', x.start_date, x.years, sarNum(x.full_h)]) }]);
   for (const b of $$('[data-st]', main)) b.onclick = async () => {
     const a = b.dataset.a;
-    const body = a === 'paid' ? await formModal({ title: 'Settlement paid', note: custodyWarn(s.settlements.find((x) => String(x.id) === b.dataset.st)?.custody_h), fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }] }) : (await modal({ title: a === 'approve' ? 'Approve this settlement?' : 'Cancel this settlement?', body: '', ok: 'Yes' })) ? {} : null;
+    const body = a === 'paid' ? await formModal({ title: 'Settlement paid', note: custodyWarn(s.settlements.find((x) => String(x.id) === b.dataset.st)?.custody_h), fields: [{ name: 'paid_date', label: 'Date paid', type: 'date', value: state.me.today, required: true }, { name: 'method', label: 'How', options: [['BANK', 'Bank transfer'], ['CASH', 'Cash']] }, ...(await paySourceFields(['BANK', 'CASH']))] }) : (await modal({ title: a === 'approve' ? 'Approve this settlement?' : 'Cancel this settlement?', body: '', ok: 'Yes' })) ? {} : null;
     if (!body) return;
-    await api('POST', `/api/hr/settlements/${b.dataset.st}`, { ...body, action: a }); toast('Saved'); router();
+    const out = await api('POST', `/api/hr/settlements/${b.dataset.st}`, { ...body, action: a }); toast(out.warning ? tr(out.warning) : 'Saved'); router();
   };
 }
 async function HrDocs(main, _p, query) {

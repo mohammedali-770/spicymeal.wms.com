@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coord, custodyStart, deductions, firstOfMonth, nextMonths, payMonths, SETTINGS_FORM, settingsBody, settingValues, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
+import { coord, custodyStart, deductions, firstOfMonth, nextMonths, payMonths, paySourceFields, SETTINGS_FORM, settingsBody, settingValues, hrFiles, hrPay, hrRoute, isHrM, personMatch, profileValues, requestTabs, workDays } from '../src/lib/hr-core.ts';
 
 test('who sees what in HR, as on the website', () => {
   assert.equal(isHrM('HR_MANAGER'), true);
@@ -100,4 +100,16 @@ test('cashier custody: link and the starting values of the sheet', () => {
   assert.deepEqual(custodyStart('RETURNED', 50000, '2026-12-23'), { amount: '500.00', day: '2026-12-23' });
   assert.deepEqual(custodyStart('GIVEN', 0, '2026-12-23', '2026-11-01'), { amount: '', day: '2026-11-01' });
   assert.deepEqual(custodyStart('GIVEN', 0, '2026-12-23', '2027-01-05'), { amount: '', day: '2026-12-23' }); // a start date still to come is not allowed
+});
+
+test('HR money names the bank account or petty cash box it was paid from', () => {
+  const t = (p: string) => p, none = { banks: [], boxes: [] };
+  const src = { banks: [{ id: 1, name: 'Main', last4: '1234' }], boxes: [{ id: 2, name: 'HQ' }, { id: 3, name: 'Factory' }] };
+  assert.deepEqual(paySourceFields(none, ['BANK', 'CASH'], t), []); // nothing to choose, nothing asked
+  const [bank] = paySourceFields(src, ['BANK'], t);
+  assert.deepEqual([bank.name, bank.required, bank.value], ['bank_account_id', true, '1']); // the only account is already chosen
+  const both = paySourceFields(src, ['BANK', 'CASH'], t);
+  assert.deepEqual(both.map((f) => [f.name, f.required]), [['bank_account_id', false], ['box_id', false]]);
+  assert.equal(paySourceFields(src, ['CASH'], t, true)[0].label, 'Petty cash box the cash goes back to');
+  assert.equal(paySourceFields(src, ['CASH'], t)[0].value, undefined);
 });

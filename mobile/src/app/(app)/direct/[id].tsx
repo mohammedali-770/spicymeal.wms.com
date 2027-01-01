@@ -9,6 +9,7 @@ import { FormSheet, type SheetSpec } from '@/components/FormSheet';
 import { Failed, ItemName, os } from '@/components/OrdersUi';
 import { Badge, Button, Card, Loading, Note, Screen, SourceTag, T, TopBar } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CI_REAL, CI_TYPED } from '@/lib/books-core';
 import { DS_STATE, profit, saleNote, type DsSale } from '@/lib/directsales-core';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
@@ -31,9 +32,9 @@ export default function DirectSale() {
   const approve = () => setSheet({ title: t('Approve this price?'), ok: t('Approve price'), done: 'Price approved', intro: t('Accounts can then issue the invoice.'), fields: [], save: async () => { await api('POST', `${url}/price`, { approve: true }); } });
   const invoice = () => setSheet({
     title: t('Issue invoice'), ok: t('Issue invoice'), done: 'Invoice issued — stock taken out',
-    intro: t('The goods leave the stock now and their cost is booked with the sale. Make the official e-invoice in the e-invoicing system and keep its number here.'),
+    intro: `${t('The goods leave the stock now and their cost is booked with the sale.')} ${t(d?.zatca === 'real' ? CI_REAL : CI_TYPED)}`,
     fields: [{ name: 'date', label: t('Invoice date'), kind: 'date', value: today, required: true }, { name: 'due_date', label: t("Due date (empty: from the customer's days to pay)"), kind: 'date' },
-      { name: 'einvoice_no', label: t('E-invoice number') }, { name: 'notes', label: t('Notes'), value: d?.note ?? '' }],
+      ...(d?.zatca === 'real' ? [] : [{ name: 'einvoice_no', label: t('E-invoice number') }]), { name: 'notes', label: t('Notes'), value: d?.note ?? '' }],
     save: async (v) => { await api('POST', `${url}/invoice`, v); },
   });
   const note = d ? saleNote(d) : null, gain = d ? profit(d) : null, waiting = d?.status === 'PRICE_APPROVAL' || d?.status === 'READY';

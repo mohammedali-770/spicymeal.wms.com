@@ -43,6 +43,8 @@ test('the layout kept from the last import is found again by its headings', () =
 
 test('a suggestion reads as the website shows it', () => {
   assert.deepEqual(sugText({ kind: 'REQUEST', number: 'PR-1', supplier_name: 'Almarai', payee: 'Almarai' } as Suggestion), { code: 'PR-1', what: 'Supplier payment', who: 'Almarai', when: 'approved' });
+  assert.deepEqual(sugText({ kind: 'TRANSFER', code: 'BL-2', description: 'Own Account Transfer', account_name: 'TEST 14', direction: 'CREDIT' } as Suggestion), { code: 'BL-2', what: 'Own Account Transfer', who: 'TEST 14', when: 'arrived' });
+  assert.deepEqual(sugText({ kind: 'GOV_FEE', code: 'GRF-1', category: 'Licences', description: 'Balady', branch_name: null } as Suggestion), { code: 'GRF-1', what: 'Licences: Balady', who: '', when: 'paid' });
   assert.equal(sugText({ kind: 'DUE', code: 'DP-9', name: 'Rent', payee: 'Owner' } as Suggestion).when, 'due');
   assert.equal(sugText({ kind: 'INVOICE', number: 'INV-2', einvoice_no: 'E7', customer_name: 'X' } as Suggestion).what, 'e-invoice E7');
 });

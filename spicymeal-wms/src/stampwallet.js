@@ -13,6 +13,7 @@
 // GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_KEY (the service account's JSON). A certificate or key may be PEM text or base64 of it.
 const crypto = require('node:crypto');
 const S = require('./services');
+const { zip } = require('./zip');
 const C = require('./crmcore');
 const T = require('./stamps');
 const { AppError, now } = S;
@@ -75,22 +76,6 @@ function sign(data, k, at = new Date()) {
   const signature = crypto.sign('sha256', set(...attrs), k.key);
   const signer = seq(int(1), issuerAndSerial(cert), sha, tlv(0xa0, ...attrs), seq(oid(OID.rsa), NULL), octets(signature));
   return seq(oid(OID.signed), tlv(0xa0, seq(int(1), set(sha), seq(oid(OID.data)), tlv(0xa0, cert, wwdr), set(signer))));
-}
-const CRC = Array.from({ length: 256 }, (_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-/** Files stored without compression. */
-function zip(files) {
-  const parts = [], list = [];
-  let offset = 0;
-  for (const [name, data] of files) {
-    const n = Buffer.from(name), crc = crc32(data), h = Buffer.alloc(30), d = Buffer.alloc(46);
-    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x21, 12); h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(n.length, 26);
-    d.writeUInt32LE(0x02014b50, 0); d.writeUInt16LE(20, 4); d.writeUInt16LE(20, 6); d.writeUInt16LE(0x21, 14); d.writeUInt32LE(crc, 16); d.writeUInt32LE(data.length, 20); d.writeUInt32LE(data.length, 24); d.writeUInt16LE(n.length, 28); d.writeUInt32LE(offset, 42);
-    parts.push(h, n, data); list.push(d, n); offset += 30 + n.length + data.length;
-  }
-  const dir = Buffer.concat(list), end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...parts, dir, end]);
 }
 function passJson(db, card, k, base) {
   const f = facts(db, card), code = card.code;

@@ -75,6 +75,7 @@ const TEMPLATE = [
   ['2140', 'CUSTOMER_ADVANCES', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Advances received from customers', 'دفعات مقدمة من العملاء'],
   ['2150', 'SALARIES_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Salaries to pay', 'رواتب مستحقة الدفع'],
   ['2160', 'GOSI_PAYABLE', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'GOSI to pay', 'التأمينات الاجتماعية المستحقة'],
+  ['2170', 'STAFF_OWED', 'LIABILITY', 'OTHER_CURRENT_LIABILITY', 'Owed to staff for purchases they paid', 'مستحق للموظفين عن مشتريات دفعوها'],
   ['2210', 'VAT_OUTPUT', 'LIABILITY', 'TAX', 'VAT charged on sales (output VAT)', 'ضريبة القيمة المضافة على المبيعات (مخرجات)'],
   ['2220', 'VAT_DUE', 'LIABILITY', 'TAX', 'VAT due to ZATCA (filed returns)', 'ضريبة القيمة المضافة المستحقة للهيئة (إقرارات مقدمة)'],
   ['2230', 'ZAKAT_DUE', 'LIABILITY', 'TAX', 'Zakat payable', 'الزكاة المستحقة'],
@@ -280,16 +281,20 @@ function buildStock(ctx) {
     ctx.moves.push([r.item_id, r.d, r.quantity]);
   }
   // the VAT on a supplier invoice, on the day the goods came, once the invoice is entered (its number and every price):
-  // from then on it is owed to the supplier and claimable. A supplier whose request says "no VAT" charges none: the receipts
-  // in such a request get no VAT, and nor do a supplier's new receipts while their latest request says so.
+  // from then on it is owed to the supplier and claimable. A payment request that says "no VAT" takes the VAT off the
+  // receipts IN that request only. A receipt not yet in any request keeps its VAT: one request never changes another
+  // document's VAT (28 Dec 2026 audit, MO-1: the old "latest request of the supplier" rule moved VAT between periods).
+  // The one exception is a supplier that charges none: no VAT number on file AND its latest request made without VAT.
+  // Its new receipts claim nothing, so a month closed before the request is made never claims VAT that was never paid.
   const rate = require('./finance').getCompany(db).vat_rate_bp;
   const inReq = new Map(db.prepare(`SELECT x.receipt_id, pr.add_vat FROM payment_request_receipts x JOIN payment_requests pr ON pr.id=x.request_id WHERE pr.status IN ('SUBMITTED','APPROVED','PAID')`).all().map((r) => [r.receipt_id, r.add_vat]));
-  const noVat = new Set(db.prepare(`SELECT supplier_id FROM payment_requests p WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0
+  const noVatSupplier = new Set(db.prepare(`SELECT p.supplier_id FROM payment_requests p JOIN suppliers s ON s.id=p.supplier_id
+      WHERE p.status IN ('SUBMITTED','APPROVED','PAID') AND p.add_vat=0 AND COALESCE(s.vat_number,'')=''
       AND p.id=(SELECT MAX(q.id) FROM payment_requests q WHERE q.supplier_id=p.supplier_id AND q.status IN ('SUBMITTED','APPROVED','PAID'))`).all().map((r) => r.supplier_id));
   ctx.receiptVat = new Map(); // receipt id → { v: VAT booked, base: the amount it is on }
   for (const x of rec.values()) {
     if (x.unpriced) ctx.notes.unpriced_receipts++;
-    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVat.has(x.supplier_id);
+    const withVat = inReq.has(x.id) ? inReq.get(x.id) === 1 : !noVatSupplier.has(x.supplier_id);
     const v = x.invoice_no && !x.unpriced && withVat && rate ? Math.round((x.price * rate) / 10000) : 0;
     if (v) {
       ctx.receiptVat.set(x.id, { v, base: x.price });
@@ -552,6 +557,7 @@ function buildRecurring(ctx) {
   const banked = new Map(db.prepare(`SELECT m.payment_id, l.account_id FROM bank_matches m JOIN bank_lines l ON l.id=m.line_id WHERE m.undone_at IS NULL`).all().map((r) => [r.payment_id, r.account_id]));
   for (const p of db.prepare(`SELECT p.*, o.code, o.recurring_payment_id, rp.name, rp.supplier_id FROM occurrence_payments p JOIN payment_occurrences o ON o.id=p.occurrence_id
       JOIN recurring_payments rp ON rp.id=o.recurring_payment_id`).all()) {
+    if (p.confirm_state === 'WAITING') continue;   // typed in by an accountant: in the books once the CFO confirms it or a bank line proves it
     const party = p.supplier_id ? `S:${p.supplier_id}` : `R:${p.recurring_payment_id}`;
     const bank = banked.has(p.id) ? ctx.acc(`BANK:${banked.get(p.id)}`) : p.method === 'CASH' ? ctx.acc('CASH_HQ') : ctx.acc('CLEARING');
     const lines = [{ a: ctx.acc('AP_BILLS'), v: p.amount_h, p: party }, { a: bank, v: -p.amount_h }];
@@ -619,20 +625,28 @@ function runSync(db, t) {
   buildPayables(ctx);
   buildRecurring(ctx);
   buildBankLines(ctx);
-  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody']) require(mod).glEntries(ctx);
+  for (const mod of ['./pettycash', './receivables', './fixedassets', './vat', './hrpay', './sales', './cashcollect', './gov', './supplierload', './hrcustody', './banklinks', './expenseclaims']) require(mod).glEntries(ctx);
   ctx.refresh();
 
   const locked = lockedMonths(db);
   const isLocked = (d) => locked.has(String(d).slice(0, 7));
-  const desired = new Map();
+  // An entry that does not balance, or a source built twice, is a fault in one record. It is set aside and shown in the books
+  // check, so one bad record does not stop every books screen (audit 28 Dec 2026, MO-12). In the tests it still throws, so a
+  // fault is found at once; GL_STRICT=1 does the same on a server, GL_STRICT=0 sets aside even in tests.
+  const strict = process.env.GL_STRICT === '1' || (!!process.env.NODE_TEST_CONTEXT && process.env.GL_STRICT !== '0');
+  const desired = new Map(), setAside = [];
+  const fault = (source, why) => { if (strict) throw new Error(`Automatic entry ${source}: ${why}`); setAside.push({ source, why }); };
   for (const e of ctx.entries) {
     if (!e.date) continue;
     const lines = sumLines(e.lines);
     const total = lines.reduce((s, l) => s + l.v, 0);
-    if (total !== 0) throw new Error(`Automatic entry ${e.source} does not balance (${total})`);
-    if (desired.has(e.source)) throw new Error(`Two automatic entries for ${e.source}`);
+    if (total !== 0) { fault(e.source, `does not balance (${total})`); continue; }
+    if (desired.has(e.source)) { fault(e.source, 'two automatic entries for one record'); continue; }
     desired.set(e.source, { ...e, lines });
   }
+  // what is set aside keeps whatever was booked for it before, untouched
+  const skip = new Set(setAside.map((b) => b.source));
+  for (const b of skip) desired.delete(b);
   const stored = new Map();
   for (const r of db.prepare("SELECT id, source, seq, entry_date, hash, lhash FROM gl_entries WHERE kind='AUTO'").all()) {
     if (!stored.has(r.source)) stored.set(r.source, []);
@@ -648,6 +662,7 @@ function runSync(db, t) {
   let added = 0, changed = 0, removed = 0, corrections = 0;
   const sources = new Set([...desired.keys(), ...stored.keys()]);
   for (const src of sources) {
+    if (skip.has(src)) continue;
     const want = desired.get(src);
     const have = stored.get(src) || [];
     const frozen = have.filter((r) => isLocked(r.entry_date)), open = have.filter((r) => !isLocked(r.entry_date));
@@ -682,7 +697,7 @@ function runSync(db, t) {
     if (keep) { updEntry.run(target.date, target.ref, target.memo, h, lh, now(), keep.id); delLines.run(keep.id); write(keep.id, target.date, target.lines); changed++; }
     else { const eid = Number(insEntry.run(target.date, src, target.seq, target.ref, target.memo, h, lh, now(), now()).lastInsertRowid); write(eid, target.date, target.lines); added++; }
   }
-  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size } };
+  return { at: now(), added, changed, removed, corrections, entries: desired.size, notes: { ...ctx.notes, items_without_cost: ctx.cost.missing.size, items_on_purchase_price: ctx.cost.fallback.size, entries_set_aside: setAside } };
 }
 
 // ───────────────────────── manual journals ─────────────────────────
@@ -948,7 +963,7 @@ const TIED_SQL = `(COALESCE((SELECT SUM(m.amount_h) FROM bank_matches m WHERE m.
     + COALESCE((SELECT SUM(r.amount_h) FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED'),0))`;
 function unbookedLines(db, user, { account_id, from, to } = {}) {
   readOnly(user);
-  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `l.amount_h > ${TIED_SQL}`], p = [];
+  const w = ['l.void_at IS NULL', 'NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id)', `NOT ${require('./banklinks').TRANSFER_SQL}`, `l.amount_h > ${TIED_SQL}`], p = [];
   if (account_id) { w.push('l.account_id=?'); p.push(id(account_id, 'bank account')); }
   if (from) { w.push('l.txn_date>=?'); p.push(reqDate(from, 'from')); }
   if (to) { w.push('l.txn_date<=?'); p.push(reqDate(to, 'to')); }
@@ -972,6 +987,7 @@ function bookLine(db, user, lineId, body, rule = null) {
     if (tied >= l.amount_h) throw conflict(l.direction === 'CREDIT' ? 'This line is matched to money received from a customer, which is already in the books' : 'This line is matched to a recurring payment, which is already in the books');
     if (tied && kind === 'REQUEST') throw conflict('Something is already matched on this bank line. A payment request needs the whole line.');
     if (db.prepare('SELECT 1 FROM gl_bank_posts WHERE line_id=?').get(l.id)) throw conflict('This line is already booked');
+    if (db.prepare(`SELECT 1 FROM bank_lines l WHERE l.id=? AND ${require('./banklinks').TRANSFER_SQL}`).get(l.id)) throw conflict('This line is one side of a transfer between our own accounts, which is already in the books');
     S.assertOpen(db, l.txn_date);
     let accountId = null, prId = null;
     const note = str(body.note, 200);
@@ -998,11 +1014,21 @@ function unbookLine(db, user, lineId) {
   return db.tx(() => {
     const g = db.prepare('SELECT g.*, l.txn_date, l.code, l.account_id, l.direction, l.aside_at FROM gl_bank_posts g JOIN bank_lines l ON l.id=g.line_id WHERE g.line_id=?').get(id(lineId, 'bank line'));
     if (!g) throw notFound('This line is not booked');
+    // the settlement keeps its line: taken out here, the line could be booked again and the money would leave the books twice
+    if (g.settlement_id) throw conflict('This bank line paid a staff settlement. Undo the match on the settlement instead.');
     S.assertOpen(db, g.txn_date);
     // the bank month was closed with this line finished: without its booking it would be open again
     if (g.direction === 'DEBIT' && !g.aside_at && db.prepare('SELECT 1 FROM bank_closings WHERE account_id=? AND month=? AND reopened_at IS NULL').get(g.account_id, g.txn_date.slice(0, 7)))
       throw conflict('This month of the bank statement is closed. The CFO must reopen it first.');
     db.prepare('DELETE FROM gl_bank_posts WHERE line_id=?').run(g.line_id);
+    // the fee was in the books only because of this line: it waits to be posted again, so the money cannot be counted twice
+    if (g.fee_id) {
+      const f = db.prepare("SELECT id, code, amount_h FROM gr_fees WHERE id=? AND status='POSTED'").get(g.fee_id);
+      if (f) {
+        db.prepare("UPDATE gr_fees SET status='RECORDED', account_id=NULL, posted_by=NULL, posted_at=NULL WHERE id=?").run(f.id);
+        audit(db, user, 'GR_FEE_UNPOSTED', 'gr_fee', f.id, `${f.code} SAR ${sar(f.amount_h)} waits to be posted again: bank line ${g.code} was taken back out of the books`);
+      }
+    }
     audit(db, user, 'BANK_LINE_UNBOOKED', 'bank_line', g.line_id, `${g.code} taken back out of the books`);
     return { ok: true };
   });
@@ -1027,13 +1053,31 @@ function saveRule(db, user, ruleId, body) {
 }
 // Books every waiting line a rule fits (not what is left of a partly matched line: a person decides on that;
 // lines in closed months are left for accounts).
+// The three rules for how ANB writes its card machine lines (banklinks.js): the settlement to the card money the tills booked,
+// the fee to bank charges, the VAT on the fee to input VAT. Added once, by a person who asks for them; they stay editable like any rule.
+const ANB_RULES = [['POS MD_MR_FEE', 'DEBIT', 'BANK_CHARGES'], ['POS MD_VAT', 'DEBIT', 'VAT_INPUT'], ['POS MD_', 'CREDIT', 'LW_CARDS']];
+function addAnbRules(db, user) {
+  finOnly(user);
+  return db.tx(() => {
+    const have = db.prepare('SELECT contains, direction FROM gl_bank_rules').all();
+    let added = 0;
+    for (const [contains, direction, key] of ANB_RULES) {
+      if (have.some((r) => r.contains.toLowerCase() === contains.toLowerCase() && (r.direction === direction || r.direction === 'ANY'))) continue;
+      db.prepare('INSERT INTO gl_bank_rules (contains, direction, account_id, active, created_by, created_at) VALUES (?,?,?,1,?,?)').run(contains, direction, accountFor(db, key), user.id, now());
+      added++;
+    }
+    if (added) audit(db, user, 'BANK_RULE', 'gl_bank_rule', null, `${added} rule(s) for ANB card machine lines added`);
+    return { added, booked: added ? applyRules(db, user) : 0 };
+  });
+}
 function applyRules(db, user = null) {
   const rules = db.prepare('SELECT * FROM gl_bank_rules WHERE active=1 ORDER BY id').all();
   if (!rules.length) return 0;
   const norm = (s) => String(s || '').toLowerCase();
   let n = 0;
   for (const l of db.prepare(`SELECT l.* FROM bank_lines l WHERE l.void_at IS NULL AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.line_id=l.id AND m.undone_at IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')`).all()) {
+      AND NOT EXISTS (SELECT 1 FROM gl_bank_posts g WHERE g.line_id=l.id) AND NOT EXISTS (SELECT 1 FROM cust_receipts r WHERE r.bank_line_id=l.id AND r.status='POSTED')
+      AND NOT ${require('./banklinks').TRANSFER_SQL}`).all()) {
     if (S.isLocked(db, l.txn_date)) continue;
     const r = rules.find((x) => (x.direction === 'ANY' || x.direction === l.direction) && norm(l.description).includes(norm(x.contains)));
     if (!r) continue;
@@ -1046,6 +1090,7 @@ module.exports = {
   ensureChart, sync, accountFor, TYPES, GROUPS, TEMPLATE, DEBIT_NORMAL, FA_CATS,
   listAccounts, saveAccount, getMappings, setMapping,
   createJournal, decideJournal, withdrawJournal, reverseJournal, listJournals, getJournal,
-  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules,
+  TIED_SQL, unbookedLines, bookLine, unbookLine, saveRule, applyRules, addAnbRules,
+  paidFromAccount, ccBranchMap,
   internal: { costBook, bookCost, startMonth, isOpeningReason, readOnly, finOnly, canRead, str, isMonth, monthEnd, nextMonth, prevMonth, riyadhDay, sar, meta, setMeta, fyStartMonth, partyNames, ccBranchMap, lockedMonths, sumLines, CFO, ACC, ADM, readJournalLines },
 };

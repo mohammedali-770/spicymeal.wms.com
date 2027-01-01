@@ -22,13 +22,17 @@ const ROLES = ['CFO', 'ADMIN', 'ACCOUNTANT'];
 const SAME_H = 100;         // a riyal or less apart counts as the same
 const only = (u) => { if (!u || !ROLES.includes(u.role)) throw new AppError(403, 'Only the accountants, the CFO and the administrator can see card machines'); };
 
-// Where each machine is, as Ahmed listed them on 23 Dec 2026 (LazyWait branch ids). Only offered as a suggestion on the
-// machine list; nothing is compared until someone saves it. 64338518 was listed at Safwa, but up to 17 Dec 2026 its
-// settlements fill the gap in Shebaily's closings to the riyal, so it is suggested there.
+// Where each machine is, as Ahmed listed them on 28 Dec 2026 (LazyWait branch ids). Only offered as a suggestion on the
+// machine list; nothing is compared until someone saves it. Ahmed's list has 64338518 at both Safwa and Shebaily; up to 17 Dec
+// 2026 its settlements fill the gap in Shebaily's closings to the riyal, so it is suggested there.
+// Hala's machines: Ahmed's list writes them with extra digits (16805948875, 168059759, 16835156656); Hala's statement names
+// them 16805948 and 16805975, so the first eight digits are used. The list puts 16805975 at Alsaif, which is closed and not in
+// LazyWait, so it is suggested as not in use. The other two are placed at Safwa by assumption (Ahmed, 24 Dec 2026: assume what
+// is good): Safwa's closings hold card sales no ANB machine settled. Change it on the machine list if it is wrong.
 const UNUSED = 'UNUSED';
 const SUGGESTED = {
   '0dDRHGE1hSBZjDvgg1bN': ['64333728', '64335339', '64335871', '64338380'],               // Nasserah
-  FT4jSQkd1Bjs18Mwasdq: ['64334815', '64334887', '64336334', '64338205'],                 // Safwa
+  FT4jSQkd1Bjs18Mwasdq: ['64334815', '64334887', '64336334', '64338205', '16805948', '16835156'],   // Safwa; the last two are Hala's (assumed)
   vREqCNv7pV9KqEEk1QdK: ['64333452', '64335100', '64335147', '64335340'],                 // Tarout
   DXXGvXgc2E1OGw0JCTfR: ['64334312', '64334396', '64334699', '64334842'],                 // Majedeyah
   FOlfWiFR1ExvST94Ym6t: ['64335215'],                                                     // Qudaih
@@ -43,7 +47,7 @@ const SUGGESTED = {
   c4VekhDyDgfODocDWe0i: ['64333676', '64336089'],                                         // Qurtoba
   oNPSzkYdbs9Vc51Rl5x6: ['64331951', '64338631', '64338697'],                             // Al Jesh
   xB0DiZVhAIxigh2GTAPC: ['64335392', '64336026', '64338518'],                             // Alshebaily
-  [UNUSED]: ['64338310'],
+  [UNUSED]: ['64338310', '16805975'],                                                     // 16805975 is Hala's, at the closed Alsaif branch
 };
 const suggestedPlace = new Map(Object.entries(SUGGESTED).flatMap(([lw, ts]) => ts.map((t) => [t, lw])));
 
@@ -349,4 +353,4 @@ function compare(db, user, q = {}) {
     unplaced: [...unplaced.values()], disagreed, imports, can: { sales } };
 }
 
-module.exports = { importReport, machineList, saveMachines, compare, internal: { isMachine, readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace } };
+module.exports = { importReport, machineList, saveMachines, compare, internal: { isMachine, readReport, readHala, beforeFee, SUGGESTED, UNUSED, suggestedPlace, places, placeOn, branchList } };

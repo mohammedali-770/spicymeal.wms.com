@@ -1,6 +1,6 @@
 'use strict';
 /* SpicyMeal ERP — Sales Intelligence: sales, branches, products, discounts, delivery, customers, orders, payments, alerts
-   and data quality, read from the shared LazyWait orders store (lw_orders and its daily summary). CFO and administrator only.
+   and data quality, read from the shared LazyWait orders store (lw_orders and its daily summary). CFO, administrator and accountants.
    Rules kept here (DASHBOARD_SPEC §7 defects fixed, not copied):
    - every figure comes from the server; a day, branch or product with no data shows as missing (—), never as zero;
    - the last day of every preset is the last COMPLETE business day (04:00 to 04:00 Riyadh), and a lag in LazyWait data is shown;
@@ -213,7 +213,7 @@ function siDrawer(title, html) {
   bg.querySelector('[data-close]').focus();
   return bg.querySelector('.si-drawer-b');
 }
-/** One branch's orders on one business day, with payments and the user who rang them up (staff names: CFO and Admin only). */
+/** One branch's orders on one business day, with payments and the user who rang them up (staff names: CFO, Admin and accountants). */
 async function siOrdersDrawer(branch, date, filter = {}, label = '') {
   const body = siDrawer(`<span>Orders</span> · ${siB(branch)} · ${siD(date)}${label ? ` · ${label}` : ''}`, '<div class="skel"></div>');
   try {
@@ -572,7 +572,7 @@ async function siDelivery(q) {
       'Paid orders whose order type is a driver’s name. First and last seen cover all history. Click a driver for the days.')}
     <div class="grid2">
       ${siCard('Delivery apps', siTable('si-t-apps', [{ k: 'channel', l: 'App', t: 'text' }, { k: 'paid', l: 'Paid orders', t: 'n' }, { k: 'v', l: 'Gross sales (SAR)', t: 'sar' }, { k: 'branches', l: 'Branches', t: 'n' }], r.apps, { name: 'delivery_apps' }))}
-      ${siCard('Where orders came from', siTable('si-t-src', [{ k: 'source', l: 'LazyWait source', t: 'text' }, { k: 'n', l: 'Paid orders', t: 'n' }], r.sources, { name: 'order_sources' }), 'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps')}
+      ${siCard('Where orders came from', siTable('si-t-src', [{ k: 'source', l: 'LazyWait source', t: 'text' }, { k: 'n', l: 'Paid orders', t: 'n' }], r.sources, { name: 'order_sources' }), 'LAZYWAITPOS = till; LWAPI = LazyWait app and call center; DELIVERECT = delivery apps; Spicy Meal App = our own app')}
     </div>
     <div class="note"><span>Not available: delivery times, routes and driver ratings. LazyWait’s order list has no driver ID, timeline or location.</span></div>`;
   return { period: P, html };

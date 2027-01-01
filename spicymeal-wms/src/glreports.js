@@ -379,6 +379,8 @@ function health(db, user, q = {}) {
   const bal = (k, d = e) => (acc(k) ? db.prepare('SELECT COALESCE(SUM(amount_h),0) s FROM gl_lines WHERE account_id=? AND d<=?').get(acc(k), d).s : 0);
   const checks = [];
   const add = (key, ok, text, extra = {}) => checks.push({ key, ok, text, ...extra });
+  const bad = s.notes.entries_set_aside || [];
+  add('set_aside', !bad.length, bad.length ? `${bad.length} automatic entr${bad.length === 1 ? 'y' : 'ies'} could not be booked and ${bad.length === 1 ? 'is' : 'are'} set aside: ${bad.slice(0, 5).map((b) => b.source).join(', ')}` : 'Every automatic entry is booked', { count: bad.length, detail: bad, link: '#/books-check' });
   const pj = db.prepare("SELECT COUNT(*) n FROM gl_journals WHERE status='PENDING'").get().n;
   add('journals', !pj, pj ? `${pj} journal(s) waiting for the CFO` : 'No journals waiting for the CFO', { count: pj, link: '#/journals' });
   const pc = db.prepare("SELECT COUNT(*) n FROM pc_moves WHERE status='PENDING'").get().n;
@@ -505,8 +507,21 @@ function reminders(db) {
     send(acc, `Month ${pm} is not closed yet${open2 ? ` (${open2} check(s) open)` : ' — the books check is clear'}`, '#/books-check');
   }
   // journals waiting for the CFO for more than two days
-  const old = db.prepare("SELECT number FROM gl_journals WHERE status='PENDING' AND created_at<?").all(new Date(Date.now() - 2 * 86400e3).toISOString());
+  const twoDays = new Date(Date.now() - 2 * 86400e3).toISOString();
+  const old = db.prepare("SELECT number FROM gl_journals WHERE status='PENDING' AND created_at<?").all(twoDays);
   if (old.length) send(cfo, `${old.length} journal(s) waiting for you: ${old.slice(0, 6).map((j) => j.number).join(', ')}`, '#/journals');
+  // the queues that stall between people (audit 28 Dec 2026, MO-7): reference numbers only, once a day
+  const few = (rows) => `${rows.slice(0, 6).map((r) => r.number).join(', ')}${rows.length > 6 ? ' …' : ''}`;
+  const waiting = db.prepare("SELECT number FROM payment_requests WHERE status='SUBMITTED' AND created_at<? ORDER BY id").all(twoDays);
+  if (waiting.length) send(cfo, `${waiting.length} payment request(s) waiting for your approval for more than two days: ${few(waiting)}`, '#/requests');
+  const unpaid = db.prepare("SELECT number FROM payment_requests WHERE status='APPROVED' AND due_date<? AND (needs_owner=0 OR owner_approved_at IS NOT NULL) ORDER BY due_date").all(t);
+  if (unpaid.length) send(cfo, `${unpaid.length} approved payment request(s) past their due date and not paid: ${few(unpaid)}`, '#/requests');
+  const owner = db.prepare("SELECT number FROM payment_requests WHERE status='APPROVED' AND needs_owner=1 AND owner_approved_at IS NULL ORDER BY id").all();
+  if (owner.length) send(N.roleUsers(db, 'ADMIN'), `${owner.length} payment request(s) waiting for your second approval: ${few(owner)}`, '#/requests');
+  const reopen = db.prepare("SELECT month FROM period_reopen_requests WHERE status='PENDING' ORDER BY month").all();
+  if (reopen.length) send(cfo, `${reopen.length} request(s) to reopen a month waiting for you: ${reopen.map((r) => r.month).join(', ')}`, '#/periods');
+  const changes = db.prepare("SELECT COUNT(*) n FROM change_requests WHERE status='PENDING'").get().n;
+  if (changes) send(cfo, `${changes} change request(s) on recurring payments waiting for you`, '#/change-requests');
   return { sent };
 }
 
@@ -522,6 +537,7 @@ function options(db, user) {
     cost_centers: db.prepare('SELECT id, code, name FROM cost_centers WHERE active=1 ORDER BY code').all(),
     suppliers: db.prepare('SELECT id, supplier_name AS name FROM suppliers ORDER BY supplier_name').all(),
     customers: db.prepare('SELECT id, name FROM customers ORDER BY name').all(),
+    zatca: require('./einvoice').mode(db), // invoices to companies: 'off', 'test' or 'real' (einvoice.js)
     types: GL.TYPES, groups: GL.GROUPS, fy_start_month: fyStartMonth(db), today: today(),
   };
 }

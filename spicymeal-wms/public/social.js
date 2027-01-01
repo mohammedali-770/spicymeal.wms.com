@@ -1,9 +1,11 @@
 'use strict';
 /* Customer Inbox (administrator and Marketing): chats, comments and reviews from Instagram, Google Maps and WhatsApp in one
-   list, answered from here; and the Connections screen, where the administrator connects the accounts and sets what the AI
+   list, answered from here (the website's contact form: by phone or e-mail); and the Connections screen, where the administrator connects the accounts and sets what the AI
    may do. See src/social.js. What customers wrote is shown as it is (data-noi18n). */
 
-const SO_PLATFORM = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp' };
+const SO_PLATFORM = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp', WEBSITE: 'Website' };
+const SO_ABOUT = { GENERAL: 'General question', COMPLAINT: 'Customer complaint', BRANCH: 'Note about a branch', BUSINESS: 'Business inquiry', SUPPORT: 'Technical support', OTHER: 'Other' };
+const soKind = (t) => (t.platform === 'WEBSITE' ? 'Contact form' : SO_KIND[t.kind]);
 const SO_KIND = { DM: 'Private chat', COMMENT: 'Comment', REVIEW: 'Customer review' };
 const SO_VIEWS = [['open', 'Waiting', 'inbox'], ['person', 'Needs a person', 'user'], ['drafts', 'AI answers', 'star'], ['answered', 'Answered', 'check'], ['closed', 'Closed', 'file'], ['all', 'All conversations', 'list']];
 const SO_STATUS = { OPEN: ['Waiting for a reply', 'b-ACCEPTED'], ANSWERED: ['Answered', 'b-RECEIVED'], CLOSED: ['Closed', 'b-DRAFT'] };
@@ -18,7 +20,7 @@ async function SocialInbox(main, p, query) {
   const st = { view: query.view || 'open', platform: query.platform || '', search: query.search || '', page: Number(query.page) || 1, open: Number(p.id) || null, list: null, data: null };
   st.list = await GET('/api/social?' + qs({ view: st.view, platform: st.platform, search: st.search, page: st.page }));
   st.view = st.list.view;
-  const top = head('Customer Inbox', 'Chats, comments and reviews from Instagram, Google Maps and WhatsApp, answered from here.', soLinks('#/social') + (isAdmin ? `<a class="btn" href="#/social/connections">${icon('gear')}<span>Connections</span></a>` : ''));
+  const top = head('Customer Inbox', 'What customers write on Instagram, Google Maps, WhatsApp and the website, in one list.', soLinks('#/social') + (isAdmin ? `<a class="btn" href="#/social/connections">${icon('gear')}<span>Connections</span></a>` : ''));
   if (!st.list.connected) {
     main.innerHTML = top + `<div class="card"><div class="empty big">${icon('chat')}<b>No account connected yet</b><div>${isAdmin ? 'Connect Instagram, Google Maps or WhatsApp once. After that, everything customers write appears here.' : 'The administrator connects Instagram, Google Maps and WhatsApp. After that, everything customers write appears here.'}</div>
       ${isAdmin ? `<div class="row" style="justify-content:center;margin-top:12px"><a class="btn primary" href="#/social/connections">${icon('gear')}<span>Connect an account</span></a></div>` : ''}</div></div>`;
@@ -46,7 +48,7 @@ async function SocialInbox(main, p, query) {
     $('#so-rows', main).innerHTML = (r.threads.map((t) => `<a class="ml-row ${t.unread ? 'unread' : ''} ${st.open === t.id ? 'on' : ''}" href="#/social/${t.id}" data-id="${t.id}">${avatar(t.customer_name || '?', 'sm')}
         <span class="ml-main"><span class="ml-top"><b class="ml-who">${soName(t)}</b><time data-noi18n>${mlWhen(t.last_at)}</time></span>
         <span class="ml-subj"><span data-noi18n dir="auto">${esc(/^\[\w+\]$/.test(t.preview || '') ? tr(SO_FILE[t.preview.slice(1, -1)] || 'File') : t.preview || '')}</span></span>
-        <span class="so-tags"><span class="badge">${SO_PLATFORM[t.platform]}</span><span class="badge">${SO_KIND[t.kind]}</span>${soStars(t.rating)}${t.ai_state === 'PERSON' && t.status === 'OPEN' ? '<span class="badge b-REJECTED">Needs a person</span>' : t.ai_state === 'DRAFT' ? '<span class="badge b-SUBMITTED">AI answer ready</span>' : ''}${t.branch_name ? `<span class="muted small" data-noi18n>${esc(t.branch_name)}</span>` : ''}</span></span></a>`).join('')
+        <span class="so-tags"><span class="badge">${SO_PLATFORM[t.platform]}</span><span class="badge">${soKind(t)}</span>${soStars(t.rating)}${t.ai_state === 'PERSON' && t.status === 'OPEN' ? '<span class="badge b-REJECTED">Needs a person</span>' : t.ai_state === 'DRAFT' ? '<span class="badge b-SUBMITTED">AI answer ready</span>' : ''}${t.branch_name ? `<span class="muted small" data-noi18n>${esc(t.branch_name)}</span>` : ''}</span></span></a>`).join('')
       || `<div class="empty big">${icon('inbox')}<b>${st.search ? 'Nothing matches this search' : st.view === 'open' ? 'Every customer has an answer' : 'Nothing here'}</b></div>`)
       + (pages > 1 ? `<div class="ml-pager"><button type="button" class="btn sm" data-page="${st.page - 1}" ${st.page <= 1 ? 'disabled' : ''} aria-label="Newer">${icon('chevL')}</button>
           <span class="muted small">${tr('Page {n} of {m}').replace('{n}', st.page).replace('{m}', pages)}</span><button type="button" class="btn sm" data-page="${st.page + 1}" ${st.page >= pages ? 'disabled' : ''} aria-label="Older">${icon('chevR')}</button></div>` : '');
@@ -67,21 +69,25 @@ async function SocialInbox(main, p, query) {
       : open && ['PENDING', 'WORKING'].includes(t.ai_state) ? '<div class="note">The AI is reading this conversation. Its answer comes within a minute or two.</div>'
       : open && t.ai_state === 'ASKED' ? '<div class="note">The AI asked the customer for the details of the complaint. Their answer comes to a person. You can also answer now.</div>' : '';
     const told = open && t.intake ? `<div class="note"><b>What the customer told the AI about the complaint</b><div>${[['When', t.intake.when], ['What went wrong', t.intake.what]].filter(([, v]) => v).map(([l, v]) => `<div><span class="muted">${l}:</span> <span data-noi18n dir="auto">${esc(v)}</span></div>`).join('')}</div></div>` : '';
-    const late = t.kind === 'DM' && !d.answer.ok;
+    const site = t.platform === 'WEBSITE', late = !site && t.kind === 'DM' && !d.answer.ok;
     pane.innerHTML = `<div class="ml-head"><button type="button" class="btn sm ml-back" data-act="back">${icon('chevL')}<span>Back</span></button>
-        <div class="ml-from">${avatar(t.customer_name || '?')}<div><h2>${soName(t)}</h2><div class="so-tags"><span class="badge">${SO_PLATFORM[t.platform]}</span><span class="badge">${SO_KIND[t.kind]}</span>${soStars(t.rating)}<span class="badge ${sb}">${sl}</span>${t.hidden ? '<span class="badge b-DRAFT">Hidden</span>' : ''}${t.place ? `<span class="muted small" data-noi18n>${esc(t.place)}</span>` : ''}${t.phone && t.customer_name !== t.phone ? `<span class="muted small" data-noi18n dir="ltr">${esc(t.phone)}</span>` : ''}</div>
+        <div class="ml-from">${avatar(t.customer_name || '?')}<div><h2>${soName(t)}</h2><div class="so-tags"><span class="badge">${SO_PLATFORM[t.platform]}</span><span class="badge">${soKind(t)}</span>${t.about ? `<span class="badge">${SO_ABOUT[t.about] || SO_ABOUT.OTHER}</span>` : ''}${soStars(t.rating)}<span class="badge ${sb}">${sl}</span>${t.hidden ? '<span class="badge b-DRAFT">Hidden</span>' : ''}${t.place ? `<span class="muted small" data-noi18n>${esc(t.place)}</span>` : ''}${t.phone && t.customer_name !== t.phone ? `<span class="muted small" data-noi18n dir="ltr">${esc(t.phone)}</span>` : ''}</div>
           ${t.post_url || t.post_text ? `<div class="muted small so-post">${t.post_url ? `<a href="${esc(t.post_url)}" target="_blank" rel="noopener">Open the post</a> ` : ''}<span data-noi18n dir="auto">${esc((t.post_text || '').slice(0, 140))}</span></div>` : ''}</div></div>
         <div class="row ml-acts">
           <label class="f so-f">Subject<select class="input sm" data-set="topic">${opt('', tr('Not chosen'), t.topic || '')}${d.topics.map((k) => opt(k, tr(IG_TOPIC[k]), t.topic)).join('')}</select></label>
           <label class="f so-f">Branch<select class="input sm" data-noi18n data-set="branch_id">${opt('', tr('Not chosen'), t.branch_id || '')}${d.branches.map((b) => opt(b.id, b.branch_name, t.branch_id)).join('')}</select></label>
           <span class="grow"></span>
           ${t.platform === 'INSTAGRAM' && t.kind === 'COMMENT' ? `<button type="button" class="btn sm" data-act="hide">${t.hidden ? 'Show the comment again' : 'Hide the comment'}</button>` : ''}
-          ${t.status === 'CLOSED' ? '<button type="button" class="btn sm" data-act="reopen">Open again</button>' : `<button type="button" class="btn sm" data-act="close">${icon('check')}<span>Close</span></button>`}
+          ${t.status === 'CLOSED' || (site && t.status === 'ANSWERED') ? '<button type="button" class="btn sm" data-act="reopen">Open again</button>' : `<button type="button" class="btn sm" data-act="close">${icon('check')}<span>Close</span></button>`}
         </div></div>
       <div class="ask-log so-log" tabindex="0" role="log" aria-label="Messages">${d.messages.map(bubble).join('')}</div>
       ${why}${told}
       ${t.ai_hold && d.ai_mode === 'AUTO' ? '<div class="note row"><span class="grow">A person is answering this chat. The AI stays out of it until the chat is closed or handed back.</span><button type="button" class="btn sm" data-act="unhold">Let the AI answer again</button></div>' : ''}
-      ${late ? '<div class="note">More than 24 hours have passed since the customer’s last message, so the platform no longer allows a reply here. When the customer writes again, you can answer.</div>'
+      ${site ? `<div class="so-form"><div class="muted small">This came from the website’s contact form. Answer the customer by phone or e-mail, then press Answered.</div>
+          <div class="row"><a class="btn ${open ? 'primary' : ''}" href="tel:${esc(t.phone)}">${icon('phone')}<span>Call</span> <span data-noi18n dir="ltr">${esc(t.phone)}</span></a>
+            ${t.email ? `<a class="btn" href="mailto:${encodeURIComponent(t.email).replace('%40', '@')}">${icon('mail')}<span data-noi18n dir="ltr">${esc(t.email)}</span></a>` : ''}
+            ${open ? `<button type="button" class="btn" data-act="answered">${icon('check')}<span>Answered</span></button>` : ''}</div></div>`
+        : late ? '<div class="note">More than 24 hours have passed since the customer’s last message, so the platform no longer allows a reply here. When the customer writes again, you can answer.</div>'
         : `<form class="so-form" id="so-reply"><label class="f">Your reply<textarea class="input" data-noi18n name="text" rows="4" dir="auto" maxlength="4000">${esc(text)}</textarea></label>
           <div class="muted small">${t.kind === 'DM' ? `<span>You can answer until</span> <span data-noi18n>${fmtTime(d.answer.until)}</span>` : t.kind === 'REVIEW' ? 'Everyone can read this reply on Google Maps. A new reply takes the place of the old one.' : 'Everyone can read this reply under the comment. Move complaints to a private reply.'}</div>
           <div class="row"><button class="btn primary">${icon('send')}<span>${t.kind === 'DM' ? 'Send' : 'Reply in public'}</span></button>
@@ -141,6 +147,7 @@ async function SocialInbox(main, p, query) {
     const act = b.dataset.act, put = (body) => busy(b, async () => setThread(await api('PUT', `/api/social/threads/${st.open}`, body)));
     if (act === 'back') { if (await leaveOk()) { st.open = null; $('#so', main).classList.remove('reading'); keepUrl(); } }
     if (act === 'close' && await leaveOk()) await put({ status: 'CLOSED' });
+    if (act === 'answered') await put({ status: 'ANSWERED' });
     if (act === 'reopen') await put({ status: 'OPEN' });
     if (act === 'unhold') await put({ ai_hold: false });
     if (act === 'private') send($('#so-reply', pane), b, true);
@@ -292,6 +299,8 @@ async function SocialKnowledge(main) {
       const el = pf.elements, b = { title_ar: el.title_ar.value, title_en: el.title_en.value, body_ar: el.body_ar.value, body_en: el.body_en.value, published: el.published.checked, auto_list: !!el.auto_list?.checked };
       busy($('button.primary', pf), async () => { pg = await api('PUT', `/api/social/pages/${page}`, b); page = null; toast('Saved'); draw(); });
     };
+    const pa = $('#so-page-add', main);
+    pa.onsubmit = (ev) => { ev.preventDefault(); busy($('button', pa), async () => { pg = await api('POST', '/api/social/pages', { title_ar: pa.elements.title_ar.value, title_en: pa.elements.title_en.value }); page = pg.added; toast('Saved'); draw(); $('#so-page', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }); };
     if (e) f.elements.answer.focus();
   };
   draw();
@@ -300,6 +309,8 @@ async function SocialKnowledge(main) {
     const act = b.dataset.act, id = Number(b.closest('[data-id]')?.dataset.id), k = d.entries.find((x) => x.id === id);
     if (act === 'page-edit') { page = b.dataset.slug; draw(); $('#so-page', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (act === 'page-cancel') { page = null; draw(); return; }
+    if (act === 'page-fill') { busy(b, async () => { pg = await api('POST', '/api/social/pages/fill', {}); page = null; toast('Saved'); draw(); }); return; }
+    if (act === 'page-remove') { if (await modal({ title: 'Remove this page?', body: 'Its link stops working for customers and the AI no longer uses it. The text stays in the activity log.', ok: 'Remove', okClass: 'danger' })) busy(b, async () => { pg = await api('DELETE', `/api/social/pages/${b.dataset.slug}`); if (page === b.dataset.slug) page = null; toast('Removed'); draw(); }); return; }
     if (act === 'page-copy') { try { await navigator.clipboard.writeText(b.dataset.url); toast('Link copied'); } catch { toast('Copy did not work. Select the link and copy it by hand.', true); } return; }
     if (act === 'cancel') { edit = null; draw(); }
     if (act === 'edit') { edit = id; draw(); $('#so-know', main).scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -310,11 +321,12 @@ async function SocialKnowledge(main) {
 }
 
 // The public information pages: one per subject, read by customers at /info/<subject> and by the AI.
-const SO_PAGE_HELP = { offers: 'The offers running now and until when.', hours: 'When each branch opens and closes.', order: 'The ordering link, the phone number and the delivery rules.', menu: 'The meals and their prices.', sources: 'Where the chicken and the meat come from.' };
+const SO_PAGE_HELP = { offers: 'The offers running now and until when.', branches: 'Every branch with its area, its hours and its place on the map.', hours: 'When each branch opens and closes.', order: 'The ordering link, the phone number and the delivery rules.', menu: 'The meals and their prices.', sources: 'Where the chicken and the meat come from.' };
+const pageTitle = (p) => (LANG === 'ar' ? p.title_ar : p.title_en);
 function soPages(pg, now) {
   const origin = pg.base || location.origin, e = now ? pg.pages.find((p) => p.slug === now) : null;
-  const form = e ? `<form class="card" id="so-page"><div class="card-h"><h3>Change this page</h3><span class="badge">${e.name}</span></div><div class="card-b stack">
-      <div class="muted">${SO_PAGE_HELP[e.slug]}</div>
+  const form = e ? `<form class="card" id="so-page"><div class="card-h"><h3>Change this page</h3><span class="badge"${e.own ? ' data-noi18n' : ''}>${esc(e.name)}</span></div><div class="card-b stack">
+      ${e.own ? '' : `<div class="muted">${SO_PAGE_HELP[e.slug]}</div>`}
       <div class="grid2">
         <label class="f">Title in Arabic<input class="input" name="title_ar" maxlength="80" dir="rtl" data-noi18n value="${esc(e.title_ar)}"></label>
         <label class="f">Title in English<input class="input" name="title_en" maxlength="80" dir="ltr" data-noi18n value="${esc(e.title_en)}"></label>
@@ -327,12 +339,21 @@ function soPages(pg, now) {
       <div class="row"><button class="btn primary">Save</button><button type="button" class="btn" data-act="page-cancel">Cancel</button></div></div></form>` : '';
   return `<div class="card"><div class="card-h"><h3>Public information pages</h3></div>
       <div class="card-b muted">Customers open these pages from a link, without signing in, and the AI answers from the same text. Write each subject once and keep it up to date.</div>
+      <div class="card-b"><div class="note">${pg.branches_read_at ? `<span>The branches and their hours come from the ordering app. Change them there. Last read:</span> <span data-noi18n>${fmtTime(pg.branches_read_at)}</span>` : 'The ordering app is not connected yet, so the branches and their hours come from what Marketing wrote in the branches post.'}</div></div>
+      ${pg.to_fill ? `<div class="card-b row"><span class="grow muted">Some pages are not written yet. Fill them with the agreed text and show them to customers, then change any of them.</span><button type="button" class="btn primary" data-act="page-fill">Fill the empty pages and show them</button></div>` : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Page</th><th>Page link</th><th>Customers see it</th><th>Last changed</th><th></th></tr></thead><tbody>
-        ${pg.pages.map((p) => `<tr><td><b>${p.name}</b><div class="muted small">${SO_PAGE_HELP[p.slug]}</div></td>
+        ${pg.pages.map((p) => `<tr><td><b${p.own ? ' data-noi18n' : ''}>${esc(p.own ? pageTitle(p) : p.name)}</b>${p.own ? '' : `<div class="muted small">${SO_PAGE_HELP[p.slug]}</div>`}</td>
           <td><a href="${esc(origin + p.path)}" target="_blank" rel="noopener" data-noi18n dir="ltr">${esc(origin + p.path)}</a></td>
           <td>${p.published ? '<span class="badge b-RECEIVED">Shown</span>' : '<span class="badge b-DRAFT">Hidden</span>'}</td>
           <td>${p.updated_at ? `<span data-noi18n>${fmtDate(p.updated_at.slice(0, 10))}</span>${p.updated_by ? `<div class="muted small" data-noi18n>${esc(p.updated_by)}</div>` : ''}` : '<span class="muted">Not written yet</span>'}</td>
-          <td><div class="row"><button type="button" class="btn sm" data-act="page-edit" data-slug="${p.slug}">Change</button><button type="button" class="btn sm" data-act="page-copy" data-url="${esc(origin + p.path)}">Copy the link</button></div></td></tr>`).join('')}</tbody></table></div></div>${form}`;
+          <td><div class="row"><button type="button" class="btn sm" data-act="page-edit" data-slug="${p.slug}">Change</button><button type="button" class="btn sm" data-act="page-copy" data-url="${esc(origin + p.path)}">Copy the link</button>${p.own ? `<button type="button" class="btn sm danger" data-act="page-remove" data-slug="${p.slug}">Remove</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
+      <form class="card-b stack" id="so-page-add"><b>Add a page for another highlight</b>
+        <div class="grid2">
+          <label class="f">Title in Arabic<input class="input" name="title_ar" required maxlength="80" dir="rtl" data-noi18n></label>
+          <label class="f">Title in English<input class="input" name="title_en" required maxlength="80" dir="ltr" data-noi18n></label>
+        </div>
+        <div class="muted small">The page link is made from the English title. The page stays hidden until you write its text and show it.</div>
+        <div class="row"><button class="btn">Add the page</button></div></form></div>${form}`;
 }
 
 // ───────────────────────── AI results ─────────────────────────

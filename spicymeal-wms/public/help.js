@@ -18,9 +18,37 @@ function loadHelp() {
       s.onload = ok;
       s.onerror = () => { helpLoading = null; s.remove(); fail(offlineError(false)); };
       document.head.append(s);
+    }).then(async () => {
+      for (const [p, r, e] of HELP) e.vkey ??= helpVideoKey(p, r);
+      await loadHelpVideos();
     });
   }
   return helpLoading;
+}
+
+// ── Teaching videos (src/helpvideos.js): a short Arabic video per guide, shown above the written steps to the head office ──
+const HELP_VIDEO_ROLES = ['ADMIN', 'CFO', 'ACCOUNTANT', 'CASH_COLLECTOR', 'HR_MANAGER', 'GR_OFFICER', 'MARKETING', 'MAINT_SUPERVISOR', 'CALL_CENTER', 'GENERAL_MANAGER'];
+let helpVideos = null, helpVideosRole = null;
+/** The name of a guide's video, the same as videoKey on the server: 'po/:id' for 'ADMIN' → 'po-id--ADMIN'. */
+function helpVideoKey(pattern, roles) {
+  const r = roles[0] === '*' ? 'all' : roles.join('-');
+  return `${pattern}--${r}`.replace(/:/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/-{3,}/g, '--').replace(/^-+|-+$/g, '').slice(0, 160);
+}
+/** Which guides have a video: asked once per sign-in, only for the head office. */
+async function loadHelpVideos() {
+  if (helpVideosRole !== state.me.role) { helpVideos = null; helpVideosRole = state.me.role; }
+  if (helpVideos) return helpVideos;
+  if (!HELP_VIDEO_ROLES.includes(state.me.role)) return (helpVideos = {});
+  try { helpVideos = (await GET('/api/help/videos')).videos || {}; } catch { helpVideos = {}; }
+  return helpVideos;
+}
+const fmtClip = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+/** The video of a guide, when there is one. lazy = true in the long manual: nothing downloads until it is pressed. */
+function helpVideoHtml(e, lazy) {
+  const v = e && e.vkey && helpVideos && helpVideos[e.vkey];
+  if (!v) return '';
+  return `<figure class="help-video"><video controls playsinline preload="${lazy ? 'none' : 'metadata'}" src="/api/help/videos/${encodeURIComponent(e.vkey)}/file?v=${encodeURIComponent(v.v || '')}"></video>
+    <figcaption>${icon('video')}<span>${esc(hl(HT.video))}</span>${v.seconds ? `<span class="muted" dir="ltr">${fmtClip(v.seconds)}</span>` : ''}</figcaption></figure>`;
 }
 
 const hl = (pair) => (Array.isArray(pair) ? pair[LANG === 'ar' ? 1 : 0] || pair[0] : pair);
@@ -35,6 +63,8 @@ const HT = { // the panel's own words, in both languages
   none: ['There is no written guide for this screen yet. Ask a colleague below — they will see a link to this exact screen.', 'لا يوجد دليل مكتوب لهذه الشاشة بعد. اسأل أحد الزملاء من الزر أدناه — سيرى رابطًا لهذه الشاشة نفسها.'],
   keys: ['Tip: press ? on the keyboard to open this guide on any screen.', 'نصيحة: اضغط ? في لوحة المفاتيح لفتح هذا الدليل في أي شاشة.'],
   subject: ['Question about: ', 'سؤال عن: '],
+  video: ['Teaching video, in Arabic', 'فيديو تعليمي بالعربية'],
+  videos: ['Teaching videos', 'الفيديوهات التعليمية'],
 };
 const helpMd = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
@@ -42,7 +72,7 @@ const helpMd = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const helpRoles = () => [...(isFactoryMgr() ? ['FACTORY'] : []), state.me.role, '*'];
 
 /** Every screen this person can open: those of the role, and the HR and government ones. */
-const helpRoutes = () => ({ ...featureRoutes(state.me), ...ROUTES[state.me.role], ...hrRoutes(state.me), ...grRoutes(state.me) });
+const helpRoutes = () => screensOf(state.me);
 
 /** The route pattern of a path, e.g. 'po/12/receive' → 'po/:id/receive' (the same matching as the router). */
 function helpPattern(path) {
@@ -85,6 +115,7 @@ function helpBody(e, live) {
   }).join('');
   const tips = (e.tips || []).map((t) => `<li>${helpMd(hl(t))}</li>`).join('');
   return `<p class="help-what">${helpMd(hl(e.what))}</p>
+    ${helpVideoHtml(e, !live)}
     ${steps ? `<h3>${esc(hl(HT.steps))}</h3><ol class="help-steps">${steps}</ol>` : ''}
     ${tips ? `<div class="help-tips"><h3>${icon('help')}<span>${esc(hl(HT.know))}</span></h3><ul>${tips}</ul></div>` : ''}`;
 }
@@ -188,7 +219,7 @@ async function HelpManual(main) {
         ${pat.includes(':') ? '' : `<a class="btn" href="#/${pat}">${icon('send')}<span>${esc(hl(['Open this screen', 'فتح هذه الشاشة']))}</span></a>`}</div>
     </details>`;
   main.innerHTML = head('User manual', 'Every screen you can open, step by step. Use the search box or open a screen below.',
-    '<button class="btn" id="hm-print">Print</button>')
+    (state.me.role === 'ADMIN' ? `<a class="btn" href="#/help-videos">${icon('video')} Teaching videos</a>` : '') + '<button class="btn" id="hm-print">Print</button>')
     + `<div class="help-manual" data-noi18n dir="${LANG === 'ar' ? 'rtl' : 'ltr'}">
       ${intro ? `<div class="card help-intro"><h2>${esc(hl(intro.title))}</h2>${helpBody(intro, false)}</div>` : ''}
       <div class="no-print help-search">${icon('search')}<input class="input" type="search" id="hm-q" placeholder="${esc(hl(['Search the manual — e.g. receive, approve, password', 'ابحث في الدليل — مثل: استلام، موافقة، كلمة المرور']))}" aria-label="${esc(hl(['Search the manual', 'البحث في الدليل']))}"></div>

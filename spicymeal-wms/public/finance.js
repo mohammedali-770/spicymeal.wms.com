@@ -54,7 +54,7 @@ function formModal({ title, fields, ok = 'Save', note = '', save, onOpen }) {
 // ───────────────────────── home ─────────────────────────
 async function FinanceHome(main) {
   const h = await GET('/api/finance/home');
-  const tile = (v, l, href, hot) => `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  const tile = (v, l, href, hot) => (hasScreen(href) ? `<a class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}" href="${href}"><div class="v">${v}</div><div class="l">${l}</div></a>` : `<div class="card tile ${hot ? 'hot' : ''} ${String(v).length > 5 ? 'money-t' : ''}"><div class="v">${v}</div><div class="l">${l}</div></div>`);
   const cfo = isCfo();
   main.innerHTML = head(cfo ? 'CFO' : 'Accounts', `${monthName(h.month)} · today ${fmtDate(h.today)}`,
     cfo ? '<a class="btn primary" href="#/requests?status=SUBMITTED">Review payment requests</a>' : '<a class="btn primary" href="#/requests/new">New payment request</a>') + `<div class="stack">
@@ -316,7 +316,7 @@ function poMatchCard(m) {
   return `<div class="card"><div class="card-h"><h2>Compared with purchase order <a href="#/po/${m.po_id}">${esc(m.po_number)}</a></h2>
     ${m.issues ? `<span class="badge b-REJECTED">${m.issues} difference${m.issues > 1 ? 's' : ''}${m.extra_cost_h ? ` · SAR ${sar(m.extra_cost_h)} more than ordered` : ''}</span>` : '<span class="badge b-RECEIVED">Matches the order</span>'}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Delivered so far</th><th class="num">Order price</th><th class="num">Invoice price</th><th>Check</th></tr></thead><tbody>
-    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${esc(l.item_name)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
+    ${m.lines.map((l) => `<tr><td><span class="code">${esc(l.item_code)}</span> ${iName(l)}</td><td class="num">${l.ordered == null ? '—' : n0(l.ordered)}</td>
       <td class="num ${l.issues.includes('MORE_THAN_ORDERED') ? 'neg' : ''}">${n0(l.received_total)}</td><td class="num">${sar(l.po_price_h)}</td>
       <td class="num ${l.issues.includes('PRICE_HIGHER') ? 'neg' : ''}">${sar(l.invoice_price_h)}</td>
       <td>${l.issues.length ? l.issues.map((i) => `<div class="neg">${PO_ISSUE[i]}</div>`).join('') : '<span class="muted">OK</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -356,6 +356,7 @@ async function InvoiceDetail(main, { id }) {
       ${editable ? '<button class="btn" id="iai" hidden>Read the supplier invoice (AI)</button><button class="btn" id="isave">Save</button><button class="btn primary" id="icheck">Save & mark as checked</button>' : ''}
       ${r.matched_at && !r.request_status ? '<button class="btn" id="iuncheck">Remove check</button><a class="btn primary" href="#/requests/new?supplier_id=' + r.supplier_id + '">Add to payment request</a>' : ''}</div>` : ''}
   </div>`;
+  addHistory(main, 'supplier_receipt', r.id);
   if (canFix) {
     $('#ifix', main).onclick = async () => {
       const done = await formModal({ title: 'Correct quantities', ok: 'Save the correction', note: '<p>Enter what really arrived. If an item never arrived, cancel the delivery and enter it again without it.</p>',
@@ -413,8 +414,8 @@ async function InvoiceDetail(main, { id }) {
     state.dirty = true; read();
     const ours = r.lines.reduce((t, l) => t + (parseSar($(`tbody tr[data-item="${l.item_id}"] input.money`, main).value) || 0) * l.quantity, 0) / 100;
     const notes = [];
-    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${esc(l.item_name)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
-    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${esc(m.item_name)}</span>: <span>not found on the invoice</span></li>`);
+    for (const pr of x.prices) if (pr.quantity_differs) { const l = r.lines.find((y) => y.item_id === pr.item_id); notes.push(`<li><span data-noi18n>${esc(l.item_code)} ${iName(l)}</span>: <span>invoice quantity</span> <b data-noi18n>${pr.invoice_quantity}</b>, <span>received</span> <b data-noi18n>${l.quantity}</b></li>`); }
+    for (const m of x.missing) notes.push(`<li><span data-noi18n>${esc(m.item_code)} ${iName(m)}</span>: <span>not found on the invoice</span></li>`);
     for (const e of x.extra) notes.push(`<li><span>On the invoice but not received</span>: <span data-noi18n>${esc(e.description)}${e.quantity != null ? ` × ${e.quantity}` : ''}${e.unit_price != null ? ` @ ${e.unit_price.toFixed(2)}` : ''}</span></li>`);
     if (x.total_before_vat != null && Math.abs(x.total_before_vat - ours) > 0.05) notes.push(`<li><span>Invoice total before VAT</span> <b data-noi18n>${x.total_before_vat.toFixed(2)}</b>, <span>this receipt</span> <b data-noi18n>${ours.toFixed(2)}</b></li>`);
     $('#iai-out', main).innerHTML = `<div class="note"><b>Filled by AI from the supplier invoice. Check every price before you save.</b>
@@ -445,7 +446,7 @@ async function Requests(main, _p, query) {
       <thead><tr><th>Request</th><th>Supplier</th><th>Status</th><th class="num">Invoices</th><th class="num">Total SAR</th><th>Due</th><th>Sent</th></tr></thead>
       <tbody>${list.map((p) => `<tr class="click" data-href="#/requests/${p.id}"><td><b>${esc(p.number)}</b></td><td>${esc(p.supplier_name)}</td><td>${prBadge(p.status)}${waitOwner(p) ? ' <span class="badge b-SUBMITTED">Waiting for administrator</span>' : ''}${p.status === 'PAID' ? `<div class="muted">${fmtDate(p.paid_date)} · ${esc(p.payment_ref || '')}</div>${p.paid_from ? `<div class="muted">${esc(p.paid_from)}</div>` : ''}` : ''}</td>
         <td class="num">${p.invoices}</td><td class="num"><b>${sar(p.total_h)}</b></td>
-        <td class="${p.due_date && p.due_date < state.me.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? 'neg' : ''}">${fmtDate(p.due_date)}</td><td class="muted">${fmtTime(p.created_at)}<div>${esc(p.created_by_name)}</div></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No payment requests.</td></tr>'}</tbody>
+        <td class="${p.due_date && p.due_date < state.me.today && ['SUBMITTED', 'APPROVED'].includes(p.status) ? 'neg' : ''}">${fmtDate(p.due_date)}</td><td class="muted">${fmtTime(p.created_at)}<div>${esc(p.created_by_name)}</div></td></tr>`).join('') || (canOpen('requests/new') ? emptyRow(7, 'No payment requests yet. Start one from a supplier invoice.', '#/requests/new', 'New payment request') : emptyRow(7, 'No payment requests. Accounts send them here from supplier invoices.'))}</tbody>
       ${list.length ? `<tfoot><tr><td>Total</td><td></td><td></td><td></td><td class="num">${sar(list.reduce((a, p) => a + p.total_h, 0))}</td><td></td><td></td></tr></tfoot>` : ''}</table></div></div></div>`;
   clickRows(main);
   wireExport(main, `payment-requests-${state.me.today}`, () => [{ name: 'Payment requests', header: ['Request', 'Supplier', 'Status', 'Invoices', 'Subtotal', 'VAT', 'Total', 'Due', 'Sent', 'Paid on', 'Paid from', 'Payment ref'],
@@ -559,6 +560,7 @@ async function RequestDetail(main, { id }) {
           <div class="muted">${s.cr_number ? `CR ${esc(s.cr_number)}` : ''} ${s.vat_number ? `· VAT ${esc(s.vat_number)}` : ''}</div></div>
         <div><div class="k">Bank details</div>
           ${s.iban ? `<div>${esc(s.bank_name || '')}</div><div class="iban">${esc(s.iban.replace(/(.{4})/g, '$1 ').trim())}</div>` : '<div class="neg">No IBAN on file</div>'}
+          ${p.bank_changed ? `<div class="neg"><b>Bank details changed on <span data-noi18n>${fmtDate(dayOf(p.bank_changed.at))}</span> by <span data-noi18n>${esc(p.bank_changed.by_name || '')}</span></b> — check them with the supplier before paying.</div>` : ''}
           ${s.payment_terms_days != null ? `<div class="muted">Terms: ${s.payment_terms_days} days</div>` : s.payment_terms_day ? `<div class="muted">${termsText(s)}</div>` : ''}</div></div>
       <table class="t compact" style="margin-top:14px"><thead><tr><th>Received</th><th>Supplier invoice</th><th>Reference</th><th>For</th><th class="num">Amount SAR</th></tr></thead><tbody>
         ${p.receipts.map((r) => `<tr><td>${fmtDate(r.received_date)}</td><td><b>${esc(r.invoice_no || '—')}</b></td><td>#${r.id} · ${esc(r.received_by_name)}</td><td>${srcTag(r.source_code, r.source_name)}</td><td class="num">${sar(r.amount_h)}</td></tr>`).join('')}
@@ -594,13 +596,13 @@ async function RequestDetail(main, { id }) {
   </div>`;
   const act = (sel, fn) => { const b = $(sel, main); if (b) b.onclick = (e) => fn(e.target); };
   const go = (b, path, body, msg) => busy(b, async () => { await api('POST', `/api/finance/requests/${p.id}/${path}`, body); toast(msg); router(); });
-  act('#ap', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Pay <b>SAR ${sar(p.total_h)}</b> to ${esc(s.supplier_name)}.`, ok: 'Approve' })) go(b, 'approve', {}, 'Approved'); });
-  act('#oa', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Pay <b>SAR ${sar(p.total_h)}</b> to ${esc(s.supplier_name)}.`, ok: 'Approve payment' })) go(b, 'owner-approve', {}, 'Approved'); });
+  act('#ap', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>`, ok: 'Approve' })) go(b, 'approve', {}, 'Approved'); });
+  act('#oa', async (b) => { if (await modal({ title: `Approve ${p.number}?`, body: `Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>`, ok: 'Approve payment' })) go(b, 'owner-approve', {}, 'Approved'); });
   act('#rj', async (b) => { const why = await modal({ title: `Return ${p.number} to accounts?`, input: 'Reason (required)', ok: 'Return', okClass: 'danger' }); if (why) go(b, 'reject', { reason: why }, 'Returned to accounts'); });
   act('#cx', async (b) => { if (await modal({ title: `Cancel ${p.number}?`, body: 'The invoices become free to request again.', ok: 'Cancel request', okClass: 'danger', cancel: 'Keep' })) go(b, 'cancel', {}, 'Request cancelled'); });
   act('#pd', async (b) => {
     const accts = c.bank_accounts || [];
-    const v = await formModal({ title: `Record payment for ${p.number}`, ok: 'Mark as paid', note: `<p>SAR <b>${sar(p.total_h)}</b> to ${esc(s.supplier_name)}${s.iban ? ` · ${esc(s.iban)}` : ''}</p>${accts.length ? '' : '<p class="muted">Tip: accounts can save the company bank accounts in Company &amp; Suppliers so you can pick one here.</p>'}`,
+    const v = await formModal({ title: `Record payment for ${p.number}`, ok: 'Mark as paid', note: `<p>Payment to <bdi data-noi18n>${esc(s.supplier_name)}</bdi>: <b>SAR ${sar(p.total_h)}</b>${s.iban ? ` · <span data-noi18n>${esc(s.iban)}</span>` : ''}</p>${accts.length ? '' : '<p class="muted">Tip: accounts can save the company bank accounts in Company &amp; Suppliers so you can pick one here.</p>'}`,
       fields: [
         accts.length
           ? { name: 'paid_from', label: 'Paid from (our bank account)', full: true, required: true, value: accts.length === 1 ? acctLabel(accts[0]) : '', options: [['', 'Select bank account ▾'], ...accts.map((a) => [acctLabel(a), acctLabel(a)])] }
@@ -639,14 +641,14 @@ async function Yield(main, _p, query) {
       <div><div class="k">Raw cost</div><div class="v">${sar(T.input_value_h)}</div></div><div><div class="k">Output at cost</div><div class="v">${sar(T.output_value_h)}</div></div></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>Used</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
+        ${r.inputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No production.</td></tr>'}</tbody></table></div>
       <div class="card"><div class="card-h"><h2>Produced</h2></div><table class="t compact"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Per raw unit</th><th class="num">Value</th></tr></thead><tbody>
-        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${esc(i.item_name)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
+        ${r.outputs.map((i) => `<tr><td><span class="code">${esc(i.item_code)}</span> ${iName(i)}</td><td class="num"><b>${n0(i.quantity)}</b></td><td class="num">${i.per_raw_unit ?? '—'}</td><td class="num">${sar(i.value_h)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">—</td></tr>'}</tbody></table></div></div>
     <div class="card"><div class="card-h"><h2>Batches</h2></div><div class="tbl-wrap"><table class="t">
       <thead><tr><th>Date</th><th>Batch</th><th>Used</th><th>Produced</th><th class="num">Per raw unit</th></tr></thead><tbody>
       ${r.batches.map((b) => `<tr><td>${fmtDate(b.production_date)}</td><td>#${b.id}<div class="muted">${esc(b.notes || '')} · ${esc(b.created_by_name)}</div></td>
-        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td>
-        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${esc(l.item_name)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
+        <td>${b.lines.filter((l) => l.direction < 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td>
+        <td>${b.lines.filter((l) => l.direction > 0).map((l) => `<div>${esc(l.item_code)} ${iName(l)} — <b>${l.quantity}</b></div>`).join('')}</td><td class="num"><b>${b.per_unit ?? '—'}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No batches.</td></tr>'}
       </tbody></table></div></div></div>`;
   onFilter(main, 'yf', '#/yield');
   wireExport(main, `factory-yield-${r.from}-to-${r.to}`, () => [
@@ -715,7 +717,7 @@ const ACTION_NAME = {
   CUSTOMER_INVOICE: 'Customer invoice issued', CUSTOMER_INVOICE_CANCELLED: 'Customer invoice cancelled', CUSTOMER_RECEIPT: 'Money received from a customer',
   CUSTOMER_REFUND: 'Money paid back to a customer', CUSTOMER_REFUND_CANCELLED: 'Customer refund cancelled', CUSTOMER_RECEIPT_CANCELLED: 'Customer receipt cancelled', CUSTOMER_UPDATED: 'Customer changed', DOCUMENT_ADDED: 'Document attached', DOCUMENT_REMOVED: 'Document removed',
   DRIVER_ADDED: 'Driver added', DRIVER_UPDATED: 'Driver changed', DUE_PAYMENT_ADDED: 'Due payment added', DUE_PAYMENT_CANCELLED: 'Due payment cancelled',
-  DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
+  DUE_PAYMENT_CHANGED: 'Due payment changed', DUE_PAYMENT_PAID: 'Due payment paid', DUE_PAYMENT_CONFIRMED: 'Due payment confirmed', DUE_PAYMENT_UNCONFIRMED: 'Due payment waits for the CFO again', DUE_PAYMENT_RESTORED: 'Due payment restored', DUE_PAYMENT_REVERSED: 'Due payment reversed',
   B2B_LEAD: 'Company lead saved', B2B_LEAD_LOST: 'Company lead lost', B2B_LEAD_WON: 'Company lead won', B2B_QUOTE: 'Quote made', B2B_QUOTE_APPROVED: 'Quote price approved', B2B_QUOTE_REJECTED: 'Quote price rejected', B2B_QUOTE_SENT: 'Quote given to the company', B2B_QUOTE_INVOICED: 'Quote invoiced',
   SELLING_PRICE_CHANGED: 'Selling prices changed', DIRECT_SALE: 'Direct sale recorded', DIRECT_SALE_APPROVED: 'Direct sale price approved', DIRECT_SALE_REJECTED: 'Direct sale turned down', DIRECT_SALE_WITHDRAWN: 'Direct sale withdrawn', DIRECT_SALE_INVOICED: 'Direct sale invoiced', DIRECT_SALE_CANCELLED: 'Direct sale cancelled',
   DUPLICATE_OVERRIDDEN: 'Invoice number recorded again', GL_ACCOUNT_CREATED: 'Account added to the chart', GL_ACCOUNT_UPDATED: 'Account in the chart changed', GL_EXPORTED: 'Books exported',
@@ -731,7 +733,7 @@ const ACTION_NAME = {
   ORDER_REVISED: 'Accepted order changed', PAYMENT_APPROVED: 'Payment approved', PAYMENT_CANCELLED: 'Payment request withdrawn',
   PAYMENT_OWNER_APPROVED: 'Payment approved by the administrator', PAYMENT_PAID: 'Payment made', PAYMENT_REJECTED: 'Payment returned to accounts', PAYMENT_REQUESTED: 'Payment requested',
   PERIOD_LOCKED: 'Month closed', PERIOD_UNLOCKED: 'Month reopened', PERIOD_REOPEN_ASKED: 'CFO asked to reopen a month', PERIOD_REOPEN_REFUSED: 'Reopening a month refused', PERIOD_REOPEN_WITHDRAWN: 'Request to reopen a month withdrawn', RECEIVED_WITHOUT_PO: 'Goods received without a purchase order', PETTY_BOX_CREATED: 'Petty cash box added', PETTY_BOX_UPDATED: 'Petty cash box changed',
-  PETTY_CANCELLED: 'Petty cash entry cancelled', PETTY_POSTED: 'Petty cash entry posted', PETTY_RETURNED: 'Petty cash entry returned', PETTY_SENT: 'Petty cash entry sent to accounts',
+  PETTY_CANCELLED: 'Petty cash entry cancelled', PETTY_HR: 'Petty cash paid out for an HR record', PETTY_POSTED: 'Petty cash entry posted', PETTY_RETURNED: 'Petty cash entry returned', PETTY_SENT: 'Petty cash entry sent to accounts',
   PO_APPROVED: 'Purchase order approved', PO_CANCELLED: 'Purchase order cancelled', PO_CLOSED: 'Purchase order closed', PO_PLACED: 'Purchase order raised',
   PRICE_ON_PURPOSE: 'Price difference marked as on purpose', PRICE_ON_PURPOSE_ENDED: 'Price difference looked at again', PRICE_ITEM_MATCHED: 'Delivery app item matched to the till', PRICE_PLACE_ADDED: 'Delivery app added to the price check', PRICE_PLACE_CHANGED: 'Delivery app changed in the price check', PRICE_LIST_SAVED: 'Delivery app price list saved', PRICE_TYPED: 'Delivery app price typed',
   PO_RECEIVED: 'Purchase order received', PO_REJECTED: 'Purchase order rejected', PO_SENT: 'Purchase order sent to the supplier', PRODUCTION: 'Production recorded',
@@ -755,8 +757,8 @@ Object.assign(ACTION_NAME, {
   PRODUCTION_CANCELLED: 'Production cancelled', BRANCH_WASTE_CANCELLED: 'Branch waste cancelled', ORDER_CANCELLED: 'Order cancelled', STAFF_ADDED: 'Staff added', HR_LOGIN_LINKED: 'Login linked to employee', HR_LOGIN_UNLINKED: 'Login unlinked', COSTING_CHANGED: 'Costing changed',
   MKT_OFFER_ADD: 'Offer recorded', DT_IMPORT: 'Delivery drivers brought in', HR_PROFILE: 'Employee file changed', DT_IMPORT_LEGACY: 'Old tracker brought in', TRANSFER_PRICE_CHANGED: 'Transfer price changed', HR_DOCUMENT: 'Employee document',
   GR_TASK_ADDED: 'GR task added', GR_TASK_UPDATED: 'GR task changed', GR_TASK_DONE: 'GR task done', GR_TASK_CANCELLED: 'GR task cancelled', DT_REBUILD: 'Delivery drivers history rebuilt', MAINT_PARTS: 'Parts taken from stock',
-  GR_FEE_RECORDED: 'Government fee recorded', GR_FEE_POSTED: 'Government fee booked', GR_FEE_CANCELLED: 'Government fee cancelled', PETTY_PHOTO: 'Receipt photo', HR_SALARY: 'Pay set', HR_CUSTODY: 'Cashier custody', HR_SITE: 'Map pin', HR_DEVICE: 'Clock-in phone',
-  IG_POST_ADD: 'Instagram post planned', IG_POST_STATUS: 'Instagram post status', STAFF_LEFT: 'Staff left', IG_COMMENT_STATUS: 'Instagram comment status', IG_CHECK: 'Instagram weekly check', HR_SETTLEMENT: 'Final settlement', HR_REQUEST: 'Employee request',
+  GR_FEE_RECORDED: 'Government fee recorded', GR_FEE_POSTED: 'Government fee booked', GR_FEE_CANCELLED: 'Government fee cancelled', GR_FEE_UNPOSTED: 'Government fee taken back out of the books', PETTY_PHOTO: 'Receipt photo', HR_SALARY: 'Pay set', HR_CUSTODY: 'Cashier custody', HR_SITE: 'Map pin', HR_DEVICE: 'Clock-in phone',
+  IG_POST_ADD: 'Instagram post planned', IG_POST_STATUS: 'Instagram post status', IG_POST_SCHEDULE: 'Instagram post scheduled', IG_POST_UNSCHEDULE: 'Instagram post taken off the schedule', IG_POST_PUBLISHED: 'Instagram post published', IG_POST_FAILED: 'Instagram post not published', STAFF_LEFT: 'Staff left', IG_COMMENT_STATUS: 'Instagram comment status', IG_CHECK: 'Instagram weekly check', HR_SETTLEMENT: 'Final settlement', HR_REQUEST: 'Employee request',
   IG_STARTER: 'Instagram starter plan', HR_MONTH_CLOSED: 'Attendance month closed', HR_PAYROLL: 'Payroll', HR_PAY_VIEW: 'Payroll opened', HR_ADVANCE: 'Salary advance', LW_BRANCH: 'LazyWait branch matched', LW_PUSH_KEY: 'LazyWait push key', LOCATE_INVOICE: 'Locate invoice',
   LW_GROUPS: 'LazyWait names regrouped', LW_CLOSING_REVIEW: 'Till closing reviewed', LOCATE_DEAL: 'Locate deal', LOCATE_DEAL_WITHDRAWN: 'Locate deal withdrawn', LOCATE_FOLLOWUP: 'Locate asked', LOCATE_CANCELLED: 'Locate invoice cancelled', HR_MONTH_REOPENED: 'Attendance month reopened',
   MAILBOX_ADDED: 'Mailbox added', MAILBOX_CHANGED: 'Mailbox changed', MAILBOX_REMOVED: 'Mailbox disconnected', MAINT_MEDIA_ADDED: 'Job photo or video added', MAINT_MEDIA_REMOVED: 'Job photo or video removed', HR_PHOTO: 'Reference photo', MS_SCREEN_ADD: 'Menu screen added',
@@ -765,7 +767,7 @@ Object.assign(ACTION_NAME, {
   MONEY_ANB_FEE: 'ANB fee', MONEY_WORDS_REMOVED: 'Money received words removed', MS_SCREEN_PASSWORD: 'Menu screen password', MOYASAR_TRANSFER: 'Moyasar transfer', MOYASAR_INVOICE: 'Moyasar invoice', MOYASAR_CANCELLED: 'Moyasar transfer cancelled',
   POS_CASHIER_ADD: 'POS cashier added', POS_DISCOUNT_ADD: 'POS discount added', POS_TILL_ADD: 'POS till added', POS_TILL_LINK: 'iPad linked to a till', POS_TILL_CODE: 'Till linking code', POS_TILL_OFF: 'Till switched off', POS_VOID: 'Sale voided', POS_ADDONS_FILL: 'POS add-ons filled',
   POS_ADDONS_ADD: 'POS add-on group added', POS_ADDONS_EDIT: 'POS add-on group changed', POS_REFUND: 'Sale refunded', POS_CASHIER_PIN: 'Cashier PIN', POS_CASHIER_OFF: 'Cashier switched off', POS_CASHIER_ON: 'Cashier switched on', POS_DISCOUNT_FILL: 'POS discounts filled',
-  POS_ZATCA_SETTINGS: 'ZATCA settings', SUPPLIER_CONTACT: 'Supplier contact', ITEM_SUPPLIERS: 'Item suppliers', POS_ZATCA_ONBOARD: 'ZATCA onboarding', POS_ZATCA_READY: 'ZATCA certificate', QUOTE_REQUESTED: 'Quotation requested', QUOTE_SENT: 'Quotation sent', POS_ZATCA_RETRY: 'ZATCA sent again',
+  POS_ZATCA_SETTINGS: 'ZATCA settings', SUPPLIER_CONTACT: 'Supplier contact', ITEM_SUPPLIERS: 'Item suppliers', POS_ZATCA_ONBOARD: 'ZATCA onboarding', POS_ZATCA_READY: 'ZATCA certificate', QUOTE_REQUESTED: 'Quotation requested', QUOTE_SENT: 'Quotation sent', POS_ZATCA_RETRY: 'ZATCA sent again', POS_ZATCA_REISSUE: 'ZATCA invoice issued again', ZATCA_COMPANY_LINKED: 'Invoices to companies linked to ZATCA', ZATCA_INVOICE_SENT: 'Customer invoice sent to ZATCA',
   QUOTE_PRICED: 'Quotation priced', QUOTE_ORDERED: 'Quotation ordered', QUOTE_CLOSED: 'Quotation closed', SECTION_CAR_SET: 'Usual car for a section', SOCIAL_SETTINGS: 'Customer Inbox settings', SOCIAL_REPLY: 'Customer answered', SOCIAL_HIDE: 'Comment hidden',
   ASSET_PAID_ELSEWHERE: 'Fixed asset paid elsewhere', SOCIAL_KNOWLEDGE: 'AI knowledge', SOCIAL_STATUS: 'Conversation status', STAFF_IMPORTED: 'Staff imported', STAFF_CHANGED: 'Staff changed', STAFF_RETURNED: 'Staff returned', STAFF_FACTS_CHANGED: 'Staff scheduling facts',
   STAFF_PLACE_CHANGED: 'Workplace facts', STAFF_RULES_CHANGED: 'Scheduling rules', STAFF_QUESTION_ADDED: 'Staffing question added', STAFF_QUESTION_ANSWERED: 'Staffing question answered', STAFF_QUESTION_REOPENED: 'Staffing question reopened', VAT_REFUNDED: 'VAT refund received',
@@ -792,7 +794,7 @@ async function AuditLog(main, _p, query) {
     <div class="card"><div class="tbl-wrap"><table class="t">
       <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
       ${r.entries.map((a) => `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.at)}</td><td>${esc(a.user_name || 'System')}<div class="muted">${esc(ROLE_LABEL[a.user_role] || '')}</div></td>
-        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity === 'order' && a.entity_id ? ` <a href="#/orders/${a.entity_id}">view</a>` : a.entity === 'payment_request' ? ` <a href="#/requests/${a.entity_id}">view</a>` : a.entity === 'supplier_receipt' ? ` <a href="#/invoices/${a.entity_id}">view</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
+        <td><span class="badge">${esc(ACTION_LABEL(a.action))}</span></td><td>${esc(a.summary)}${changeLines(a.details)}${a.entity_id ? ` ${recordLink(a.entity, a.entity_id, 'view')}` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No changes in this period.</td></tr>'}
       </tbody></table></div>${r.entries.length >= 1000 ? '<div class="card-b muted">Showing the latest 1000 — narrow the filter.</div>' : ''}</div></div>`;
   onFilter(main, 'af', '#/audit');
   wireExport(main, `change-log-${r.from}-to-${r.to}`, () => [{ name: 'Change log', header: ['When', 'User', 'Role', 'Action', 'Details'],
@@ -987,7 +989,7 @@ async function FoodCost(main, _p, query) {
       ${fc.without_recipe || fc.without_price ? `<div class="card-b"><div class="note warn">${fc.without_recipe ? `${fc.without_recipe} product(s) have no recipe. ` : ''}${fc.without_price ? `${fc.without_price} product(s) have no transfer price.` : ''}</div></div>` : ''}
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Product</th><th>Recipe</th><th class="num">Recipe cost</th><th class="num">Transfer price</th><th class="num">Food cost</th></tr></thead><tbody>
       ${fc.rows.filter((r) => r.lines.length || r.price_h != null).map((r) => `<tr><td class="code">${esc(r.item_code)}</td><td>${itemCell(r)}</td>
-        <td>${r.lines.map((l) => `<div>${l.quantity} × ${esc(l.item_name)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
+        <td>${r.lines.map((l) => `<div>${l.quantity} × ${iName(l)} <span class="muted">${l.cost_h == null ? 'no cost price' : sar(l.cost_h)}</span></div>`).join('') || '<span class="muted">No recipe</span>'}</td>
         <td class="num">${r.recipe_cost_h == null ? '—' : `<b>${sar(r.recipe_cost_h)}</b>`}</td><td class="num">${sar(r.price_h)}</td>
         <td class="num ${r.food_cost_pct > 35 ? 'neg' : ''}"><b>${pc(r.food_cost_pct)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No factory product has a recipe or a transfer price yet.</td></tr>'}</tbody></table></div>
       <div class="card-b muted">Food cost = recipe cost ÷ transfer price. Recipe cost uses each ingredient\u2019s cost price on the day chosen above.</div></div>
@@ -1104,6 +1106,7 @@ async function SupplierAccount(main, { id }, query) {
           <td class="num">${x.charged_h ? sar(x.charged_h) : ''}</td><td class="num">${x.paid_h ? sar(x.paid_h) : ''}</td><td class="num">${sar(x.balance_h)}</td></tr>`).join('')}
         <tr class="total"><td></td><td></td><td><b>Balance at the end</b></td><td></td><td></td><td class="num"><b>${sar(r.statement.closing_h)}</b></td></tr></tbody></table></div></div>
     ${paidInv.length ? `<div class="card"><div class="card-b" style="padding-bottom:0"><h3 style="margin:0">Invoices paid</h3><div class="muted">Received in these dates.</div></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Received</th><th>Invoice no.</th><th>For</th><th>Status</th><th class="num">Amount (SAR)</th></tr></thead><tbody>${invRows(paidInv)}</tbody></table></div></div>` : ''}</div>`;
+  addHistory(main, 'supplier', s.id);
   onFilter(main, 'sacf', `#/supplier-accounts/${s.id}`);
   $('#sascore', main).onclick = () => supplierScoreDialog(s.id);
   clickRows(main);

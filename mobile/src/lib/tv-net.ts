@@ -4,6 +4,7 @@ import { API_URL } from './api';
 import { TvError, type TvNet } from './tv-core';
 import { tvData, tvKey } from './storage';
 import { EMPTY_SAVED, type TvSaved, type TvStore } from './tv-core';
+import type { TvAppOffer, TvUpdateSaved } from './tv-update';
 
 const WAIT_MS = 25e3;
 
@@ -62,3 +63,6 @@ export const tvStore: TvStore = {
 };
 /** The play log (tv-plays.ts), kept beside the rest: it is written every few minutes. */
 export const tvLog = { load: () => tvData.get<unknown>('plays'), save: (v: unknown) => tvData.set('plays', v) };
+/** The app's own updates (tv-update.ts): where the newest version is, and what this TV remembers about it. */
+export const tvAppOffer = (token: string) => erp<TvAppOffer>('/api/tv/app', token);
+export const tvAppStore = { load: () => tvData.get<TvUpdateSaved>('update'), save: (v: TvUpdateSaved) => tvData.set('update', v) };

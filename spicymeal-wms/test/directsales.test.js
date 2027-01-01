@@ -110,6 +110,20 @@ test('direct sale: never more than the stock, also when several sales wait or th
   assert.equal(DS.options(db, mgr).items.find((i) => i.id === A).available, 10);
 });
 
+test('direct sale: goods returned one by one add up to the invoice exactly, whichever way their VAT rounds', () => {
+  const { db, mgr, acc, cfo, A, B, c, bal } = setup();
+  for (const [item, price, n] of [[A, '0.03', 20], [B, '0.04', 20]]) { // one unit alone: VAT 0.0045 rounds to nothing, 0.0060 to a halala
+    DS.setPrices(db, cfo, { lines: [{ item_id: item, price }] });
+    const s = DS.createSale(db, mgr, { customer_id: c, lines: [{ item_id: item, quantity: n }] }), inv = DS.invoiceSale(db, acc, s.id, {}).invoice_id, i = AR.getInvoice(db, acc, inv);
+    const cns = Array.from({ length: n }, () => AR.createCredit(db, acc, inv, { reason: 'TEST', returns: [{ item_id: item, quantity: 1 }] }));
+    assert.equal(cns.reduce((x, k) => x + k.vat_h, 0), i.vat_h);
+    assert.equal(AR.getInvoice(db, acc, inv).open_h, 0);
+    assert.equal(AR.getInvoice(db, acc, inv).creditable_h, 0);
+  }
+  assert.equal(bal('AR'), 0);
+  booksAgree(db, cfo);
+});
+
 test('direct sale: returned goods come back with a credit note, and cancelling puts everything back', () => {
   const { db, mgr, acc, cfo, A, B, c, bal } = setup();
   DS.setPrices(db, cfo, { lines: [{ item_id: B, price: '0.37' }] }); // VAT of one unit does not come out even
@@ -204,6 +218,7 @@ test('direct sale: who may do what, a closed month, and the price list', async (
       assert.equal(await call(k, 'POST', '/api/selling-prices', {}), 403, 'only the CFO sets prices');
       assert.equal(await call(k, 'POST', '/api/direct-sales/1/price', { approve: true }), 403, 'only the CFO approves a price');
     }
-    for (const k of [br, m, cf, ad]) assert.equal(await call(k, 'POST', '/api/direct-sales/1/invoice', {}), 403, 'only accounts issue the invoice');
+    for (const k of [br, m, ad]) assert.equal(await call(k, 'POST', '/api/direct-sales/1/invoice', {}), 403, 'only accounts or the CFO issue the invoice');
+    assert.equal(await call(cf, 'POST', '/api/direct-sales/1/invoice', {}), 404, 'the CFO may (over the credit limit only the CFO does, audit MO-6)');
   } finally { server.close(); if (server.closeAllConnections) server.closeAllConnections(); }
 });

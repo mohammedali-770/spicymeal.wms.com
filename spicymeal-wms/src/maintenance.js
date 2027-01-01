@@ -439,6 +439,8 @@ function finishJob(db, user, jobId, { work_note }) {
     const was = billReady(billRow(db, j.id));
     transition(db, user, j.id, ['ASSIGNED', 'IN_PROGRESS'], 'DONE', { done_at: now(), done_by: user.id, work_note: w, started_at: j.started_at || now() }, 'MAINT_DONE', 'work done', `Work done: ${w}`);
     tellJob(db, user, sups(db), 'REQUEST', `Work done, waiting for your check: ${j.number}: ${j.title}`, null, j.id);
+    // the place that reported it hears now, not only when the supervisor closes the request
+    tellJob(db, user, [j.requested_by], 'REQUEST_UPDATE', `Work done on your request ${j.number}: ${j.title}`, 'The supervisor checks the work and closes the request.', j.id);
     tellBillReady(db, user, j.id, was);
     return getJob(db, user, j.id);
   });

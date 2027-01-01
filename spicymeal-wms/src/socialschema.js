@@ -36,14 +36,14 @@ CREATE TABLE IF NOT EXISTS social_places (
 -- One conversation: a private chat, a comment with its replies, or a review.
 CREATE TABLE IF NOT EXISTS social_threads (
   id INTEGER PRIMARY KEY,
-  platform TEXT NOT NULL,                          -- INSTAGRAM, GOOGLE, WHATSAPP
+  platform TEXT NOT NULL,                          -- INSTAGRAM, GOOGLE, WHATSAPP, WEBSITE (its contact form)
   kind TEXT NOT NULL CHECK (kind IN ('DM','COMMENT','REVIEW')),
   external_id TEXT NOT NULL,
   account_id INTEGER REFERENCES social_accounts(id),
   place_id INTEGER REFERENCES social_places(id),
   branch_id INTEGER REFERENCES branches(id),
   customer_name TEXT,
-  customer_ref TEXT,                               -- where a private reply goes: the Instagram user id or the WhatsApp number
+  customer_ref TEXT,                               -- where a private reply goes: the Instagram user id or the WhatsApp number; WEBSITE: the phone number to call
   channel_ref TEXT,                                -- WhatsApp: which of our numbers the customer wrote to
   post_url TEXT,
   post_text TEXT,
@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS social_knowledge (
 -- The public information pages, /info/<slug> (src/socialpages.js): one per subject customers ask about most. The AI reads the same text.
 CREATE TABLE IF NOT EXISTS social_pages (
   id INTEGER PRIMARY KEY,
-  slug TEXT NOT NULL UNIQUE,                       -- offers, hours, order, menu, sources
+  slug TEXT NOT NULL UNIQUE,                       -- offers, branches, hours, order, menu, sources, or a page Marketing added
   title_ar TEXT NOT NULL,
   title_en TEXT NOT NULL,
   body_ar TEXT NOT NULL DEFAULT '',
@@ -114,6 +114,19 @@ CREATE TABLE IF NOT EXISTS social_pages (
   auto_list INTEGER NOT NULL DEFAULT 0,            -- 1 = also shows the list the ERP keeps (offers, branch hours, menu)
   updated_by INTEGER REFERENCES users(id),
   updated_at TEXT NOT NULL
+);
+-- The branches and their opening hours as the ordering app holds them, copied every ten minutes (src/socialbranches.js).
+CREATE TABLE IF NOT EXISTS social_app_branches (
+  app_id TEXT PRIMARY KEY,                         -- the branch id in the ordering app
+  lw_id TEXT,                                      -- its LazyWait id, which leads to our own branch (lw_branches)
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  area_ar TEXT NOT NULL DEFAULT '',
+  area_en TEXT NOT NULL DEFAULT '',
+  lat REAL,
+  lng REAL,
+  days TEXT NOT NULL DEFAULT '[]',                 -- JSON [{d: 0 Sunday to 6, from: "12:00", to: "00:30"}], no times = closed
+  seen_at TEXT NOT NULL
 );
 -- What became of each conversation the AI looked at (the AI results screen).
 CREATE TABLE IF NOT EXISTS social_ai_log (

@@ -63,7 +63,7 @@ async function DirectSaleNew(main, _p, query) {
       if (!it || !qOk || !pOk || lines.some((l) => l.item_id === it.id)) { badN++; $('.am', row).textContent = ''; continue; }
       const a = q * price;
       $('.am', row).textContent = sar(a);
-      sub += a; vat += Math.round((a * o.vat_rate_bp) / 10000);
+      sub += a; vat = Math.round((sub * o.vat_rate_bp) / 10000);
       if (price !== it.price_h) special = true;
       lines.push({ item_id: it.id, quantity: q, unit_price: pv || null });
     }
@@ -108,7 +108,7 @@ async function DirectSaleView(main, { id }) {
   main.innerHTML = head(`<span data-noi18n>${esc(d.number)}</span> ${dsBadge(d.status)}`, `${dsName(d.customer_name)} · ${srcTag(d.source_code, d.source_name)}`, acts.join('')) + `<div class="stack">
     <div class="note ${NOTE[0]}"><span>${NOTE[1]}</span>${d.decision_note ? ` ${dsName(d.decision_note)}` : ''}</div>
     ${short ? '<div class="note bad">There is not enough stock for this sale now. Count the item or withdraw the sale.</div>' : ''}
-    ${d.over_limit ? `<div class="note warn"><span>This sale takes the customer over their credit limit of SAR</span> <span data-noi18n>${sar(d.credit_limit_h)}</span></div>` : ''}
+    ${d.over_limit ? `<div class="note ${d.status === 'READY' ? 'bad' : 'warn'}"><span>This sale takes the customer over their credit limit of SAR</span> <span data-noi18n>${sar(d.credit_limit_h)}</span>. <span>Only the CFO can issue the invoice.</span></div>` : ''}
     ${special && d.price_reason ? `<div class="note"><b>Why this price?</b> ${dsName(d.price_reason)}</div>` : ''}
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Item</th>${waiting ? '<th class="num">Stock</th>' : ''}<th class="num">Quantity</th>${back ? '<th class="num">Returned</th>' : ''}${special ? '<th class="num">List price</th>' : ''}<th class="num">Price SAR</th>${books ? '<th class="num no-print">Cost price</th>' : ''}<th class="num">Amount SAR</th></tr></thead><tbody>
       ${d.lines.map((l) => `<tr><td class="code">${esc(l.item_code)}</td><td data-noi18n>${itemCell(l)}</td>${waiting ? `<td class="num ${l.short ? 'neg' : ''}" data-noi18n>${n0(l.stock)}</td>` : ''}<td class="num" data-noi18n>${n0(l.quantity)}</td>${back ? `<td class="num" data-noi18n>${l.returned || ''}</td>` : ''}
@@ -118,12 +118,13 @@ async function DirectSaleView(main, { id }) {
       ${waiting ? fact('Customer owes now', `<span data-noi18n>${sar(d.customer_owed_h)}</span>`) + fact('Overdue', `<span class="${d.customer_overdue_h > 0 ? 'neg' : ''}" data-noi18n>${sar(d.customer_overdue_h)}</span>`) : ''}</div>` : ''}
     <div class="card card-b summary">${fact('Recorded by', `${dsName(d.created_by_name)}<div class="muted" data-noi18n>${fmtTime(d.created_at)}</div>`)}${d.decided_by_name ? fact(d.status === 'READY' || d.status === 'INVOICED' ? 'Price approved by' : 'Stopped by', `${dsName(d.decided_by_name)}<div class="muted" data-noi18n>${fmtTime(d.decided_at)}</div>`) : ''}
       ${d.invoice_number ? fact('Invoice', `<span class="code">${esc(d.invoice_number)}</span>`) : ''}${d.note ? fact('Note', dsName(d.note)) : ''}</div></div>`;
+  addHistory(main, 'direct_sale', d.id);
   wireExport(main, '', () => []);
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a;
-    if (a === 'invoice') return formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: '<div class="note">The goods leave the stock now and their cost is booked with the sale. Make the official e-invoice in the e-invoicing system and keep its number here.</div>',
-      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, { name: 'einvoice_no', label: 'E-invoice number' }, { name: 'notes', label: 'Notes', value: d.note || '', full: true }],
+    if (a === 'invoice') return formModal({ title: 'Issue invoice', ok: 'Issue invoice', note: `<div class="note"><span>The goods leave the stock now and their cost is booked with the sale.</span> <span>${d.zatca === 'real' ? CI_REAL : CI_TYPED}</span></div>`,
+      fields: [{ name: 'date', label: 'Invoice date', type: 'date', value: state.me.today, required: true, attrs: `max="${state.me.today}"` }, { name: 'due_date', label: 'Due date (empty: from the customer\'s days to pay)', type: 'date' }, ...(d.zatca === 'real' ? [] : [{ name: 'einvoice_no', label: 'E-invoice number' }]), { name: 'notes', label: 'Notes', value: d.note || '', full: true }],
       save: async (v) => { const r = await api('POST', `/api/direct-sales/${d.id}/invoice`, v); toast('Invoice issued — stock taken out'); location.hash = '#/cust-invoices/' + r.invoice_id; } });
     if (a === 'yes') { if (await modal({ title: 'Approve this price?', ok: 'Approve price', body: '<p>Accounts can then issue the invoice.</p>' })) busy(b, async () => { await api('POST', `/api/direct-sales/${d.id}/price`, { approve: true }); toast('Price approved'); router(); }); return; }
     const no = a === 'no';
@@ -139,12 +140,12 @@ function dsReturnForm(inv) {
   const left = inv.sale.lines.filter((l) => l.quantity > l.returned);
   return dialog({ title: 'Return goods', wide: true, ok: 'Save credit note',
     body: `<div class="note">The goods go back into stock and the customer owes less, at the price they were sold for. Record damaged goods as a write-off after that.</div>
-      <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${esc(l.item_name)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
+      <table class="t" style="margin-top:10px"><thead><tr><th>Item</th><th class="num">Price SAR</th><th class="num">Can be returned</th><th class="num">Came back</th></tr></thead><tbody>${left.map((l) => `<tr><td data-noi18n>${iName(l)}</td><td class="num" data-noi18n>${sar(l.unit_price_h)}</td><td class="num" data-noi18n>${n0(l.quantity - l.returned)}</td>
         <td class="num"><input class="qty" name="q${l.item_id}" inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Came back"></td></tr>`).join('')}</tbody></table>
-      <div class="form-grid" style="margin-top:12px"><label class="f">Date<input class="input" type="date" name="date" value="${esc(state.me.today)}" max="${esc(state.me.today)}"></label><label class="f">E-invoice number<input class="input" name="einvoice_no" maxlength="60"></label><label class="f full">Why<input class="input" name="reason" maxlength="300"></label></div>`,
+      <div class="form-grid" style="margin-top:12px"><label class="f">Date<input class="input" type="date" name="date" value="${esc(state.me.today)}" max="${esc(state.me.today)}"></label>${inv.zatca.mode === 'real' && !inv.zatca.elsewhere ? '' : `<label class="f">E-invoice number<input class="input" name="einvoice_no" maxlength="60" ${inv.zatca.mode === 'real' ? 'required' : ''}></label>`}<label class="f full">Why<input class="input" name="reason" maxlength="300"></label></div>`,
     onOk: async (form) => {
       const f = form.elements;
-      const cn = await api('POST', `/api/ar/invoices/${inv.id}/credit`, { date: f.date.value, einvoice_no: f.einvoice_no.value, reason: f.reason.value, returns: left.map((l) => ({ item_id: l.item_id, quantity: f['q' + l.item_id].value.trim() })) });
+      const cn = await api('POST', `/api/ar/invoices/${inv.id}/credit`, { date: f.date.value, einvoice_no: f.einvoice_no?.value || null, reason: f.reason.value, returns: left.map((l) => ({ item_id: l.item_id, quantity: f['q' + l.item_id].value.trim() })) });
       toast('Goods back in stock'); location.hash = `#/cust-invoices/${cn.id}`; return true;
     } });
 }

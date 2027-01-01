@@ -180,10 +180,22 @@ function lwConnectionWire(main) {
   };
 }
 
+// The jobs that run by themselves, and what went wrong in the last 7 days (src/problems.js).
+function systemHealthCard(h) {
+  const line = (label, ok, extra = '') => `<div class="row"><span>${label}</span><div class="grow"></div>${extra}<span class="badge ${ok ? 'b-RECEIVED' : 'b-REJECTED'}">${ok ? 'Working' : 'Not working'}</span></div>`;
+  const when = (j) => (h.beats[j] ? `<span class="muted small" data-noi18n>${esc(fmtTime(h.beats[j]))}</span>` : '');
+  const KIND = { JOB: 'Background job', SERVER: 'Server', SCREEN: 'Screen' };
+  return `<div class="card card-b stack" id="syshealth" style="max-width:520px;margin-bottom:16px">
+    <div><h3 style="margin:0 0 4px">System health</h3><div class="muted">The jobs that run by themselves, and anything that went wrong in the last 7 days.</div></div>
+    ${line('Hourly jobs', h.hourly_jobs, when('hourly'))}${line('Jobs of every minute', h.minute_jobs, when('minute'))}
+    ${h.problems.length ? `<div class="stack" style="gap:8px">${h.problems.map((p) => `<div class="note warn"><div class="row"><b>${KIND[p.kind]}</b><span data-noi18n dir="ltr">${esc(p.place)}</span></div>
+      <div class="small" data-noi18n dir="ltr" style="overflow-wrap:anywhere">${esc(p.error)}</div><div class="muted small"><span data-noi18n>${n0(p.count)}×</span> · <span>Last time</span> <span data-noi18n>${esc(fmtTime(p.last_at))}</span></div></div>`).join('')}</div>`
+      : '<div class="muted">Nothing went wrong in the last 7 days.</div>'}</div>`;
+}
 async function AdminSettings(main, _p, q = {}) {
-  const [s, pu, pay, rc, lwc] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait')]);
+  const [s, pu, pay, rc, lwc, sys] = await Promise.all([GET('/api/admin/settings'), GET('/api/admin/purchasing'), GET('/api/admin/payments'), GET('/api/recurring/options'), GET('/api/admin/lazywait'), GET('/api/admin/health')]);
   if (q.lw && LW_BACK[q.lw]) { toast(LW_BACK[q.lw], q.lw !== 'ok'); history.replaceState(null, '', '#/settings'); }
-  main.innerHTML = head('Settings', 'Rules that apply to every branch') + lwConnectionCard(lwc) + `<form class="card card-b stack" id="sf" style="max-width:520px">
+  main.innerHTML = head('Settings', 'Rules that apply to every branch', `<a class="btn" href="#/help-videos">${icon('video')} Teaching videos</a>`) + lwConnectionCard(lwc) + systemHealthCard(sys) + `<form class="card card-b stack" id="sf" style="max-width:520px">
     <div><h3 style="margin:0 0 4px">Order cut-off</h3><div class="muted">After this time, branches can no longer send or change an order for that delivery day. The warehouse can still adjust accepted quantities.</div></div>
     <label class="f">Ordering closes at (leave empty for no cut-off)<input class="input" type="time" name="cutoff_time" value="${esc(s.cutoff_time)}"></label>
     <label class="f">On which day<select class="input" name="cutoff_days">${CUTOFF_DAYS.map(([v, l]) => opt(v, l, String(s.cutoff_days))).join('')}</select></label>
@@ -228,3 +240,64 @@ async function AdminSettings(main, _p, q = {}) {
   saveForm(forms[0], (fd) => api('PUT', '/api/admin/settings', Object.fromEntries(fd)));
   lwConnectionWire(main);
 }
+
+// ───────────────────────── Teaching videos (#/help-videos) ─────────────────────────
+// The short Arabic videos that the head office sees in the Help panel above the written steps (src/helpvideos.js).
+// The administrator uploads them here, many at a time; each file is named after its guide (the name the recording
+// kit gives it), and an optional manifest.json in the same batch brings the titles and lengths.
+const hvMb = (n) => `${(n / 1048576).toFixed(n < 1048576 ? 2 : 1)} MB`;
+const hvClip = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '—');
+async function HelpVideosAdmin(main) {
+  const r = await GET('/api/help/videos/admin');
+  const row = (v) => `<tr data-key="${esc(v.key)}"><td data-noi18n><b>${esc(v.title)}</b><div class="muted small" dir="ltr">${esc(v.key)}</div></td>
+    <td class="num" data-noi18n>${hvClip(v.seconds)}</td><td class="num" data-noi18n>${hvMb(v.size)}</td><td data-noi18n>${fmtDate(v.uploaded_at)}</td>
+    <td><video controls preload="none" playsinline class="hv-mini" src="/api/help/videos/${encodeURIComponent(v.key)}/file?v=${encodeURIComponent(v.uploaded_at)}"></video></td>
+    <td class="num"><button type="button" class="btn sm danger" data-del="${esc(v.key)}">Remove</button></td></tr>`;
+  main.innerHTML = head('Teaching videos', 'Short Arabic videos shown in the Help panel, above the written steps, to everyone in the head office. Branches, the warehouse, the factory, drivers and technicians do not see them.',
+    `<a class="btn" href="#/help">${icon('list')} User manual</a>`) + `<div class="stack">
+    <div class="tiles"><div class="card tile"><div class="v" data-noi18n>${r.videos.length}</div><div class="l">Videos uploaded</div></div>
+      <div class="card tile"><div class="v" data-noi18n>${hvMb(r.total_size)}</div><div class="l">Space used</div></div></div>
+    <div class="card card-b stack" id="hv-up">
+      <div><h3 style="margin:0 0 4px">Upload videos</h3><div class="muted">Choose the MP4 files made by the recording kit (you can select all of them at once), together with its <span dir="ltr" data-noi18n>manifest.json</span>. A file replaces the video with the same name. Each video must be under 3 MB.</div></div>
+      <label class="f">Video files<input class="input" type="file" id="hv-files" multiple accept="video/mp4,video/webm,.mp4,.webm,.json"></label>
+      <div class="note" id="hv-prog" hidden></div>
+    </div>
+    <div class="card"><div class="card-h"><h2>Uploaded videos</h2></div>
+      ${r.videos.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Guide</th><th class="num">Length</th><th class="num">Size</th><th>Uploaded</th><th></th><th></th></tr></thead><tbody>${r.videos.map(row).join('')}</tbody></table></div>`
+      : '<div class="empty">No videos yet. Upload the files made by the recording kit above.</div>'}</div>
+    <div class="muted small">Who sees them: ${r.roles.map((x) => tr(ROLE_LABEL[x] || x)).join(tr(', '))}.</div></div>`;
+  $('#hv-files', main).onchange = async (ev) => {
+    const files = [...ev.target.files];
+    const prog = $('#hv-prog', main); prog.hidden = false;
+    let manifest = {};
+    const mf = files.find((f) => /\.json$/i.test(f.name));
+    if (mf) { try { manifest = JSON.parse(await mf.text()); } catch { toast(tr('The manifest file could not be read'), true); } }
+    const vids = files.filter((f) => /\.(mp4|webm)$/i.test(f.name));
+    if (!vids.length) { prog.textContent = tr('No video files were chosen'); return; }
+    const fails = []; let n = 0;
+    for (const f of vids) {
+      n += 1; prog.textContent = `${tr('Uploading')} ${n} / ${vids.length}: ${f.name}`;
+      const key = f.name.replace(/\.(mp4|webm)$/i, '');
+      const m = manifest[key] || manifest.videos?.[key] || {};
+      try {
+        const seconds = m.seconds || await hvDuration(f);
+        await api('POST', '/api/help/videos', { key, title: m.title || key, seconds, data: await hvDataUrl(f) });
+      } catch (e) { fails.push(`${f.name}: ${e.message}`); }
+    }
+    prog.textContent = fails.length ? `${tr('Uploaded')} ${vids.length - fails.length} / ${vids.length}. ${tr('Not uploaded:')} ${fails.join('; ')}` : `${tr('Uploaded')} ${vids.length} / ${vids.length}`;
+    toast(fails.length ? tr('Some videos were not uploaded') : tr('Videos uploaded'), !!fails.length);
+    if (!fails.length) setTimeout(() => HelpVideosAdmin(main), 900);
+  };
+  $$('[data-del]', main).forEach((b) => { b.onclick = async () => {
+    if (!window.confirm(tr('Take this video down? The written guide stays.'))) return;
+    await api('DELETE', `/api/help/videos/${encodeURIComponent(b.dataset.del)}`); toast(tr('Video taken down')); HelpVideosAdmin(main);
+  }; });
+}
+const hvDataUrl = (f) => new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(rd.result); rd.onerror = () => no(new Error('The file could not be read')); rd.readAsDataURL(f); });
+/** The length of a video file, read by the browser; 0 when it cannot tell. */
+const hvDuration = (f) => new Promise((ok) => {
+  const v = document.createElement('video'); const url = URL.createObjectURL(f);
+  const done = (s) => { URL.revokeObjectURL(url); ok(s); };
+  v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? Math.round(v.duration) : 0); v.onerror = () => done(0);
+  setTimeout(() => done(0), 4000); v.preload = 'metadata'; v.src = url;
+});

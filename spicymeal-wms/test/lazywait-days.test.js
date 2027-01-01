@@ -131,7 +131,7 @@ test('till sales: a day that fails as a whole does not block the older days, and
   assert.deepEqual(LD.status(db).missing, []);
 });
 
-test('till sales: how the automatic reading is going is for the CFO and the administrator', async () => {
+test('till sales: how the automatic reading is going is for accounts, the CFO and the administrator', async () => {
   const { server, db } = createServer({ dbFile: ':memory:', timers: false });
   await new Promise((r) => server.listen(0, r));
   try {
@@ -143,7 +143,8 @@ test('till sales: how the automatic reading is going is for the CFO and the admi
       db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)').run(require('node:crypto').createHash('sha256').update(token).digest('hex'), u.id, new Date(Date.now() + 3600e3).toISOString());
       return fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     };
-    assert.equal((await as('ACCOUNTANT')).status, 403);
+    assert.equal((await as('BRANCH')).status, 403);
+    assert.equal((await as('ACCOUNTANT')).status, 200, 'accountants read the till sales (27 Dec 2026)');
     const r = await as('CFO');
     assert.equal(r.status, 200);
     assert.deepEqual(await r.json(), { connected: false, last_day: null, last_at: null, reading: null, missing: [], error: null });

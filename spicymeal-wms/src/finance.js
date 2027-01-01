@@ -39,6 +39,15 @@ function getCompany(db) {
 // Change log text for bank details: the summary shows only the last 4 digits of an IBAN, the details keep the full values.
 const ibanEnd = (iban) => (iban ? `ending ${String(iban).slice(-4)}` : 'none');
 const acctText = (list) => (list.length ? list.map((a) => [a.bank, a.iban && `IBAN ${ibanEnd(a.iban)}`].filter(Boolean).join(' ')).join('; ') : 'none');
+const BANK_FIELDS = ['bank_name', 'iban'];
+// The last change of a supplier's bank details in the 30 days before a request was made, so the CFO sees it on the request.
+const BANK_CHANGE_DAYS = 30;
+function bankChangeBefore(db, supplierId, at) {
+  const from = new Date(Date.parse(at) - BANK_CHANGE_DAYS * 864e5).toISOString();
+  const r = db.prepare(`SELECT a.at, u.name AS by_name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id WHERE a.action='SUPPLIER_UPDATED' AND a.entity='supplier' AND a.entity_id=?
+    AND a.at BETWEEN ? AND ? AND (a.details LIKE '%"field":"iban"%' OR a.details LIKE '%"field":"bank_name"%') ORDER BY a.id DESC LIMIT 1`).get(supplierId, from, at);
+  return r ? { at: r.at, by_name: r.by_name || null } : null;
+}
 const FIELD_LABEL = { company_name: 'name', company_name_ar: 'Arabic name', supplier_name: 'name', cr_number: 'CR number', vat_number: 'VAT number', vat_rate_bp: 'VAT rate',
   contact_name: 'contact', phone: 'phone', email: 'email', address: 'address', bank_name: 'bank', iban: 'IBAN', payment_terms_days: 'payment terms', payment_terms_day: 'payment day of the next month', active: 'active' };
 
@@ -129,6 +138,10 @@ function saveSupplier(db, user, supplierId, body) {
     const changes = Object.keys(FIELD_LABEL).filter((k) => k in after && (before ? before[k] : null) !== after[k]).map((k) => ({ field: k, label: FIELD_LABEL[k], from: before ? before[k] : null, to: after[k] }));
     const said = changes.map((c) => (c.field === 'iban' ? `IBAN ${ibanEnd(c.from)} → ${ibanEnd(c.to)}` : c.field === 'bank_name' ? `bank ${c.from || 'none'} → ${c.to || 'none'}` : c.label));
     audit(db, user, supplierId ? 'SUPPLIER_UPDATED' : 'SUPPLIER_ADDED', 'supplier', sid, `Supplier ${after.supplier_name} ${supplierId ? 'updated' : 'added'}${supplierId && said.length ? `: ${said.join(', ')}` : ''}`, { changes });
+    // Bank details are where payment fraud starts: the CFO hears of every change at once, and the next payment requests say so (audit 28 Dec 2026, MO-5).
+    if (supplierId && changes.some((c) => BANK_FIELDS.includes(c.field))) {
+      require('./notify').notify(db, roleUsers(db, CFO), { kind: 'REQUEST_UPDATE', title: `Supplier bank details changed: ${after.supplier_name}`, body: `Changed by ${user.name}. Check the bank details on the supplier's next payment request.`, link: `#/supplier-accounts/${sid}` }, user);
+    }
     return after;
   });
 }
@@ -607,10 +620,11 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, ope
   const oids = [...new Set([...(Array.isArray(opening_ids) ? opening_ids : []).map((x) => id(x, 'invoice')), ...oldPart.keys()])];
   const aids = Array.isArray(asset_ids) ? asset_ids : [];
   if (!ids.length && !jids.length && !oids.length && !aids.length) throw bad('Select at least one invoice');
-  if (due_date) reqDate(due_date, 'due date');
+  const dueWanted = due_date ? reqDate(due_date, 'due date') : null;
   return db.tx(() => {
     const sup = db.prepare('SELECT * FROM suppliers WHERE id=?').get(sid);
     if (!sup) throw notFound('Supplier not found');
+    if (!sup.active) throw conflict('This supplier is switched off. Switch it on again before requesting a payment.');
     const avail = new Map(payableReceipts(db, user, { supplier_id: sid }).map((r) => [r.id, r]));
     let subtotal = 0;
     for (const rid of ids) {
@@ -650,7 +664,7 @@ function createPaymentRequest(db, user, { supplier_id, receipt_ids, job_ids, ope
     const number = nextRequestNumber(db);
     // paid on a day of the next month: the first of these invoices to fall due says when (counted from today it could be a month late)
     const dates = sup.payment_terms_day ? [...ids.map((x) => avail.get(x).due_date), ...jids.map((x) => S.dueFrom(jobDay(availJobs.get(x)), sup)), ...oids.map((x) => availOpen.get(x).due_date), ...assets.map((a) => S.dueFrom(a.acquired_date, sup))].filter(Boolean).sort() : [];
-    const due = due_date || dates[0] || S.dueFrom(today(), sup);
+    const due = dueWanted || dates[0] || S.dueFrom(today(), sup);
     // The name and bank details are copied onto the request: the CFO approves and pays exactly these.
     const prId = Number(db.prepare(`INSERT INTO payment_requests (number, supplier_id, status, add_vat, vat_rate_bp, subtotal_h, vat_h, total_h, due_date, notes, created_by, created_at, pay_supplier_name, pay_bank_name, pay_iban)
       VALUES (?,?,'SUBMITTED',?,?,?,?,?,?,?,?,?,?,?,?)`).run(number, sid, add_vat ? 1 : 0, rate, subtotal, vat, subtotal + vat, due, str(notes, 500), user.id, now(), sup.supplier_name, sup.bank_name ?? null, sup.iban ?? null).lastInsertRowid);
@@ -692,6 +706,7 @@ function getPaymentRequest(db, user, prId) {
   // Requests made before copies were kept have none: they show the supplier card as before.
   if (pr.pay_supplier_name !== null) pr.supplier = { ...pr.supplier, supplier_name: pr.pay_supplier_name, bank_name: pr.pay_bank_name, iban: pr.pay_iban };
   pr.company = getCompany(db);
+  pr.bank_changed = bankChangeBefore(db, pr.supplier_id, pr.created_at);
   pr.receipts = db.prepare(`SELECT r.id, r.received_date, r.invoice_no, x.amount_h, w.name AS source_name, w.code AS source_code, u.name AS received_by_name
     FROM payment_request_receipts x JOIN supplier_receipts r ON r.id=x.receipt_id JOIN warehouses w ON w.id=r.warehouse_id JOIN users u ON u.id=r.received_by
     WHERE x.request_id=? ORDER BY r.received_date, r.id`).all(pr.id);
@@ -753,8 +768,10 @@ function approveRequest(db, user, prId) {
   if (pr && limit !== null) {
     // Splitting a payment into smaller requests does not avoid the second approval: the limit is checked against
     // everything requested for this supplier in the last 7 days (waiting, approved or paid), this request included.
-    const others = db.prepare(`SELECT number, total_h FROM payment_requests WHERE supplier_id=? AND id<>? AND status IN ('SUBMITTED','APPROVED','PAID') AND created_at >= ? ORDER BY id`)
-      .all(pr.supplier_id, pr.id, new Date(Date.now() - 7 * 864e5).toISOString());
+    // Suppliers that share one VAT number are one supplier for this check too (audit 28 Dec 2026, MO-20).
+    const sids = [pr.supplier_id, ...OW.siblings(db, pr.supplier_id).map((x) => x.id)];
+    const others = db.prepare(`SELECT number, total_h FROM payment_requests WHERE supplier_id IN (${sids.map(() => '?').join(',')}) AND id<>? AND status IN ('SUBMITTED','APPROVED','PAID') AND created_at >= ? ORDER BY id`)
+      .all(...sids, pr.id, new Date(Date.now() - 7 * 864e5).toISOString());
     const total = others.reduce((a, o) => a + o.total_h, pr.total_h);
     needs = total > limit ? 1 : 0;
     if (needs && pr.total_h <= limit) why = `together with ${others.map((o) => o.number).join(', ')} this week the supplier gets SAR ${(total / 100).toFixed(2)}, above the limit of SAR ${(limit / 100).toFixed(2)}`;

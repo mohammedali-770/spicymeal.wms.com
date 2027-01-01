@@ -95,6 +95,18 @@ function stockOf(db, itemId) {
   return db.prepare('SELECT COALESCE(SUM(direction*quantity),0) s FROM inventory_transactions WHERE item_id=?').get(itemId).s;
 }
 
+// Stock at the end of a Riyadh day: the ledger entries made up to then.
+// The stock at the end of a day. A movement counts on the day of its own document where it has one: a supplier delivery on its
+// received date, a production batch on its production date and a count's difference on the counted day, even when they were typed
+// in later. Everything else (orders, write-offs, returns) counts on the day it was recorded.
+function stockOn(db, itemId, date) {
+  return db.prepare(`SELECT COALESCE(SUM(t.direction*t.quantity),0) s FROM inventory_transactions t
+      LEFT JOIN supplier_receipts sr ON t.reference_type='SUPPLIER_RECEIPT' AND sr.id=t.reference_id
+      LEFT JOIN production_batches pb ON t.reference_type='PRODUCTION' AND pb.id=t.reference_id
+      LEFT JOIN stock_counts sc ON t.reference_type='STOCK_COUNT' AND sc.id=t.reference_id
+      WHERE t.item_id=? AND COALESCE(sr.received_date, pb.production_date, sc.count_date, date(t.created_at, '+3 hours')) <= ?`).get(itemId, date).s;
+}
+
 function stockMap(db, whId) {
   const m = new Map();
   const rows = whId
@@ -135,6 +147,11 @@ function itemsById(db) {
   const m = new Map();
   for (const r of db.prepare('SELECT * FROM items').all()) m.set(r.id, r);
   return m;
+}
+
+// every item's two names, for screens that list stock lines in Arabic (inactive items too: old lines still name them)
+function itemNames(db) {
+  return db.prepare('SELECT id, item_code, item_name, item_name_ar FROM items ORDER BY id').all();
 }
 
 function listItems(db, { warehouse_id, orderableOnly = false } = {}) {
@@ -215,6 +232,16 @@ const needsReorder = (stock, level) => level !== null && level !== undefined && 
 function awaitingDispatch(db, wh) {
   return new Map(db.prepare(`SELECT oi.item_id, SUM(oi.accepted_quantity) n FROM orders o JOIN order_items oi ON oi.order_id=o.id
     WHERE o.warehouse_id=? AND o.status IN ('ACCEPTED','ASSIGNED') AND oi.accepted_quantity>0 GROUP BY oi.item_id`).all(wh).map((r) => [r.item_id, r.n]));
+}
+
+// The same at the end of an earlier day: orders accepted by then and not yet loaded by then. An order is "loaded" when
+// all its sections are, which is when dispatched_at is set; a car loaded section by section over midnight counts as
+// still on the shelf until then (a simplification: the goods of a half-loaded car may already have left).
+function awaitingDispatchOn(db, wh, date) {
+  return new Map(db.prepare(`SELECT oi.item_id, SUM(oi.accepted_quantity) n FROM orders o JOIN order_items oi ON oi.order_id=o.id
+    WHERE o.warehouse_id=? AND o.status IN ('ACCEPTED','ASSIGNED','DISPATCHED','RECEIVED') AND oi.accepted_quantity>0
+      AND o.accepted_at IS NOT NULL AND date(o.accepted_at, '+3 hours') <= ? AND (o.dispatched_at IS NULL OR date(o.dispatched_at, '+3 hours') > ?)
+    GROUP BY oi.item_id`).all(wh, date, date).map((r) => [r.item_id, r.n]));
 }
 
 function inventory(db, user) {
@@ -360,7 +387,8 @@ function newOrderInfo(db, user, source) {
 }
 
 // Branch: create or edit an order. Editing is allowed while DRAFT or SUBMITTED (until the manager accepts it).
-// A new order for a source is refused while another order for that source is still open.
+// One order per day per source: an earlier order still waiting for its manager does not block a later day (28 Dec 2026
+// audit, SC-9; the evening order for tomorrow must go out while today's waits).
 function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
   const clean = new Map();
   for (const l of arr(lines)) {
@@ -379,10 +407,6 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
       const wh = sourceId(db, source);
       o = db.prepare('SELECT * FROM orders WHERE branch_id=? AND order_date=? AND warehouse_id=?').get(user.branch_id, date, wh);
       if (o && !OPEN.includes(o.status)) throw conflict(`There is already an order for ${date} (${o.status.toLowerCase()}) — choose another date`);
-      if (!o) {
-        const open = openOrderFor(db, user.branch_id, wh);
-        if (open) throw conflict(`You already have an open order (${open.order_date}) waiting for approval — edit that one instead`);
-      }
     }
     if (o && !OPEN.includes(o.status)) throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
     const day = o ? o.order_date : date;
@@ -404,12 +428,25 @@ function saveBranchOrder(db, user, { order_id, date, lines, submit, source }) {
     if (!o) {
       const r = db.prepare('INSERT INTO orders (branch_id, warehouse_id, order_date, status, created_by, created_at) VALUES (?,?,?,?,?,?)')
         .run(user.branch_id, wh, date, 'DRAFT', user.id, now());
-      o = { id: Number(r.lastInsertRowid), status: 'DRAFT' };
+      o = { id: Number(r.lastInsertRowid), status: 'DRAFT', order_date: date };
     }
+    // what the department had already been sent, so a change to a sent order is written down with its lines
+    const had = o.status === 'SUBMITTED' ? new Map(db.prepare('SELECT item_id, requested_quantity q FROM order_items WHERE order_id=?').all(o.id).map((l) => [l.item_id, l.q])) : null;
     db.prepare('DELETE FROM order_items WHERE order_id=?').run(o.id);
     const ins = db.prepare('INSERT INTO order_items (order_id, item_id, requested_quantity) VALUES (?,?,?)');
     for (const [itemId, q] of clean) ins.run(o.id, itemId, q);
-    if (submit && o.status === 'DRAFT') db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+    if (submit && o.status === 'DRAFT') {
+      db.prepare("UPDATE orders SET status='SUBMITTED', submitted_at=? WHERE id=?").run(now(), o.id);
+      const dept = db.prepare('SELECT name FROM warehouses WHERE id=?').get(wh)?.name || 'the department';
+      audit(db, user, 'ORDER_SENT', 'order', o.id, `Order #${o.id} for ${o.order_date} sent to ${dept}: ${clean.size} item(s)`);
+    } else if (had) {
+      const diffs = [];
+      for (const itemId of new Set([...had.keys(), ...clean.keys()])) {
+        const from = had.get(itemId) || 0, to = clean.get(itemId) || 0;
+        if (from !== to) diffs.push({ item: items.get(itemId)?.item_code || String(itemId), from, to });
+      }
+      if (diffs.length) audit(db, user, 'ORDER_CHANGED', 'order', o.id, `Order #${o.id} changed by the branch: ${diffs.map((d) => `${d.item} ${d.from}→${d.to}`).join(', ')}`, diffs);
+    }
     return getOrder(db, user, o.id);
   });
 }
@@ -423,7 +460,9 @@ function cancelLateOrder(db, user, orderId) {
     if (o.status !== 'SUBMITTED') throw conflict(`This order is already ${o.status.toLowerCase()} and can no longer be changed`);
     if (o.order_date >= today()) throw conflict('The day of this order has not passed yet: change the order instead');
     // no closed-month check: an undecided order moved no stock, and leaving it open would stop the branch from ordering
-    db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), o.id);
+    // kept apart from a department's rejection (branch_cancelled_at): the branch is not blamed for it and it is not counted
+    // against the department either
+    db.prepare("UPDATE orders SET status='REJECTED', reject_reason=?, accepted_by=?, accepted_at=?, branch_cancelled_at=? WHERE id=?").run('Not decided in time: cancelled by the branch', user.id, now(), now(), o.id);
     audit(db, user, 'ORDER_CANCELLED', 'order', o.id, `Order #${o.id} for ${o.order_date} was never decided: cancelled by the branch`);
     return getOrder(db, user, o.id);
   });
@@ -442,28 +481,29 @@ function branchDayOrder(db, user, date) {
     const order = row ? getOrder(db, user, row.id) : null;
     let editable = !closed && date >= today(), reason = closed ? 'Ordering for this day is closed' : null;
     if (order && !(OPEN.includes(order.status) && !order.too_late)) { editable = false; reason = order.too_late ? 'Too late to send' : `Already ${order.status.toLowerCase()}`; }
-    if (!order && editable) {
-      const open = openOrderFor(db, user.branch_id, src.id);
-      if (open) { editable = false; reason = `Your order for ${open.order_date} is still waiting — change that one first`; }
-    }
-    return { source: src, order, editable, reason, open_elsewhere: !order && !editable && !closed ? openOrderFor(db, user.branch_id, src.id) || null : null };
+    // an earlier order still waiting for this source is shown (so a late one can be taken back), but no longer blocks this day
+    return { source: src, order, editable, reason, open_elsewhere: !order ? openOrderFor(db, user.branch_id, src.id) || null : null };
   });
   return { date, deadline: orderDeadline(db, date), closed, parts };
 }
 
-// Days the branch can start a new order for: no order yet on that day, ordering still open, and at least one source free.
+// Days the branch can start a new order for, and to which source. One order per day per source (28 Dec 2026 audit, SC-9):
+// a day is offered while at least one source has no live order on it, and an order waiting for its manager on another day
+// blocks nothing. open_sources are the sources still free on the first offered day; partial says the other source already
+// has that day's order.
 function dayOrderDates(db, user) {
   const t = today();
   const srcs = listSources(db);
-  const busy = srcs.filter((src) => openOrderFor(db, user.branch_id, src.id)).map((x) => x.id);
-  const free = [];
+  const free = [], openOn = new Map();
   for (let i = 0; i <= 7; i++) {
     const d = addDays(t, i);
     if (orderingClosed(db, d)) continue;
-    const there = db.prepare('SELECT id, order_date, status FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o));
-    if (!there.length && busy.length < srcs.length) free.push(d);
+    const taken = db.prepare('SELECT id, order_date, status, warehouse_id FROM orders WHERE branch_id=? AND order_date=?').all(user.branch_id, d).filter((o) => !deadDraft(db, o)).map((o) => o.warehouse_id);
+    const open = srcs.filter((src) => !taken.includes(src.id));
+    if (open.length) { free.push(d); openOn.set(d, open); }
   }
-  return { free_dates: free, suggested_date: free[0] || null, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])) };
+  const first = free[0] || null, open_sources = (first ? openOn.get(first) : srcs).map((src) => ({ id: src.id, code: src.code, name: src.name }));
+  return { free_dates: free, suggested_date: first, deadlines: Object.fromEntries(free.map((d) => [d, orderDeadline(db, d)])), open_sources, partial: !!first && open_sources.length < srcs.length };
 }
 
 // Save the day's order: lines from both sources together. A source whose part can no longer change must not get lines
@@ -481,6 +521,8 @@ function saveDayOrder(db, user, { date, lines, submit }) {
     bySrc.get(it.warehouse_id).push({ item_id: it.id, quantity: q });
   }
   if (submit && !bySrc.size) throw bad('Enter at least one quantity');
+  // the day's supplier invoices (bread, drinks delivered to the branch) must be photographed before the order goes (src/branchinvoices.js)
+  if (submit) require('./branchinvoices').assertGate(db, user);
   return db.tx(() => {
     const day = branchDayOrder(db, user, date);
     for (const part of day.parts) {
@@ -756,10 +798,16 @@ function refreshOrderStatus(db, user, orderId) {
   if (!rows.length) return;
   const last = (k) => rows.map((r) => r[k]).sort().at(-1);
   const allDelivered = rows.every((r) => r.delivered_at);
-  if (allDelivered && !o.delivered_at) db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
+  if (allDelivered && !o.delivered_at) {
+    db.prepare('UPDATE orders SET delivered_at=?, delivered_by=? WHERE id=?').run(last('delivered_at'), user.id, orderId);
+    audit(db, user, 'ORDER_DELIVERED', 'order', orderId, `Order #${orderId} delivered to the branch`);
+  }
   if (o.status === 'RECEIVED' || o.status === 'DISPATCHED') return;
   const status = rows.every((r) => r.loaded_at) ? 'DISPATCHED' : rows.every((r) => r.driver_id) ? 'ASSIGNED' : 'ACCEPTED';
-  if (status === 'DISPATCHED') db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+  if (status === 'DISPATCHED') {
+    db.prepare("UPDATE orders SET status='DISPATCHED', dispatched_at=?, dispatched_by=? WHERE id=?").run(last('loaded_at'), user.id, orderId);
+    audit(db, user, 'ORDER_DISPATCHED', 'order', orderId, `Order #${orderId} loaded on the car`);
+  }
   else if (status !== o.status) db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, orderId);
 }
 
@@ -1261,12 +1309,16 @@ function confirmStockCount(db, user, { date, reason, lines }) {
     assertOpen(db, date);
     const ins = db.prepare(`INSERT INTO stock_counts (count_date, item_id, system_quantity, physical_quantity, variance, reason, created_by, status, created_at, awaiting_dispatch)
       VALUES (?,?,?,?,?,?,?,'CONFIRMED',?,?)`);
-    const waiting = awaitingDispatch(db, whOf(user));
+    // A count dated today is compared with the stock now. A count dated earlier is compared with the stock as it was at the
+    // end of that day (Riyadh), so goods that arrived or left after the counted day are not booked as a count difference.
+    // The adjustment itself is posted now, since the stock today is what is wrong by that difference.
+    const asOf = date < today() ? date : null;
+    const waiting = asOf ? awaitingDispatchOn(db, whOf(user), asOf) : awaitingDispatch(db, whOf(user));
     const results = [];
     for (const [itemId, physical] of input) {
       // re-computed at confirmation time. Accepted orders not yet dispatched are still on the shelf, so they are expected there.
       const away = waiting.get(itemId) || 0;
-      const system = stockOf(db, itemId) + away;
+      const system = (asOf ? stockOn(db, itemId, asOf) : stockOf(db, itemId)) + away;
       const variance = physical - system;
       const cid = Number(ins.run(date, itemId, system, physical, variance, why.slice(0, 200), user.id, now(), away).lastInsertRowid);
       post(db, user, { itemId, type: 'STOCK_ADJUSTMENT', delta: variance, refType: 'STOCK_COUNT', refId: cid, note: why.slice(0, 200) });
@@ -1288,7 +1340,7 @@ function listStockCounts(db, user) {
 // ───────────────────────── production (factory) ─────────────────────────
 // Raw material used goes out of stock (PRODUCTION_INPUT), cut/produced items come in (PRODUCTION_OUTPUT), in one step.
 function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
-  if (whOf(user) !== 2) throw new AppError(403, 'Only the factory manager records production');
+  if (whOf(user) !== require('./db').FACTORY_ID) throw new AppError(403, 'Only the factory manager records production');
   pastDate(date);
   const collect = (list, field) => {
     const m = new Map();
@@ -1333,7 +1385,9 @@ function recordProduction(db, user, { date, notes, inputs = [], outputs }) {
       if (outExpiry.has(k)) addLot(db, { itemId: k, wh: whOf(user), sourceType: 'PRODUCTION', sourceId: bid, date, expiry: outExpiry.get(k), quantity: q });
     }
     audit(db, user, 'PRODUCTION', 'production', bid, `Production #${bid}: used ${[...ins.values()].reduce((a, b) => a + b, 0)}, produced ${[...outs.values()].reduce((a, b) => a + b, 0)} unit(s)`);
-    return { id: bid, used: ins.size, produced: outs.size };
+    // like accepting an order: raw material taken below zero is reported, so a wrong item or quantity is noticed at once
+    const negative_stock = [...ins.keys()].map((k) => ({ item_code: items.get(k).item_code, item_name: items.get(k).item_name, item_name_ar: items.get(k).item_name_ar, stock: stockOf(db, k) })).filter((x) => x.stock < 0);
+    return { id: bid, used: ins.size, produced: outs.size, negative_stock };
   });
 }
 
@@ -1613,7 +1667,7 @@ module.exports = {
   notOwn,
   money, grams, audit, hearAudit, assertOpen, expiringStock, countSuggestions, lotsOnHand, expiredOnHand, lotAlerts, post, itemsById, arr, cutoffSettings, orderDeadline, orderingClosed, isLocked, id, qty, reqDate, isDate, bad, notFound, conflict, IN, COMMITTED, whOf, addDays, dueFrom, now,
   driverRoute, driverPickup, driverDeliver, listTasks, createTask, cancelTask, completeTask, driverStats, driverProfile, updateDriver,
-  AppError, today, stockOf, setReorderLevel, stockMap, listItems, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
+  AppError, today, stockOf, setReorderLevel, stockMap, listItems, itemNames, listSources, recordProduction, listProduction, setItemUnit, setItemPhoto, removeItemPhoto, getItemPhoto, inventory, itemLedger,
   getOrder, branchOrderForDate, saveBranchOrder, newOrderInfo, branchDayOrder, dayOrderDates, saveDayOrder,
   listSections, setSectionDriver, assignSections, setStopSequence, listOrders, acceptOrder, rejectOrder,
   listDrivers, addDriver, listBranches, setBranchRoute, picking, moveItemSection, assignOrder, applyDefaultRoutes, dispatch,

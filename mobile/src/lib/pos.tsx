@@ -7,11 +7,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import {
   buildOrder, emptyOutbox, openShiftFor, pinMatches, putInvoice, putOrder, putRefund, putShift, refundAsOrder, refundPlan, refundProblem, syncOutbox, withQueuedRefunds, updateOutbox, uuid, waitingCount,
-  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
+  type BasketLine, type OrderType, type Outbox, type PosBoot, type PosBuyer, type PosCashier, type PosDiscount, type PosOrder, type PosPayment, type PosRefundKept, type PosShift, type SyncAnswer,
 } from './pos-core';
 import { useSession } from './session';
+import { isCompanySale, type SaleTax } from './tax-core';
 import { posData, posOutbox, tillKey, zatcaKey } from './storage';
-import { FIRST_PIH, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, type ZatcaTill } from './zatca-core';
+import { chainStart, clockOffMin, invoiceLines, makeCsr, newPrivateKey, onboardingDocs, paymentCodeOf, signNext, zatcaName, type InvoiceMark, type ZatcaTill } from './zatca-core';
 
 const NOT_LINKED = 'This iPad is not linked to a till';
 const SYNC_EVERY_MS = 30_000;
@@ -38,6 +39,8 @@ export function usePosTill() {
   // ZATCA: this iPad's link (its chain of invoices) and its signing key. Signing runs one document at a time.
   const [zatca, setZatca] = useState<ZatcaTill | null>(null);
   const [zatcaError, setZatcaError] = useState<string | null>(null);
+  const [reissueError, setReissueError] = useState<string | null>(null);
+  const [clockOff, setClockOff] = useState(0); // minutes this iPad's clock is off from the server's
   const zkey = useRef<string | null>(null);
   const signing = useRef<Promise<unknown>>(Promise.resolve());
   const voiding = useRef(new Set<string>()); // a void tapped twice is done once
@@ -53,11 +56,14 @@ export function usePosTill() {
     }
     throw e;
   }, [signOut]);
+  const taxNow = (o: { uuid: string }) => api<SaleTax>('GET', `/api/pos/zatca/sale/${o.uuid}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>;
 
   const refresh = useCallback(async () => {
     const b = await api<PosBoot>('GET', '/api/pos/bootstrap', undefined, { headers: headers(), keepOn401: true }).catch(handle);
     await posData.set('boot', b);
+    setClockOff(clockOffMin(b.server_time, Date.now()));
     await reconcileZatca(b);
+    void reissue(b);
     const seq = (await posData.get<number>('seq')) ?? 0;
     if (b.last_seq > seq) await posData.set('seq', b.last_seq);
     setBoot(b);
@@ -130,7 +136,7 @@ export function usePosTill() {
       await posData.set('training', on);
       setPractice(on);
     },
-    waiting: waitingCount(outbox), zatca, zatcaError,
+    waiting: waitingCount(outbox), zatca, zatcaError, reissueError, clockOff,
     /** True when each sale is signed as a ZATCA simplified tax invoice (not on a training till). */
     get signs() { return !practice && signsNow(boot, zatca); },
     sync, refresh,
@@ -146,7 +152,7 @@ export function usePosTill() {
       if (before && before.terminal.id !== b.terminal.id) {
         if (waitingCount(box)) throw new Error(OTHER_TILL_WAITING);
         await updateOutbox(posOutbox, () => emptyOutbox());
-        await Promise.all(['recent', 'shifts', 'seq', 'zatca'].map((k) => posData.remove(k)));
+        await Promise.all(['recent', 'shifts', 'seq', 'zatca', 'zatcaChain'].map((k) => posData.remove(k)));
         await zatcaKey.clear(); zkey.current = null; setZatca(null); // the ZATCA link belongs to the till
         setRecent([]);
       }
@@ -194,14 +200,16 @@ export function usePosTill() {
     },
 
     /** Saves the sale on the iPad with the next receipt number, then tries to send it. */
-    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; discount?: PosDiscount | null; customerName?: string; customerPhone?: string; note?: string }) {
+    async sell(a: { basket: BasketLine[]; orderType: OrderType; payments: PosPayment[]; discount?: PosDiscount | null; customerName?: string; customerPhone?: string; note?: string; buyer?: PosBuyer | null }) {
       if (!cashier || !shift) throw new Error('Open a shift first');
       const seq = ((await posData.get<number>('seq')) ?? boot?.last_seq ?? 0) + 1;
       const order = buildOrder({ basket: a.basket, seq, cashierId: cashier.id, shiftUuid: shift.uuid, orderType: a.orderType, payments: a.payments, discount: a.discount ?? null,
-        customerName: a.customerName, customerPhone: a.customerPhone, note: a.note });
+        customerName: a.customerName, customerPhone: a.customerPhone, note: a.note,
+        buyer: a.buyer && !training ? { ...a.buyer, env: boot?.zatca?.env } : null });
       if (training) order.training = true;
       await posData.set('seq', seq);
-      const signed = await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
+      // a company gets a full tax invoice from the ERP instead (its credit notes too)
+      const signed = isCompanySale(order) ? null : await sign(order, 'invoice', `${boot?.terminal.letter ?? ''}${seq}`);
       if (signed) order.zatca = signed;
       await putOrder(posOutbox, order);
       const list = [order, ...recent.filter((x) => x.uuid !== order.uuid)].slice(0, 30);
@@ -281,6 +289,24 @@ export function usePosTill() {
       }
     },
 
+    /** 'test' or 'real' when the ERP makes full tax invoices for companies; 'off' until the office linked them, and in practice. */
+    company: (training ? 'off' : boot?.zatca?.company ?? 'off') as 'off' | 'test' | 'real',
+    /** A company's details by its whole VAT number, from the office's customers or an earlier sale. Needs a signal. */
+    findBuyer: (vat: string) => api<{ found: boolean; buyer: PosBuyer | null }>('GET', `/api/pos/zatca/buyer?vat=${encodeURIComponent(vat)}`, undefined, { headers: headers(), keepOn401: true }).catch(handle) as Promise<{ found: boolean; buyer: PosBuyer | null }>,
+    /** The same without sending anything first, for the list of sales. */
+    taxNow,
+    /** The tax invoice and credit notes of a sale to a company; what waits on this iPad is sent first. null: the ERP does not have
+     *  the sale yet. A void or refund that still waits does not hide the invoice made before it. */
+    async taxOf(o: PosOrder): Promise<SaleTax | null> {
+      const box = async () => { const b = await posOutbox.get(); return { sale: b.orders.find((x) => x.uuid === o.uuid), refund: (b.refunds ?? []).some((r) => r.order_uuid === o.uuid) }; };
+      let w = await box();
+      if (w.sale || w.refund) { await sync(); w = await box(); }
+      if (w.sale?.status === 'PAID') return null;
+      try { return await taxNow(o); } catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
+    },
+    /** Corrects the company's details after ZATCA refused the invoice (or some were missing) and sends it again. */
+    fixBuyer: (o: PosOrder, b: PosBuyer) => api<SaleTax>('POST', `/api/pos/zatca/sale/${o.uuid}/buyer`, b, { headers: headers(), keepOn401: true }).catch(handle) as Promise<SaleTax>,
+
     receiptNo: (o: PosOrder) => `${boot?.terminal.letter ?? ''}${o.seq}`,
 
     /** Links this iPad to ZATCA as an invoicing unit: a new key, a certificate request with the code from the Fatoora
@@ -293,24 +319,26 @@ export function usePosTill() {
       const h = { headers: headers(), keepOn401: true };
       let state = await posData.get<ZatcaTill>('zatca');
       let pk = zkey.current;
-      // a fresh start unless this iPad is half-way (linked, checks not passed) with the key it linked with
+      // a new link unless this iPad is half-way (linked, checks not passed) with the key it linked with
       if (!(state && state.status === 'COMPLIANCE' && state.terminalId === b.terminal.id && pk && z.unit.status === 'COMPLIANCE')) {
         pk = newPrivateKey((n) => Crypto.getRandomBytes(n));
         const csr = makeCsr(pk, {
-          env: z.env === 'simulation' ? 'simulation' : 'sandbox', commonName: `EGS-${b.terminal.letter}-${b.terminal.id}`,
+          env: z.env === 'production' || z.env === 'simulation' ? z.env : 'sandbox', commonName: `EGS-${b.terminal.letter}-${b.terminal.id}`,
           branchName: b.terminal.branch_name || 'Branch', taxpayerName: z.seller.name, vatNumber: z.seller.vatNumber,
           serial: `1-SpicyMeal|2-POS|3-${uuid()}`, address: `${b.terminal.branch_name}, ${z.seller.city}`, industry: z.seller.industry || 'Restaurant',
         });
         const r = await api<{ status: string; cert: string }>('POST', '/api/pos/zatca/onboard', { csr, otp }, h).catch(handle);
+        // the counter and the chain go on from this till's last invoice, never from one again
+        const kept = await keptChain(b.terminal.id);
         await zatcaKey.set(pk);
         zkey.current = pk;
-        state = { terminalId: b.terminal.id, env: z.env, status: 'COMPLIANCE', cert: r.cert, icv: 0, pih: FIRST_PIH };
+        state = { terminalId: b.terminal.id, env: z.env, status: 'COMPLIANCE', cert: r.cert, ...chainStart(kept, z.last && { icv: z.last.icv, pih: z.last.hash }) };
         await saveZatca(state);
       }
       const docs = onboardingDocs(z.seller, { certB64: state.cert, privateKeyHex: pk }, new Date(), () => uuid());
       const c = await api<{ status: string; cert?: string; results: { number: string; ok: boolean; status: string; messages: string[] }[] }>(
         'POST', '/api/pos/zatca/checks', { invoices: docs }, h).catch(handle);
-      if (c.status === 'READY' && c.cert) await saveZatca({ ...state, status: 'READY', cert: c.cert, icv: 0, pih: FIRST_PIH });
+      if (c.status === 'READY' && c.cert) await saveZatca({ ...state, status: 'READY', cert: c.cert });
       void refresh().catch(() => undefined);
       return c;
     },
@@ -324,8 +352,20 @@ export function usePosTill() {
   }
 
   async function saveZatca(z: ZatcaTill | null) {
-    if (z) await posData.set('zatca', z); else await posData.remove('zatca');
+    if (z) await posData.set('zatca', z); else {
+      const old = await flushPending(); // unlinked: the place in the chain is kept for when this till is linked again
+      if (old) await posData.set('zatcaChain', { terminalId: old.terminalId, icv: old.icv, pih: old.pih });
+      await posData.remove('zatca');
+    }
     setZatca(z);
+  }
+
+  /** The last invoice this iPad signed for this till, from its present link or an earlier one. */
+  async function keptChain(terminalId: number) {
+    const z = await flushPending();
+    const old = await posData.get<{ terminalId: number; icv: number; pih: string }>('zatcaChain');
+    const mine = [z, old].filter((x) => x && x.terminalId === terminalId);
+    return mine.length ? chainStart(...mine) : null;
   }
 
   // The office can start the link again (new tax number, other ZATCA environment): then this iPad stops signing.
@@ -335,7 +375,40 @@ export function usePosTill() {
     if (!z) return;
     const u = b.zatca?.unit;
     if (z.terminalId !== b.terminal.id || !u || u.status === 'NONE' || (b.zatca && b.zatca.env !== z.env)) return saveZatca(null);
-    if (z.status === 'COMPLIANCE' && u.status === 'READY' && u.cert) return saveZatca({ ...z, status: 'READY', cert: u.cert, icv: 0, pih: FIRST_PIH });
+    if (z.status === 'COMPLIANCE' && u.status === 'READY' && u.cert) return saveZatca({ ...z, status: 'READY', cert: u.cert });
+  }
+
+  /** Issues again the invoices ZATCA refused and the office asked for: a new invoice with a new number for the same sale,
+   *  signed once each (the server stops asking when it arrives), and the kept receipt prints the new one from then on. */
+  function reissue(b: PosBoot) {
+    if (!b.zatca?.reissue?.length) return setReissueError(null);
+    const run = signing.current.catch(() => undefined).then(async () => {
+      const signed: { mark: InvoiceMark; kind: string; order: string | null; was: RegExp }[] = [];
+      let why: string | null = null;
+      for (const d of b.zatca!.reissue!) {
+        const z = await flushPending();
+        if (!signsNow(b, z) || !zkey.current || !z) break;
+        try {
+          if ((await posOutbox.get()).invoices?.some((x) => x.replaces === d.uuid)) continue; // signed already, waiting to be sent
+          const r = signNext(b.zatca!.seller, { certB64: z.cert, privateKeyHex: zkey.current }, z, {
+            kind: d.kind, number: d.number, uuid: uuid(), issuedAt: d.issuedAt, lines: d.lines.map((l) => ({ ...l, name: /[\u0621-\u064A]/.test(l.name) ? l.name : zatcaName(null, l.name) })),
+            paymentCode: d.paymentCode === '48' ? '48' : '10', creditFor: d.creditFor ?? undefined, reason: d.reason ?? undefined, orderUuid: d.order_uuid, discountH: d.discountH, replaces: d.uuid,
+          });
+          await saveZatca({ ...r.next, pending: r.invoice });
+          await putInvoice(posOutbox, r.invoice);
+          await saveZatca({ ...r.next, pending: null });
+          signed.push({ mark: r.mark, kind: d.kind, order: d.order_uuid, was: new RegExp(`^${d.number.replace(/-C\d*$/, '')}(-C\\d*)?$`) });
+        } catch (e) { why = (e as Error)?.message || 'The invoice could not be signed'; } // the others go on; this one is tried again at the next refresh
+      }
+      setReissueError(why);
+      if (!signed.length) return;
+      const list = ((await posData.get<PosOrder[]>('recent')) ?? []).map((o) => signed.filter((s) => s.order === o.uuid).reduce((x, s) => replaceMark(x, s.was, s.mark), o));
+      await posData.set('recent', list);
+      setRecent(list);
+      await reloadOutbox();
+    }).catch(() => undefined); // tried again at the next refresh; the office sees it as waiting for the iPad
+    signing.current = run;
+    return run;
   }
 
   /** Signs a sale's invoice (or a void's credit note) when this till signs, and queues it to be sent. One at a time,
@@ -353,6 +426,7 @@ export function usePosTill() {
       await saveZatca({ ...r.next, pending: r.invoice });
       await putInvoice(posOutbox, r.invoice);
       await saveZatca({ ...r.next, pending: null });
+      setZatcaError(null);
       return r.mark;
     }).catch((e: Error) => {
       // a sale is never lost for its invoice: it is saved without one and the till shows why
@@ -368,6 +442,13 @@ export function usePosTill() {
     const list = ((await posData.get<PosShift[]>('shifts')) ?? []).filter((x) => x.uuid !== s.uuid);
     await posData.set('shifts', [s, ...list].slice(0, 50));
   }
+}
+
+/** The sale with one of its documents (its invoice, its void or one of its refunds) printed as the one issued in its place. */
+function replaceMark(o: PosOrder, was: RegExp, mark: InvoiceMark): PosOrder {
+  const swap = <M extends { number: string } | undefined>(m: M) => (m && was.test(m.number) ? mark : m);
+  return { ...o, ...(o.zatca ? { zatca: swap(o.zatca) } : {}), ...(o.zatca_credit ? { zatca_credit: swap(o.zatca_credit) } : {}),
+    ...(o.refunds ? { refunds: o.refunds.map((r) => (r.zatca ? { ...r, zatca: swap(r.zatca) } : r)) } : {}) };
 }
 
 function signsNow(boot: PosBoot | null, z: ZatcaTill | null) {

@@ -32,6 +32,9 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   overview tiles), today's calendar and the unread notifications, which open the conversation, entry or screen.
   Other roles get a link to their website overview. Data: `/api/notifications`, `/api/calendar`, `/api/hr/me/today`,
   `/api/branch/home`, `/api/manager/home`.
+- **Permissions Tree (administrator):** tasks, sub-tasks, the feature each one opens and the people on it, as on the
+  website (`/api/admin/permissions`). The screens a feature gives open on the website only; this app shows the screens of
+  the person's own role.
 - **Applications (administrator):** which applications the others see, as on the website. A hidden application leaves
   everyone else's Applications tab and search, and a link to it says it is not available yet. Hiding Branch POS also
   removes the branch's POS till tile. The list comes with `/api/me`, read again when the app returns after a minute.
@@ -306,6 +309,10 @@ One Expo (React Native) app for both phones. It talks to the same server as the 
   its files and goes on reporting.
   An urgent message (`TvFeed.urgent`, `urgentNow()`) goes ahead of all of that until its end time, by the TV's own
   clock: a picture or a playlist plays as usual, a text is drawn by `Notice` in `tv.tsx` (`noticeSize()` picks the size).
+- **The TV app updates itself from the ERP** (`lib/tv-update.ts`): the answer to each report names the newest version the
+  administrator uploaded in Menu Screens > TV app. `TvUpdater` decides when to download and install, `tvAppFiles` in
+  `lib/tv-files.ts` fetches the parts and goes on where it stopped, and `modules/tv-boot` (`AppUpdate.kt`) hands the
+  file to Android. Only the `preview` build (`TV_APK=1` in `eas.json`) holds the permissions for it.
 - **The Android build installs on Android TVs** ([TV.md](TV.md)): `plugins/with-tv.js` adds the TV home entry, the
   banner (`assets/tv-banner.png`) and marks the hardware a TV lacks as optional; `modules/tv-boot` opens the app when
   a linked screen's device starts, where Android allows it. `.eas/workflows/android-tv-apk.yml` (a release tagged
@@ -355,9 +362,10 @@ Play Console, and a Google service account key added on expo.dev under Credentia
 
 Android permissions are listed in `app.json`. "Nearby devices" (Bluetooth) is there because the Epson printer library
 asks for it before any printer search on Android 12 and newer, even on the network; without it "Find printers" fails.
-Microphone and "draw over other apps" are blocked because the app does not use them.
-"Run at startup" is there for menu screens only (`modules/tv-boot`): its receiver is switched off in the manifest and
-the app switches it on when a device is linked as a menu screen.
+"Run at startup" and "display over other apps" are there for menu screens only (`modules/tv-boot`): the start-up receiver
+is switched off in the manifest and the app switches it on when a device is linked as a menu screen. Android 10 and newer
+only let it open the app when "display over other apps" was allowed on the device, which only the menu screen asks for.
+The app never draws over another app.
 
 ## Every feature of the website
 

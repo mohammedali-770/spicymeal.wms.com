@@ -82,7 +82,8 @@ async function post(fetchImpl, e, phoneId, body) {
   } catch (x) { return { ok: false, wamid: null, err: String(x.message || x).slice(0, 300), retry: true, code: null, lost: !NEVER_LEFT.includes(x.cause?.code) }; }
 }
 let running = false;
-async function processOutbox(db, { fetchImpl = globalThis.fetch, env: e = env(), at = new Date() } = {}) {
+// deadline (ms since epoch): the minute job's shared end; messages still waiting go at the next minute
+async function processOutbox(db, { fetchImpl = globalThis.fetch, env: e = env(), at = new Date(), deadline = null } = {}) {
   if (running) return { sent: 0, failed: 0 };
   running = true;
   const out = { sent: 0, failed: 0, skipped: 0 };
@@ -93,6 +94,7 @@ async function processOutbox(db, { fetchImpl = globalThis.fetch, env: e = env(),
     const s = settings(db);
     const rows = db.prepare("SELECT * FROM wa_outbox WHERE status='QUEUED' AND (next_try_at IS NULL OR next_try_at<=?) ORDER BY id LIMIT 20").all(at.toISOString());
     for (const r of rows) {
+      if (deadline && Date.now() >= deadline) break;
       const body = r.free ? { messaging_product: 'whatsapp', to: r.phone, type: 'text', text: { body: String(r.text).slice(0, 4000) } }
         : { messaging_product: 'whatsapp', to: r.phone, type: 'template', template: { name: s.template, language: { code: s.lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: slot(r.text) }] }] } };
       const { ok, err, wamid, retry } = await post(fetchImpl, e, e.phone_id, body);

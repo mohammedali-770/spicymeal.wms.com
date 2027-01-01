@@ -22,6 +22,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
     radial-gradient(48% 42% at 100% 0%, rgba(212, 175, 55, .24), transparent 72%),
     radial-gradient(80% 50% at 50% 118%, rgba(170, 130, 54, .11), transparent 70%); }
 [dir="rtl"] body::before { transform: scaleX(-1); }
+/* The words of the packaging (Spicy, Fresh, Crispy, Delicious, Chicken, Meal) lie under the page as they do under the boxes:
+   deep red at one and a half per cent, one fixed layer sized to the window (no tile seams), never printed. */
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--p-red-900); opacity: .015;
+  -webkit-mask: url(../words.png) center / cover no-repeat; mask: url(../words.png) center / cover no-repeat; }
+@media print { body::after { display: none; } }
 img, svg, video { max-width: 100%; }
 h1, h2, h3 { font-family: var(--font-display); color: var(--ink); }
 h1 { font-size: var(--t-3xl); font-weight: 650; line-height: 1.12; letter-spacing: var(--track-tight); }
@@ -54,6 +59,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--sp-4) 0; }
 .small { font-size: var(--t-sm); }
 .num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ar { font-size: 13px; color: var(--ink-2); unicode-bidi: plaintext; text-align: left; }
+/* an item named in the reader's language first (app.js iName/iBlock): the other language follows, small */
+.in-ar { font-weight: 500; unicode-bidi: plaintext; }
+.in-en { font-size: 12px; color: var(--ink-3); unicode-bidi: isolate; white-space: nowrap; }
+[dir="rtl"] .iname[dir="auto"], [dir="rtl"] .ar[dir="ltr"] { text-align: right; }   /* both lines sit on the same side in Arabic */
 .code, code { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-2); }
 code { background: var(--sunk); padding: 1px 6px; border-radius: 6px; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -81,5 +90,6 @@ ul.checklist li { display: flex; gap: 10px; align-items: flex-start; }
 
 /* "Skip to content": out of sight until the keyboard reaches it */
 .skip { position: fixed; top: 8px; inset-inline-start: 8px; z-index: 100; height: 38px; padding: 0 16px; border: 0; border-radius: var(--r-md); background: var(--onyx); color: var(--on-onyx); font: 600 13px/1 var(--font-ui); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .5), var(--sh-lg); cursor: pointer; transform: translateY(-64px); transition: transform var(--dur-1); }
+input[type="file"] { max-width: 100%; }
 .skip:focus-visible { transform: none; }
 main:focus { outline: none; }

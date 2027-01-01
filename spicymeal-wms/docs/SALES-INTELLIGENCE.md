@@ -2,7 +2,8 @@
 
 Sales, branches, products, discounts, losses (voids, refunds and free orders), delivery, customers, orders, payments,
 nightly alerts and data quality, from LazyWait.
-Screen: **Sales Intelligence** (`#/sales-intel`), for the **CFO** and the **administrator** only. It replaces the standalone
+Screen: **Sales Intelligence** (`#/sales-intel`), for the **CFO**, the **administrator** and (since 27 Dec 2026) the **accountants**;
+only the administrator changes a branch's business day or starts a sync. It replaces the standalone
 "SpicyMeal AI Intelligence Center"; the old dashboard's defects listed in its handover (DASHBOARD_SPEC §7) are fixed, not copied.
 
 ## Where the numbers come from
@@ -28,7 +29,7 @@ Drivers and Customer insights read the same rows; nothing is fetched twice. Lazy
   and doubled spaces ⎵. Names that differ only by spaces are counted, not merged.
 - **Customers:** only a key, `HMAC-SHA256(CUSTOMER_KEY_SECRET, 9-digit mobile)` (first 12 hex here). No name or phone is stored.
   One dummy number sent by a delivery app (key `0be70b200813`) is left out of customer figures.
-- **Staff names** (users at the till, drivers) are visible because only the CFO and administrator open this screen.
+- **Staff names** (users at the till, drivers) are visible to everyone who opens this screen: the CFO, the administrator and the accountants.
 - **Alerts** state facts and labelled possible explanations; they never name a cashier. Each alert keeps one key per rule, branch
   and subject, so its follow-up stays from night to night. A resolved alert that fires again after a quiet night opens again;
   every change is kept in `si_alert_log`.

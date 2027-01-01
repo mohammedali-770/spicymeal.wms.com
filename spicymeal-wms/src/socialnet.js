@@ -177,6 +177,12 @@ const ig = {
   sendDm: (f, token, us, to, text) => call(f, `${IG}/${enc(us)}/messages`, { method: 'POST', token, json: { recipient: { id: to }, message: { text } } }),
   privateReply: (f, token, us, commentId, text) => call(f, `${IG}/${enc(us)}/messages`, { method: 'POST', token, json: { recipient: { comment_id: commentId }, message: { text } } }),
   replyComment: (f, token, id, text) => call(f, `${IG}/${enc(id)}/replies`, { method: 'POST', token, json: { message: text } }),
+  // publishing (src/igpublish.js): how much of the day's limit is used, a container that Instagram fills from a link, and putting it out
+  quota: (f, token, us) => call(f, `${IG}/${enc(us)}/content_publishing_limit?fields=quota_usage,config`, { token }),
+  container: (f, token, us, json) => call(f, `${IG}/${enc(us)}/media`, { method: 'POST', token, json }),
+  containerState: (f, token, id) => call(f, `${IG}/${enc(id)}?fields=status_code,status`, { token }),
+  publish: (f, token, us, id) => call(f, `${IG}/${enc(us)}/media_publish`, { method: 'POST', token, json: { creation_id: id } }),
+  permalink: (f, token, id) => call(f, `${IG}/${enc(id)}?fields=permalink`, { token }),
   hide: (f, token, id, on) => call(f, `${IG}/${enc(id)}?hide=${on ? 'true' : 'false'}`, { method: 'POST', token }),
 };
 const RESOURCE = /^accounts\/[\w-]+\/locations\/[\w-]+(\/reviews\/[\w-]+)?$/;

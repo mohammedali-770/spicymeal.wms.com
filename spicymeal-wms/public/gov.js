@@ -11,7 +11,7 @@ const GR_FEE_ST = { RECORDED: ['Waiting for accounts', 'b-SUBMITTED'], POSTED: [
 const grFeeBadge = (s) => `<span class="badge ${GR_FEE_ST[s]?.[1] || ''}">${GR_FEE_ST[s]?.[0] || esc(s)}</span>`;
 const GR_SRC = { HR: 'Employee', MAINT: 'Licence / vehicle' };
 const grLeft = (n) => (n < 0 ? `${-n} days ago` : n === 0 ? 'today' : `in ${n} days`);
-async function grMeta(force) { if (!state.grmeta || force) state.grmeta = await GET('/api/gr/meta'); return state.grmeta; }
+async function grMeta(force) { if (!state.grmeta || force || state.grmetaRole !== state.me.role) { state.grmetaRole = state.me.role; state.grmeta = await GET('/api/gr/meta'); } return state.grmeta; } // the lists differ by role
 const grCat = (c) => (LANG === 'ar' && c.name_ar ? c.name_ar : c.name_en);
 const grWho = (r) => [r.staff_name || r.who, r.staff_no].filter(Boolean).map((x) => `<span data-noi18n>${esc(x)}</span>`).join(' · ');
 

@@ -108,7 +108,7 @@ export default function TillWatchScreen() {
                 </Card>
               ))}
             </> : <Empty icon="receipt-outline" text={t('No e-invoices from the tills yet.')} />}
-            <T size="xs" muted>{t('ZATCA expects each invoice within 24 hours of the sale. “Refused”, “Not sent” and “Waiting over 24 hours” count every such invoice, however old, until it is sent again and accepted.')}</T>
+            <T size="xs" muted>{t('ZATCA expects each invoice within 24 hours of the sale. “Refused”, “Not sent” and “Waiting over 24 hours” count every such invoice, however old, until ZATCA accepts it or the one issued in its place.')}</T>
             {d.einvoices.stuck.length ? (
               <Card title={t('E-invoices that need somebody')}>
                 {d.einvoices.stuck.map((x) => (
@@ -121,7 +121,7 @@ export default function TillWatchScreen() {
                     {x.why ? <T size="sm">{x.why}</T> : null}
                   </View>
                 ))}
-                <T size="xs" muted>{t('To send a “Refused” or “Not sent” invoice again, open Branch POS, then the ZATCA tab, and press “Send again” on it. A waiting invoice is sent by the ERP itself once its till is linked to ZATCA.')}</T>
+                <T size="xs" muted>{t('Open Branch POS, then the ZATCA tab: press “Issue again” on a “Refused” invoice, or “Send again” on one “Not sent”. A waiting invoice is sent by the ERP itself once its till is linked to ZATCA.')}</T>
               </Card>
             ) : null}
           </> : null}

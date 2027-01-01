@@ -33,11 +33,15 @@ const { meta, setMeta, str, sar } = GL.internal;
 const CFO = 'CFO', ADM = 'ADMIN';
 const FORMAT = 'spicymeal.lazywait.v1';
 
-const canSee = (u) => u && (u.role === CFO || u.role === ADM);
-const seeOnly = (u) => { if (!canSee(u)) throw new AppError(403, 'Only the CFO and the administrator can see till sales'); };
-// Till closings (not the sales) are also open to the accountants, who review each one.
 const ACC = 'ACCOUNTANT';
-const canSeeClosings = (u) => canSee(u) || u?.role === ACC;
+// Reading the till sales: the CFO, the administrator and (since 27 Dec 2026) the accountants. Bringing in files, matching
+// branches and payment types and making push keys stay with the CFO and the administrator.
+const canSee = (u) => u && (u.role === CFO || u.role === ADM || u.role === ACC);
+const seeOnly = (u) => { if (!canSee(u)) throw new AppError(403, 'Only the accountants, the CFO and the administrator can see till sales'); };
+const canKeep = (u) => u && (u.role === CFO || u.role === ADM);
+const keepOnly = (u) => { if (!canKeep(u)) throw new AppError(403, 'Only the CFO and the administrator can do this'); };
+// Till closings are open to the same people; the accountants review each one.
+const canSeeClosings = (u) => canSee(u);
 const closingsOnly = (u) => { if (!canSeeClosings(u)) throw new AppError(403, 'Only the accountants, the CFO and the administrator can see till closings'); };
 const cfoOnly = (u) => { if (!u || u.role !== CFO) throw new AppError(403, 'Only the CFO can do this'); };
 
@@ -213,7 +217,7 @@ function save(db, user, f, ev, source, fileName) {
 
 /** Upload: without confirm, a preview of what the file holds and what it would change; with confirm: true, saved. */
 function importSales(db, user, body) {
-  seeOnly(user);
+  keepOnly(user);
   return db.tx(() => {
     const f = readFile(body.data);
     const ev = evaluate(db, f);
@@ -248,7 +252,7 @@ function saveAutomatic(db, data) {
   });
 }
 function newPushKey(db, user) {
-  seeOnly(user);
+  keepOnly(user);
   const key = crypto.randomBytes(24).toString('base64url');
   setMeta(db, 'lw.push_key', crypto.createHash('sha256').update(key).digest('hex'));
   setMeta(db, 'lw.push_key_at', now());
@@ -305,7 +309,7 @@ function overview(db, user, q = {}) {
   const last = db.prepare('SELECT * FROM lw_imports ORDER BY id DESC LIMIT 1').get() || null;
   return { from, to, branch: lw, settings: settingsView(db), rows, branches: [...perBranch.values()].sort((a, b) => b.gross_h - a.gross_h), all_branches: branches,
     totals: { net_h: sum('net_h'), vat_h: sum('vat_h'), gross_h: sum('gross_h'), gap_h: sum('gap_h'), orders: sum('order_count'), cash_diff_h: sum('cash_diff_h'), closed_sales_h: sum('closed_sales_h') },
-    warnings, last_import: last, can: { settings: user.role === CFO, branches: true } };
+    warnings, last_import: last, can: { settings: user.role === CFO, branches: canKeep(user) } };
 }
 
 // ───────────────────────── the branch report: how each branch sold and was paid ─────────────────────────
@@ -345,7 +349,7 @@ function groupsView(db) {
 }
 /** CFO or administrator: move LazyWait names into report groups. body: {pay: {name: group}, source: {…}, type: {…}}; an empty group puts it back. */
 function saveGroups(db, user, body) {
-  seeOnly(user);
+  keepOnly(user);
   return db.tx(() => {
     const saved = savedGroups(db), view = groupsView(db);
     for (const kind of Object.keys(GROUP_KINDS)) {
@@ -553,7 +557,7 @@ function getSettings(db, user) {
 }
 /** Which of our branches each LazyWait branch is (or that it is not one of ours). CFO or administrator. */
 function saveBranches(db, user, body) {
-  seeOnly(user);
+  keepOnly(user);
   if (!Array.isArray(body.rows)) throw bad('Nothing to save');
   return db.tx(() => {
     const used = new Map();

@@ -221,7 +221,7 @@ H('petty', 'ACCOUNTANT', {
   what: ['The cash boxes at head office: top-ups, spending with receipts, counts and money taken back. Branches keep no petty cash.', 'صناديق النقد في المكتب الرئيسي: التعبئة، والصرف بالإيصالات، والجرد، وسحب المبالغ. لا تحتفظ الفروع بعهدة نقدية.'],
   steps: [
     ['Press **New box** once for each office that keeps cash; set its usual amount and the reminder level.', 'اضغط **صندوق جديد** مرة لكل مكتب يحتفظ بنقد؛ وحدد مبلغه المعتاد وحد التذكير.', '#pc-box'],
-    ['Press **Record spending** with the receipt: it is posted at once.', 'اضغط **تسجيل صرف** مع الإيصال: يُرحَّل فورًا.', '#pc-spend'],
+    ['Press **Record spending** with the receipt. Up to the second-person amount (shown at the top; SAR 500 unless the CFO changes it) it is posted at once; above it, it waits under **Waiting for a second person** for another accountant or the CFO to post it, never the one who recorded it.', 'اضغط **تسجيل صرف** مع الإيصال. حتى مبلغ الشخص الثاني (يظهر في الأعلى؛ 500 ريال ما لم يغيّره المدير المالي) يُرحَّل فورًا، وفوقه ينتظر تحت **بانتظار شخص ثانٍ** محاسبًا آخر أو المدير المالي لترحيله، ولا يستطيع من سجّله ترحيله.', '#pc-spend'],
     ['Press **Top up** to put money back into a box from a bank or cash account.', 'اضغط **تعبئة** لإعادة المال إلى الصندوق من حساب بنكي أو نقدي.', '#pc-top'],
     ['Press **Count the box** and enter the cash counted: any shortage or extra is booked by itself.', 'اضغط **جرد الصندوق** وأدخل النقد المعدود: أي عجز أو زيادة يُقيَّد تلقائيًا.', '#pc-count'],
   ],
@@ -236,7 +236,8 @@ H('petty', 'CFO ADMIN', {
   what: ['The cash boxes at head office, what is in them and what was spent.', 'صناديق النقد في المكتب الرئيسي، وما فيها وما صُرف منها.'],
   steps: [
     ['Press a box to see only its records.', 'اضغط صندوقًا لرؤية سجلاته فقط.'],
-    ['Use **Waiting for accounts** to see spending that is not posted yet.', 'استخدم **بانتظار الحسابات** لرؤية الصرف الذي لم يُرحَّل بعد.'],
+    ['Use **Waiting for a second person** to see spending above the second-person amount that another accountant or the CFO must post; the person who recorded it cannot.', 'استخدم **بانتظار شخص ثانٍ** لرؤية الصرف الذي يتجاوز مبلغ الشخص الثاني ويجب أن يرحّله محاسب آخر أو المدير المالي؛ ولا يستطيع من سجّله ترحيله.'],
+    ['CFO: open a waiting record and press **Post** (or **Return** with a reason). **Change the amount** sets the amount above which a second person must post (SAR 500 to start).', 'المدير المالي: افتح السجل المنتظر واضغط **ترحيل** (أو **إعادة** مع ذكر السبب). و**تغيير المبلغ** يحدد المبلغ الذي يلزم فوقه شخص ثانٍ للترحيل (500 ريال في البداية).'],
   ],
   tips: [
     ['The CFO can cancel a posted record with a reason; the books are corrected by themselves.', 'يمكن للمدير المالي إلغاء سجل مرحّل مع ذكر السبب؛ وتُصحَّح الدفاتر تلقائيًا.'],
@@ -247,14 +248,15 @@ H('receivables', 'ACCOUNTANT', {
   title: ['Customers', 'العملاء'],
   what: ['Companies you invoice (catering, events, corporate meals), their invoices, the money they pay and who is late.', 'الشركات التي تصدر لها فواتير (التموين، المناسبات، وجبات الشركات)، وفواتيرها، وما تدفعه، ومن تأخر في السداد.'],
   steps: [
-    ['Press **New customer** and enter the name, VAT number and days to pay.', 'اضغط **عميل جديد** وأدخل الاسم والرقم الضريبي ومدة السداد.', '#c-new'],
-    ['Press **New invoice** to record an invoice; keep the e-invoice number from the e-invoicing system on it.', 'اضغط **فاتورة جديدة** لتسجيل فاتورة؛ واحتفظ برقم الفاتورة الإلكترونية من نظام الفوترة الإلكترونية عليها.'],
+    ['Press **New customer** and enter the name (also in Arabic), VAT number, national address and days to pay.', 'اضغط **عميل جديد** وأدخل الاسم (وبالعربية أيضًا) والرقم الضريبي والعنوان الوطني ومدة السداد.', '#c-new'],
+    ['Press **New invoice** to record an invoice.', 'اضغط **فاتورة جديدة** لتسجيل فاتورة.'],
     ['When a customer pays, press **Money received**: it is set against the oldest open invoices by itself.', 'عندما يدفع العميل، اضغط **مبلغ مستلم**: يُخصم من أقدم الفواتير المفتوحة تلقائيًا.', '#r-new'],
     ['Open **Aging** to see who is late and by how much.', 'افتح **أعمار الديون** لترى من تأخر وبكم.'],
   ],
   tips: [
     ['You get a reminder when an invoice becomes overdue, and every week after.', 'يصلك تذكير عندما تتأخر فاتورة، ثم كل أسبوع بعد ذلك.'],
-    ['The official e-invoice (ZATCA) is not sent from here.', 'الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا.'],
+    ['Once the invoices to companies are linked to ZATCA (**Branch POS**, **ZATCA**), each one is sent to ZATCA by itself. Give it to the customer after ZATCA has accepted it. Until then, make the official e-invoice in the e-invoicing system and keep its number on the invoice.', 'بعد ربط فواتير الشركات بهيئة الزكاة (**نقاط البيع في الفروع** ثم **هيئة الزكاة**) تُرسل كل فاتورة إلى الهيئة تلقائيًا. سلّمها للعميل بعد أن تقبلها الهيئة. وقبل الربط أصدر الفاتورة الرسمية من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة.'],
+    ['**Tax details missing** beside a customer: ZATCA would refuse its invoice. Press the edit button and complete the details.', '**بيانات ضريبية ناقصة** بجانب العميل: سترفض هيئة الزكاة فاتورته. اضغط زر التعديل وأكمل البيانات.'],
   ],
 });
 
@@ -267,6 +269,7 @@ H('receivables', 'CFO ADMIN', {
   ],
   tips: [
     ['The CFO can cancel an invoice or a receipt entered by mistake, with a reason.', 'يمكن للمدير المالي إلغاء فاتورة أو سند قبض أُدخل بالخطأ، مع ذكر السبب.'],
+    ['An invoice that takes a customer over their credit limit is issued only by the CFO: accounts are stopped and the CFO is told. A customer with no limit is not checked.', 'الفاتورة التي تتجاوز بالعميل حد ائتمانه لا يصدرها إلا المدير المالي: تُوقف الحسابات ويُبلَّغ المدير المالي. والعميل بلا حد لا يُفحص.'],
   ],
 });
 
@@ -287,11 +290,11 @@ H('direct-sales/:id', 'ACCOUNTANT CFO ADMIN', {
   what: ['What is sold, the price against the list price and the cost, and what the customer already owes.', 'ما يُباع، والسعر مقارنة بسعر القائمة والتكلفة، وما على العميل حاليًا.'],
   steps: [
     ['The CFO presses **Approve price** or **Reject price** when a price is not the list price.', 'يضغط المدير المالي **الموافقة على السعر** أو **رفض السعر** عندما يختلف السعر عن القائمة.'],
-    ['Accounts press **Issue invoice**. The stock, the cost and what the customer owes change at once.', 'تضغط الحسابات **إصدار الفاتورة**. يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه.'],
+    ['Accounts press **Issue invoice** (over the customer’s credit limit, only the CFO can). The stock, the cost and what the customer owes change at once.', 'تضغط الحسابات **إصدار الفاتورة** (وإن تجاوز حد ائتمان العميل فالمدير المالي وحده). يتغير المخزون والتكلفة والمستحق على العميل في الوقت نفسه.'],
     ['Goods came back? Open the invoice and press **Return goods**.', 'عادت بضاعة؟ افتح الفاتورة واضغط **إرجاع بضاعة**.'],
   ],
   tips: [
-    ['The official e-invoice (ZATCA) is not sent from here. Keep its number on the invoice.', 'الفاتورة الإلكترونية الرسمية (هيئة الزكاة) لا تُرسل من هنا. احتفظ برقمها على الفاتورة.'],
+    ['When the invoices to companies are linked to ZATCA, the tax invoice goes there by itself. Otherwise make it in the e-invoicing system and keep its number on the invoice.', 'عند ربط فواتير الشركات بهيئة الزكاة تُرسل الفاتورة الضريبية إليها تلقائيًا. وإلا فأصدرها من نظام الفوترة الإلكترونية واحفظ رقمها على الفاتورة.'],
     ['If the CFO cancels the invoice, the goods go back into stock by themselves.', 'إذا ألغى المدير المالي الفاتورة تعود البضاعة إلى المخزون تلقائيًا.'],
   ],
 });
@@ -332,14 +335,16 @@ H('customers/:id', 'ACCOUNTANT CFO ADMIN', {
 
 H('cust-invoices/new', 'ACCOUNTANT', {
   title: ['New customer invoice', 'فاتورة عميل جديدة'],
-  what: ['Record an invoice to a customer. Prices are before VAT; VAT is added per line.', 'سجّل فاتورة لعميل. الأسعار قبل الضريبة؛ وتُضاف الضريبة لكل سطر.'],
+  what: ['Record an invoice to a customer. Prices are before VAT; VAT is added on the sum of the lines.', 'سجّل فاتورة لعميل. الأسعار قبل الضريبة؛ وتُحسب الضريبة على مجموع البنود.'],
   steps: [
     ['Choose the customer, the date and the branch if the work was done by a branch.', 'اختر العميل والتاريخ والفرع إن كان العمل من فرع.'],
     ['Leave the due date empty to use the customer’s days to pay.', 'اترك تاريخ الاستحقاق فارغًا لاستخدام مدة السداد الخاصة بالعميل.'],
     ['Add the lines and check the totals, then press **Save invoice**.', 'أضف السطور وراجع المجاميع، ثم اضغط **حفظ الفاتورة**.'],
   ],
   tips: [
-    ['Enter the number of the official e-invoice so both records can be matched.', 'أدخل رقم الفاتورة الإلكترونية الرسمية لتتم مطابقة السجلين.'],
+    ['If the invoice takes the customer over their credit limit, it is stopped and the CFO is told: only the CFO can issue it.', 'إذا تجاوزت الفاتورة بالعميل حد ائتمانه تُوقف ويُبلَّغ المدير المالي: وهو وحده من يصدرها.'],
+    ['If the ERP says ZATCA needs more details of the customer, press **Add the details**. The lines you typed stay.', 'إذا ظهر أن هيئة الزكاة تحتاج إلى بيانات أكثر للعميل، اضغط **أضف البيانات**. تبقى البنود التي كتبتها.'],
+    ['When the official e-invoice is made in the e-invoicing system, enter its number so both records can be matched.', 'عندما تصدر الفاتورة الرسمية من نظام الفوترة الإلكترونية، أدخل رقمها لتتم مطابقة السجلين.'],
   ],
 });
 

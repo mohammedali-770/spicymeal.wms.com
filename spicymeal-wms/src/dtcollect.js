@@ -69,7 +69,7 @@ function storeDay(db, op_date) {
   if (!run || run.status !== 'OK' || Date.parse(run.started_at) < R.slotAt(op_date, '01:00')) return null;
   const any = db.prepare("SELECT SUM(CASE WHEN origin='SYNC' THEN 1 ELSE 0 END) synced, SUM(CASE WHEN origin<>'SYNC' THEN 1 ELSE 0 END) other FROM lw_orders WHERE cal_date=?").get(op_date);
   if (!Number(any.synced) || Number(any.other)) return null;
-  const unread = db.prepare("SELECT order_type_raw order_type, source FROM lw_orders WHERE cal_date=? AND detail_at IS NULL AND source IN ('LWAPI','DELIVERECT')").all(op_date);
+  const unread = db.prepare(`SELECT order_type_raw order_type, source FROM lw_orders WHERE cal_date=? AND detail_at IS NULL AND source IN (${R.DETAIL_SOURCES_SQL})`).all(op_date);
   if (unread.some((o) => R.needsDetail(o))) return null;
   return { db, run, failed: new Set(), listed: hasColumn(db, 'lw_orders', 'last_listed_at') };
 }
@@ -285,7 +285,8 @@ async function rebuildTick(db, source, { nowMs = Date.now(), sleep, deadline } =
 }
 
 /** Called every minute by the server: runs the slot of this hour once, from minute 1. */
-function scheduler(db, source, { log = console } = {}) {
+// onError: how a failure reaches System health (src/problems.js); the message never carries LazyWait's answer itself
+function scheduler(db, source, { log = console, onError = null } = {}) {
   let running = false;
   return async function tick(nowMs = Date.now()) {
     if (running || !source) return null;
@@ -306,7 +307,8 @@ function scheduler(db, source, { log = console } = {}) {
       const out = await collect(db, source, { ...s, trigger: 'schedule' });
       return out;
     } catch (e) {
-      log.error('Delivery drivers collection failed:', e.code || e.message);   // never the response itself
+      if (onError) onError(new Error(`Delivery drivers collection failed: ${e.code || e.message}`));   // never the response itself
+      else log.error('Delivery drivers collection failed:', e.code || e.message);
       return null;
     } finally { running = false; }
   };

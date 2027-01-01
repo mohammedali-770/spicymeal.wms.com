@@ -34,6 +34,7 @@ Project `spicymeal-wms` (Frankfurt, eu-central-1). Everything lives in the schem
 | `COOKIE_SECURE` | `1` |
 | `TRUST_PROXY` | `1` |
 | `NODEJS_HELPERS` | `0` (the server reads request bodies itself) |
+| `ZATCA_LIVE` | leave it out while the ERP's POS is a test system. `1` lets the office choose ZATCA's real system in Branch POS, ZATCA. From then on each linked till reports its sales as real tax invoices, so set it only on the day a branch stops reporting from LazyWait |
 | `MAIL_KEY` | a long random value (encrypts the mailbox passwords of the Email screen; never change it once mailboxes are connected, or everyone must enter their mailbox password again) |
 
 WhatsApp (optional, for notifications and quotation requests to suppliers): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
@@ -52,6 +53,14 @@ if LazyWait must send the browser back to an address other than the one the admi
 answers from the pages but gives no link.
 `LINKS_URL` (optional, e.g. `https://links.example.com`) is a shorter web address for Marketing's short links (`/go/...`) and link
 page (`/links`), pointed at this same project; without it the links use the address the person opened the ERP at.
+`LINKS_PAGE_URL` (optional) is the public website's links page that the Links tab opens and copies; without it, `https://www.spicymeal.com.sa/links`.
+
+## Upload size
+
+Vercel refuses any request body over 4.5 MB before the ERP sees it, with its own error page. Every screen that sends a file in one
+request (finance documents, HR documents, statement and LazyWait imports) keeps the body under 4 MB (`UPLOAD_MAX` in `public/app.js`):
+photos are made smaller in the browser first, and a file still too large is refused with a clear message. Larger files go up in parts
+(menu screens, maintenance media). A larger route limit in `src/server.js` (`maxBody`) only matters on one computer.
 
 ## Scheduled jobs
 
@@ -98,6 +107,10 @@ The Spicy Meal App screens read the customer app's own Supabase project. Set, on
 code): `SMA_SUPABASE_URL` (`https://<ref>.supabase.co` of the app) and `SMA_SERVICE_ROLE_KEY` (the app's service key,
 mark it sensitive). Without them the screens say the app is not connected and nothing else changes.
 
+`SMA_SUPABASE_URL` with `SMA_PUBLIC_KEY` (the app's publishable key, `sb_publishable_...`, which every copy of the app already
+carries; not a secret, but kept out of the code) is enough for the branches and opening hours on the public pages `/info/branches`
+and `/info/hours` and in the AI's answers. It reads only what any visitor of the app may read.
+
 Edits also need an app administrator account for the ERP, set up by the app owner in the app (not by code):
 
 1. In the app, create a user (for example `erp@spicymeal.com.sa`) with a strong password and give it the admin role.
@@ -106,6 +119,11 @@ Edits also need an app administrator account for the ERP, set up by the app owne
 4. Set on the ERP server, all sensitive: `SMA_ERP_EMAIL`, `SMA_ERP_PASSWORD`, `SMA_ERP_TOTP_SECRET`.
 
 Without these the Spicy Meal App screens stay view only.
+
+The delivery map (`#/sma-map`) is Google Maps and needs `GOOGLE_MAPS_KEY`, a **browser** key (the app console's own key can be
+used). Everybody who may open the map can see this key, so its protection is in Google Cloud: under **Credentials**, open the
+key, and under **Application restrictions > Websites** add `https://<this site>/*`. Under **API restrictions** it needs Maps
+JavaScript API and Places API (New). Without the key the map page says it is missing; the other screens are not affected.
 
 ## Menu screens file storage
 
@@ -153,7 +171,8 @@ shows the exact addresses to enter at Meta and Google.
 - Instagram needs a professional account inside the business portfolio that owns the Meta app. New Meta apps only offer "Unified login":
   its configuration needs `instagram_basic`, `instagram_manage_messages` and `instagram_manage_comments`, the Instagram account as asset and
   a system-user token that never expires. Add the sign-in address there, and the webhook with the fields `messages` and `comments`.
-  "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
+  To publish the posts of the Post plan, add `instagram_content_publish` and `pages_read_engagement` to that configuration and connect again;
+  the files need the file storage (`MS_STORAGE_URL`, `MS_STORAGE_KEY`), from which Instagram fetches them. "Allow access to messages" must be on in the Instagram app. Our own account needs no App Review.
 - Google: the OAuth app must be published, because sign-ins of an app left in "Testing" end after 7 days.
 - Reviews are read, and the AI answers prepared, inside `/api/cron/minute`. The AI also needs `ANTHROPIC_API_KEY` and its switch in AI Settings.
 
@@ -182,7 +201,7 @@ PEM text or base64 of it):
 
 They run inside `/api/cron/minute` and do nothing until the administrator connects LazyWait in Settings (or a fixed key is set).
 Customer insights also needs its own keys (see `src/crmcore.js`). A call has 60 seconds, so the sync works in pieces: each call
-works for at most `LW_BUDGET_MS` (default 40000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
+works for at most `LW_BUDGET_MS` (default 40000 ms, never past the minute job's own deadline, `MINUTE_BUDGET_MS`, default 50000 ms), keeps where it stopped on its run (`lw_sync_runs.resume`), and the next minute
 goes on from there. A call that Vercel cuts off is continued too, once its heartbeat is older than 75 seconds. Order each minute:
 an unfinished pass, the hourly pass, the backfill (one week per run), then after 05:30 Riyadh the night detail pass (up to
 `SI_DETAIL_PER_NIGHT`, default 20000 orders, over as many minutes as it needs), the day check, and the menu with the alerts.
@@ -190,3 +209,9 @@ Till Sales (`src/lwdays.js`) takes every second (odd) minute while it has a day 
 back to the first of the month (`LW_DAYS_FROM`, YYYY-MM-DD, starts it earlier).
 While a delivery drivers history rebuild is running (asked for on its Collection tab), every second minute reads one of its days
 instead of the orders sync.
+
+## Watching it from outside
+
+`GET https://<address>/api/health` needs no sign-in. It answers 200 when the database answers and both jobs ran lately, and
+503 when not. Point an uptime monitor at it (every 5 minutes) and give it the e-mail or phone of the person who should hear.
+The bell inside the ERP cannot tell anybody when the ERP itself is down.

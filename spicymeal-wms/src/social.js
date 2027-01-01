@@ -6,6 +6,7 @@
 //   send()         one answer to the customer: written down first, then sent, so nothing is sent twice
 //   minute()       the regular work: reading what is new, renewing access, and the AI answers (socialai.js)
 // A chat on Instagram or WhatsApp can only be answered within 24 hours of the customer's last message (their rule).
+// What is written in the website's contact form (src/webcontact.js) is answered by phone or e-mail, never from here and never by the AI.
 // When a conversation has a subject, the same row shows in Marketing → All complaints and the weekly check (ig_comments).
 const crypto = require('node:crypto');
 const { sameText } = require('./crypto');
@@ -18,7 +19,7 @@ const { AppError, bad, notFound, conflict, now, audit } = S;
 const ADM = 'ADMIN', MKT = 'MARKETING';
 const must = (u) => { if (!u || ![ADM, MKT].includes(u.role)) throw new AppError(403, 'Only the administrator or marketing can do this'); };
 const admOnly = (u) => { if (!u || u.role !== ADM) throw new AppError(403, 'Only the administrator can do this'); };
-const PLATFORMS = ['INSTAGRAM', 'GOOGLE', 'WHATSAPP'];
+const PLATFORMS = ['INSTAGRAM', 'GOOGLE', 'WHATSAPP', 'WEBSITE'];
 const HOUR = 3600e3, DAY = 864e5, WINDOW = 24 * HOUR, PRIVATE_DAYS = 7;
 const PAGE = 40;
 
@@ -47,6 +48,7 @@ function aiMode(db) {
  * it (Ahmed, 24 Dec 2026). That works with the chats switched off too; its own switch is ai_reviews.
  */
 function modeOf(db, t) {
+  if (t.platform === 'WEBSITE') return 'OFF';
   if (t.kind !== 'REVIEW') return aiMode(db);
   return settings(db).ai_reviews && require('./ai').usable(db, 'social') ? 'DRAFT' : 'OFF';
 }
@@ -196,7 +198,7 @@ function settle(db, id, { made, newIn }) {
 function tellPeople(db, id) {
   if (!db.prepare('UPDATE social_threads SET notified_at=? WHERE id=? AND notified_at IS NULL').run(now(), id).changes) return;
   const t = db.prepare('SELECT t.*, b.branch_name FROM social_threads t LEFT JOIN branches b ON b.id=t.branch_id WHERE t.id=?').get(id);
-  const where = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp' }[t.platform];
+  const where = { INSTAGRAM: 'Instagram', GOOGLE: 'Google Maps', WHATSAPP: 'WhatsApp', WEBSITE: 'the website' }[t.platform];
   const mk = N.roleUsers(db, MKT);
   N.notify(db, mk.length ? mk : N.roleUsers(db, ADM), { kind: 'REQUEST', title: t.kind === 'REVIEW' ? `A ${t.rating}-star review is waiting for a reply` : `A customer on ${where} is waiting for a reply`,
     body: t.branch_name || null, link: `#/social/${t.id}` });
@@ -227,10 +229,10 @@ function linkTopic(db, id) {
   const t = db.prepare('SELECT * FROM social_threads WHERE id=?').get(id);
   if (!t.topic) return;
   const first = db.prepare("SELECT body, at FROM social_messages WHERE thread_id=? AND direction='IN' ORDER BY at, id LIMIT 1").get(id) || {};
-  const status = t.hidden ? 'HIDDEN' : t.status === 'OPEN' ? 'OPEN' : t.last_out_at ? (t.private_replied_at || t.kind === 'DM' ? 'DM' : 'REPLIED') : 'NO_REPLY';
+  const status = t.hidden ? 'HIDDEN' : t.status === 'OPEN' ? 'OPEN' : t.last_out_at ? (t.private_replied_at || (t.kind === 'DM' && t.platform !== 'WEBSITE') ? 'DM' : 'REPLIED') : 'NO_REPLY';
   const f = [cut(t.post_url, 300), cut(t.kind === 'DM' && t.platform === 'WHATSAPP' ? t.customer_name || maskPhone(t.customer_ref) : t.customer_name, 60),
     cut(first.body, 2200) || (t.rating ? '★'.repeat(t.rating) : '—'), new Date(Date.parse(first.at || t.created_at) + 3 * HOUR).toISOString().slice(0, 10),
-    t.platform, t.topic, t.branch_id, status, status === 'OPEN' ? null : t.handled_by, status === 'OPEN' ? null : t.handled_at || now()];
+    t.platform === 'WEBSITE' ? 'OTHER' : t.platform, t.topic, t.branch_id, status, status === 'OPEN' ? null : t.handled_by, status === 'OPEN' ? null : t.handled_at || now()];
   if (t.comment_row_id) {
     db.prepare('UPDATE ig_comments SET post_url=?, author=?, comment_text=?, comment_day=?, channel=?, topic=?, branch_id=?, status=?, handled_by=?, handled_at=? WHERE id=?').run(...f, t.comment_row_id);
   } else {
@@ -262,6 +264,7 @@ function list(db, user, q = {}) {
 }
 /** How this conversation can be answered now, and until when. */
 function answerable(db, t, at = Date.now()) {
+  if (t.platform === 'WEBSITE') return { ok: false, why: 'WEBSITE' };
   if (t.kind === 'DM') {
     const until = t.last_in_at ? Date.parse(t.last_in_at) + WINDOW : 0;
     return until > at ? { ok: true, until: new Date(until).toISOString() } : { ok: false, why: 'WINDOW' };
@@ -279,7 +282,8 @@ function thread(db, user, id) {
   const messages = db.prepare(`SELECT m.id, m.direction, m.body, m.file_kind, m.file_ref, m.status, m.delivery, m.error, m.private_reply, m.by_ai, m.at, u.name by_name FROM social_messages m
     LEFT JOIN users u ON u.id=m.sent_by WHERE m.thread_id=? ORDER BY m.at DESC, m.id DESC LIMIT 200`).all(t.id).reverse().map(({ file_ref, ...m }) => ({ ...m, has_file: !!file_ref }));
   const place = t.place_id ? db.prepare('SELECT title FROM social_places WHERE id=?').get(t.place_id)?.title : null;
-  return { thread: { id: t.id, platform: t.platform, kind: t.kind, customer_name: t.customer_name || (t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null), phone: t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null,
+  return { thread: { id: t.id, platform: t.platform, kind: t.kind, customer_name: t.customer_name || (t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : null), phone: t.platform === 'WHATSAPP' ? maskPhone(t.customer_ref) : t.platform === 'WEBSITE' ? `+${t.customer_ref}` : null,
+    email: t.contact_email || null, about: t.contact_type || null,
     post_url: t.post_url, post_text: t.post_text, place, rating: t.rating, topic: t.topic, branch_id: t.branch_id, status: t.status, hidden: !!t.hidden, last_at: t.last_at,
     ai_state: t.ai_state, ai_draft: t.ai_draft, ai_reason: t.ai_reason, ai_hold: !!t.ai_hold, intake: intakeOf(t) }, messages, answer: answerable(db, t), ai_mode: modeOf(db, t), topics: IGM.TOPICS,
   branches: db.prepare('SELECT id, branch_name FROM branches WHERE active=1 ORDER BY branch_name').all() };
@@ -288,13 +292,15 @@ function update(db, user, id, b = {}) {
   must(user);
   db.tx(() => {
     const t = get(db, id), f = { status: t.status, topic: t.topic, branch_id: t.branch_id, ai_hold: t.ai_hold };
-    if (b.status != null) { if (!['OPEN', 'CLOSED'].includes(b.status)) throw bad('Choose a status'); f.status = b.status; }
+    if (b.status != null) { if (!['OPEN', 'CLOSED'].includes(b.status) && !(b.status === 'ANSWERED' && t.platform === 'WEBSITE')) throw bad('Choose a status'); f.status = b.status; }
     if (b.topic !== undefined) { if (b.topic && !IGM.TOPICS.includes(b.topic)) throw bad('Choose a topic'); f.topic = b.topic || t.topic; }
     if (b.branch_id !== undefined) { f.branch_id = b.branch_id === '' || b.branch_id == null ? null : S.id(b.branch_id, 'branch'); if (f.branch_id && !db.prepare('SELECT 1 FROM branches WHERE id=?').get(f.branch_id)) throw bad('Unknown branch'); }
     if (b.ai_hold != null) f.ai_hold = b.ai_hold ? 1 : 0;
     const done = f.status === 'CLOSED' && t.status !== 'CLOSED';
     db.prepare('UPDATE social_threads SET status=?, topic=?, branch_id=?, ai_hold=? WHERE id=?').run(f.status, f.topic, f.branch_id, done ? 0 : f.ai_hold, t.id);
     if (done) require('./socialknow').logDropped(db, t);
+    // called or e-mailed: said by the person who did it
+    if (f.status === 'ANSWERED' && t.status !== 'ANSWERED') db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, last_out_at=?, notified_at=NULL, unread=0 WHERE id=?').run(user.id, now(), now(), t.id);
     if (done) db.prepare('UPDATE social_threads SET handled_by=?, handled_at=?, ai_state=NULL, ai_draft=NULL, ai_reason=NULL, notified_at=NULL, unread=0, intake_asks=0, intake_note=NULL WHERE id=?').run(user.id, now(), t.id);
     // handed back to the AI while the customer is still waiting: it looks at the conversation again
     if (t.ai_hold && !f.ai_hold && f.status === 'OPEN' && modeOf(db, t) !== 'OFF') db.prepare("UPDATE social_threads SET ai_state='PENDING', ai_tries=0, ai_at=NULL WHERE id=?").run(t.id);
@@ -319,7 +325,9 @@ function checkText(t, text) {
  * Returns { ok, error }. What was tried is always kept in the conversation.
  */
 async function send(db, by, id, { text, isPrivate = false, onlyIf = null, keepOpen = false, handover = false } = {}, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
-  const t0 = get(db, id), body = checkText(isPrivate ? { ...t0, kind: 'DM' } : t0, text);
+  const t0 = get(db, id);
+  if (t0.platform === 'WEBSITE') throw conflict('This came from the website’s contact form. Answer the customer by phone or e-mail.');
+  const body = checkText(isPrivate ? { ...t0, kind: 'DM' } : t0, text);
   const acc = t0.account_id ? db.prepare('SELECT * FROM social_accounts WHERE id=?').get(t0.account_id) : null;
   let token = null;
   if (t0.platform !== 'WHATSAPP') {

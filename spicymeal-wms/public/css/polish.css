@@ -1,0 +1,91 @@
+/* SpicyMeal ERP — polish (v29.1): the same look, tuned for daily work.
+   Loaded after the other sheets. Nothing about the structure (launcher, top bar, tab row, no side bar) or the materials
+   (satin, onyx, crimson lacquer, gold as metal) changes. What changes is proportion and emphasis, so a person who uses the
+   system all day sees more of their work and less frame:
+     - the page head is lower (title 26 px, smaller jewel, less air under it), so a table starts higher on the screen;
+     - tables and tiles are a little denser (8 px rows, 26 px figures) and keep their light and hover;
+     - the launcher's stage and cards are shorter, so the applications are reached without scrolling;
+     - one crimson button per screen: a "Show" button inside a filter bar and the per-row buttons in a table are quiet
+       (white with a crimson edge), so the screen's one main action keeps the red;
+     - on a phone the page head drops its subtitle and refresh stamp, and the controls stay 40 px high.
+   Everything here works left-to-right and right-to-left (logical properties only). */
+
+:root { --cell-y: 8px; --cell-x: 12px; --main-pad: 24px; }
+@media (max-width: 1100px) { :root { --main-pad: 18px; } }
+@media (max-width: 860px) { :root { --main-pad: 14px; } }
+.main { padding-top: 22px; }
+@media (max-width: 860px) { .main { padding-top: 14px; } }
+
+/* ───────── page head ───────── */
+.page-head { align-items: center; margin-bottom: var(--sp-5); padding-bottom: 14px; }
+.page-head h1 { font-size: 26px; line-height: 1.15; }
+.page-head .sub { margin-top: 3px; font-size: var(--t-base); }
+.ph-t { min-height: 44px; padding-inline-start: 58px; }
+.gem.ph-gem { width: 44px; height: 44px; }
+.updated { font-size: var(--t-2xs); }
+@media (max-width: 860px) {
+  .page-head { margin-bottom: var(--sp-3); padding-bottom: 10px; }
+  .page-head h1 { font-size: 22px; }
+  .page-head .sub { display: none; }
+  .ph-t { min-height: 36px; padding-inline-start: 46px; }
+  .gem.ph-gem { width: 36px; height: 36px; }
+  .page-head > .row > .updated { display: none; }   /* the time of the last refresh is not worth a line on a phone */
+}
+
+/* ───────── cards, tiles ───────── */
+.card-h { min-height: 48px; padding: 10px 16px; }
+.card-b { padding: 14px 16px; }
+.tiles { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
+.tile { gap: 4px; padding: 14px 16px 13px; }
+.tile .v { font-size: 26px; }
+.tile .l { font-size: var(--t-xs); }
+.summary .v { font-size: var(--t-lg); }
+h2.sec { margin-top: var(--sp-6); }
+
+/* ───────── tables: denser, same light ───────── */
+.t th { padding: 9px var(--cell-x); font-size: var(--t-xs); }
+.t td { font-size: 13.5px; }
+.card.filters, .card-b.filters.card { padding: 10px 12px; }
+
+/* ───────── one crimson button per screen ─────────
+   A "Show" button in a filter bar and a button repeated on every row of a table keep their place but go quiet:
+   white, crimson words, a crimson edge. The main action in the page head and in the action bar keeps the lacquer. */
+.card.filters .btn.primary, .t .btn.primary, .card-h .btn.primary:not(:only-of-type) {
+  background: linear-gradient(180deg, #fff, #fff6f7); color: var(--accent-2); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-2)); box-shadow: var(--sh-xs); text-shadow: none; }
+.card.filters .btn.primary::before, .t .btn.primary::before, .card-h .btn.primary:not(:only-of-type)::before { content: none; }
+.card.filters .btn.primary:hover, .t .btn.primary:hover, .card-h .btn.primary:not(:only-of-type):hover { background: var(--accent-soft); border-color: var(--accent); box-shadow: var(--sh-sm); }
+.t .btn { height: var(--btn-h-sm); padding: 0 11px; font-size: 13px; }
+.t .btn.sm { height: 28px; }
+
+/* ───────── the launcher: shorter stage, shorter cards ───────── */
+.lx-hero { min-height: 220px; padding: clamp(22px, 3vw, 36px) clamp(22px, 4vw, 48px); gap: 20px 40px; }
+.lx-hi { font-size: clamp(26px, 2.8vw, 36px); }
+.lx-meta { margin-top: 8px; font-size: var(--t-base); }
+.lx-search { margin-top: 18px; width: min(460px, 100%); }
+.lx-search input { height: 44px; }
+.lx-medal { width: clamp(104px, 10vw, 132px); }
+.lx-body { gap: var(--sp-6); padding-top: 26px; }
+.lx-dock { margin-top: -50px; }
+.lx-grid { grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 14px; }
+.app-card { gap: 10px; min-height: 160px; padding: 16px 16px 12px; border-radius: 20px; }
+.app-ic { width: 48px; height: 48px; }
+.app-n { font-size: var(--t-md); }
+.app-d { font-size: var(--t-xs); }
+.app-f { min-height: 26px; padding-top: 8px; }
+.ff-l { min-height: 54px; }
+@media (max-width: 860px) {
+  .lx-hero { min-height: 0; padding: 18px 18px 20px; }
+  .lx-hi { font-size: 24px; }
+  .lx-medal { width: 72px; }
+  .lx-dock { margin-top: 0; }
+  .lx-body { padding-top: 16px; }
+}
+
+/* ───────── phones: the frame gives way to the work ───────── */
+@media (max-width: 860px) {
+  .card-h { padding: 10px 12px; }
+  .card-b { padding: 12px; }
+  .tiles { gap: 8px; }
+  .tile { padding: 12px 14px; }
+  .actionbar { padding: 8px 10px; }
+}

@@ -74,6 +74,64 @@ async function SmaOverview(main, _p, q) {
   smaFollow();
 }
 
+// ───────────────────────── New-order alert ─────────────────────────
+/* A sound and a strip under the top bar when a customer places an order. The Spicy Meal App screens ask every 20 seconds
+   (smaMark in app.js), also while the tab is in the background; an order counts as new when this browser has not seen it. */
+const smaNew = { known: null, list: [], ctx: null };
+const smaSoundOn = () => { try { return localStorage.getItem('sma-sound') !== 'off'; } catch { return true; } };
+const smaSoundButton = () => `<button class="btn" type="button" data-sma-sound aria-pressed="${smaSoundOn()}">${icon('bell')}<span>${smaSoundOn() ? 'New-order sound: on' : 'New-order sound: off'}</span></button>`;
+/** The orders of `newest` this browser has not seen, newest first; everything is seen from now on. The first list is only remembered. */
+function smaUnseen(newest) {
+  const first = !smaNew.known;
+  if (first) smaNew.known = new Set();
+  const fresh = newest.filter((o) => !smaNew.known.has(o.id));
+  for (const o of fresh) smaNew.known.add(o.id);
+  return first ? [] : fresh;
+}
+function smaNotice(newest) {
+  const fresh = Array.isArray(newest) ? smaUnseen(newest) : [];
+  if (!fresh.length) return;
+  smaNew.list = [...fresh, ...smaNew.list];
+  smaStrip();
+  if (smaSoundOn()) smaRing();
+}
+/** Three short double beeps. A browser that has not been clicked yet keeps sound locked: the strip still shows. */
+async function smaRing() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = smaNew.ctx || (smaNew.ctx = new Ctx());
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => { setTimeout(r, 500); })]);
+    if (ctx.state !== 'running') return;
+    for (let i = 0; i < 3; i++) {
+      const t = ctx.currentTime + i * 0.55, osc = ctx.createOscillator(), vol = ctx.createGain();
+      osc.connect(vol); vol.connect(ctx.destination);
+      osc.frequency.setValueAtTime(880, t); osc.frequency.setValueAtTime(1200, t + 0.12);
+      vol.gain.setValueAtTime(0.3, t); vol.gain.exponentialRampToValueAtTime(0.01, t + 0.42);
+      osc.start(t); osc.stop(t + 0.42);
+    }
+  } catch { /* no sound on this device: the strip is enough */ }
+}
+function smaStrip() {
+  $('#sma-new')?.remove();
+  const [o] = smaNew.list, n = smaNew.list.length;
+  if (!o || !$('.shell')) return;
+  const el = document.createElement('div');
+  el.id = 'sma-new'; el.className = 'sma-new no-print'; el.setAttribute('role', 'alert');
+  el.innerHTML = `${icon('bell')}<span class="grow">${n > 1 ? `<b><span data-noi18n>${smaN(n)}</span> <span>new app orders</span></b>` : `<b>New app order</b> <span data-noi18n>${esc(o.order_number || '')} · ${smaBranch(o)}</span>`}</span>
+    <a class="btn primary" href="${n > 1 ? '#/sma-orders' : `#/sma-orders/${esc(o.id)}`}">${n > 1 ? 'Show the orders' : 'Open the order'}</a><button class="btn" type="button" data-again>Play the sound again</button><button class="btn ghost" type="button" data-shut>Dismiss</button>`;
+  $('#nav').after(el);
+  const shut = () => { smaNew.list = []; el.remove(); };
+  $('a', el).onclick = shut; $('[data-shut]', el).onclick = shut;
+  $('[data-again]', el).onclick = () => smaRing();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sma-sound]');
+  if (!b) return;
+  try { localStorage.setItem('sma-sound', smaSoundOn() ? 'off' : 'on'); } catch { toast(tr('This browser does not keep the setting.'), true); }
+  b.outerHTML = smaSoundButton();
+  if (smaSoundOn()) smaRing(); // lets the person hear it, and unlocks sound in this browser
+});
+
 // ───────────────────────── Orders ─────────────────────────
 async function SmaOrders(main, _p, q) {
   const st = await smaReady(main, 'App Orders');
@@ -81,7 +139,7 @@ async function SmaOrders(main, _p, q) {
   const d = await GET('/api/sma/orders?' + qs({ status: q.status || '', branch: q.branch || '', type: q.type || '', date: q.date || '', q: q.q || '', page: q.page || '' }));
   const pages = Math.max(1, Math.ceil(d.total / d.page_size));
   const link = (page) => `#/sma-orders?${qs({ ...q, page: page || '' })}`;
-  main.innerHTML = head('App Orders', 'Orders placed in the customer app, newest first')
+  main.innerHTML = head('App Orders', 'Orders placed in the customer app, newest first', smaSoundButton())
     + `<form class="card card-b no-print filters" id="sma-f"><div class="form-grid">
       <label class="f">Search<input class="input" type="search" name="q" dir="auto" value="${esc(q.q || '')}" placeholder="Order number, name or phone"></label>
       <label class="f">Status<select class="input" name="status"><option value="">All</option>${opt('active', tr('Open (not delivered or cancelled)'), q.status)}${Object.entries(SMA_STATUS).map(([k, l]) => opt(k, tr(l), q.status)).join('')}</select></label>
@@ -129,26 +187,27 @@ async function smaPayAttention(main, st) {
 async function SmaOrder(main, p) {
   const st = await smaReady(main, 'App Order');
   if (!st) return;
-  const { order: o, items } = await GET(`/api/sma/orders/${encodeURIComponent(p.id)}`);
+  const { order: o, items, payment } = await GET(`/api/sma/orders/${encodeURIComponent(p.id)}`);
   const addr = o.address_snapshot || null;
   const line = (l, v) => `<tr><td colspan="3">${l}</td><td class="num">${smaSar(v)}</td></tr>`;
   main.innerHTML = head(`<span data-noi18n>${esc(o.order_number || '')}</span>`, `${smaStatus(o.status)} · ${esc(SMA_TYPE[o.order_type] || '')} · <span data-noi18n>${smaBranch(o)} · ${smaTime(o.created_at)}</span>`, '<a class="btn" href="#/sma-orders">All orders</a>')
     + `<div class="grid2">
       <div class="card"><div class="card-h"><h2>Customer</h2></div><div class="card-b" data-noi18n><div dir="auto"><b>${esc(o.customer_name || '—')}</b></div><div dir="ltr">${esc(o.customer_phone || '')}</div>
-        ${addr ? `<div class="muted" dir="auto">${esc([addr.label, addr.street, addr.district, addr.city, addr.landmark].filter(Boolean).join(' · '))}</div>` : ''}
-        ${o.notes ? `<p dir="auto">${esc(o.notes)}</p>` : ''}</div></div>
+        ${o.notes ? `<p dir="auto">${esc(o.notes)}</p>` : ''}</div>${addr ? smaAddress(addr) : ''}</div>
       <div class="card"><div class="card-h"><h2>Payment and POS</h2></div><div class="card-b"><table class="t"><tbody>
         <tr><td>Payment</td><td>${esc(o.payment_method === 'cash' ? 'Cash' : 'Card (online)')} ${o.payment_status === 'paid' ? '<span class="badge b-RECEIVED">Paid</span>' : '<span class="badge b-DRAFT">Not paid</span>'}</td></tr>
         ${o.paid_at ? `<tr><td>Paid at</td><td data-noi18n>${smaTime(o.paid_at)}</td></tr>` : ''}
+        ${payment ? smaPayRows(payment) : ''}
         ${o.refund_state ? `<tr><td>Refund</td><td data-noi18n>${esc(o.refund_state)}</td></tr>` : ''}
         <tr><td>POS (LazyWait)</td><td data-noi18n>${esc(o.lazywait_sync_state || o.sync_status || '—')}${o.lazywait_order_number ? ` · #${esc(o.lazywait_order_number)}` : ''}</td></tr>
         ${o.sync_last_error ? `<tr><td>Last POS error</td><td data-noi18n>${esc(o.sync_last_error)}</td></tr>` : ''}
         ${o.coupon_code ? `<tr><td>Promo code</td><td data-noi18n>${esc(o.coupon_code)}</td></tr>` : ''}
         ${o.loyalty_points_earned || o.loyalty_points_redeemed ? `<tr><td>Loyalty points</td><td><span>Earned</span> <span data-noi18n>${smaN(o.loyalty_points_earned)}</span> · <span>Used</span> <span data-noi18n>${smaN(o.loyalty_points_redeemed)}</span></td></tr>` : ''}
-      </tbody></table></div></div></div>
+      </tbody></table>${st.can_edit && payment?.provider === 'moyasar' && o.payment_status !== 'paid' ? `<div class="row no-print" style="margin-top:12px"><button class="btn" data-pay-check>Check with Moyasar</button></div>
+        <p class="muted no-print">Asks Moyasar whether this payment went through. If it did, the app marks the order paid.</p>` : ''}</div></div></div>
     ${smaOrderActions(o, st)}
     <div class="card"><div class="card-h"><h2>Items</h2></div><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price (SAR)</th><th class="num">Total (SAR)</th></tr></thead><tbody>
-      ${items.map((i) => `<tr><td data-noi18n dir="auto">${esc((LANG === 'ar' && i.name_ar) || i.name_en)}${i.variant_name_en ? ` · ${esc((LANG === 'ar' && i.variant_name_ar) || i.variant_name_en)}` : ''}${i.note ? `<div class="muted">${esc(i.note)}</div>` : ''}</td>
+      ${items.map((i) => `<tr><td data-noi18n dir="auto">${esc((LANG === 'ar' && i.name_ar) || i.name_en)}${i.variant_name_en ? ` · ${esc((LANG === 'ar' && i.variant_name_ar) || i.variant_name_en)}` : ''}${i.addons.map((a) => `<div class="muted">+ ${smaName(a)}${+a.price ? ` · ${smaSar(a.price)}` : ''}</div>`).join('')}${i.note ? `<div class="muted">${esc(i.note)}</div>` : ''}</td>
         <td class="num">${smaN(i.quantity)}</td><td class="num">${smaSar(i.unit_price)}</td><td class="num">${smaSar(i.line_total)}</td></tr>`).join('')}</tbody>
       <tfoot>${line('Subtotal', o.subtotal)}${+o.delivery_fee ? line('Delivery fee', o.delivery_fee) : ''}${+o.discount_amount ? line('Discount', -o.discount_amount) : ''}${+o.loyalty_discount_amount ? line('Points discount', -o.loyalty_discount_amount) : ''}${+o.comp_discount_amount ? line('Comped', -o.comp_discount_amount) : ''}${line('VAT', o.vat_amount)}<tr><td colspan="3"><b>Total</b></td><td class="num"><b>${smaSar(o.total)}</b></td></tr></tfoot></table></div></div>`;
   const again = () => SmaOrder(main, p);
@@ -165,6 +224,12 @@ async function SmaOrder(main, p) {
       toast(tr('Order updated in the app')); again();
     });
   }
+  const check = $('[data-pay-check]', main);
+  if (check) check.onclick = () => busy(check, async () => {
+    const r = await api('POST', `/api/sma/orders/${encodeURIComponent(o.id)}/payment-check`);
+    toast(r.message || tr(SMA_PAY_CHECK[r.status] || SMA_PAY_CHECK.error), !['paid', 'pending', 'initiated', 'authorized'].includes(r.status));
+    again();
+  });
   const retry = $('[data-pos-retry]', main);
   if (retry) retry.onclick = () => busy(retry, async () => {
     if (!await modal({ title: tr('Send this order to the POS again?'), body: `<p>${esc(tr('The kitchen gets a new ticket if the POS accepts it.'))}</p>`, ok: 'Send again' })) return;
@@ -176,6 +241,27 @@ async function SmaOrder(main, p) {
     if (!n) return;
     await api('POST', `/api/sma/orders/${encodeURIComponent(o.id)}/pos-handled`, { note: n }); toast(tr('Marked as handled')); again();
   });
+}
+/** Where a delivery goes: the address the customer chose, as it was when they ordered. */
+function smaAddress(a) {
+  const words = [...new Set([a.label, a.description].map((x) => String(x || '').trim()).filter(Boolean))];
+  const lat = Number(a.latitude), lng = Number(a.longitude);
+  return `<div class="card-b"><b>Delivery address</b>${words.map((w) => `<div dir="auto" data-noi18n>${esc(w)}</div>`).join('')}
+    ${a.national_short_address ? `<div><span class="muted">National short address</span> <b dir="ltr" data-noi18n>${esc(a.national_short_address)}</b></div>` : ''}
+    ${a.latitude != null && a.longitude != null && (lat || lng) ? `<div><a href="https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}" target="_blank" rel="noopener">Open the location on a map</a></div>` : ''}</div>`;
+}
+const SMA_PAY_STATE = { initiated: 'Started, not paid', pending: 'Waiting', authorized: 'Held on the card, not taken yet', paid: 'Paid', captured: 'Paid', failed: 'Failed', cancelled: 'Cancelled', expired: 'Expired', refunded: 'Refunded' };
+const SMA_PAY_CHECK = { paid: 'Moyasar says it is paid. The app marked the order paid.', pending: 'Moyasar has no finished payment for this order yet.', initiated: 'Moyasar has no finished payment for this order yet.',
+  authorized: 'The amount is held on the card but not taken yet.', failed: 'Moyasar says the payment failed.', refunded: 'Moyasar says this payment was refunded.', unavailable: 'Moyasar could not be reached. Try again in a minute.', error: 'The app could not check this payment. Try again in a minute.' };
+/** The latest card payment attempt of an order. */
+function smaPayRows(p) {
+  const row = (l, v) => `<tr><td>${l}</td><td data-noi18n dir="auto">${v}</td></tr>`;
+  const card = [p.card_scheme, p.card_last_four ? `•••• ${p.card_last_four}` : ''].filter(Boolean).join(' ');
+  return `<tr><td>Card payment</td><td>${esc(SMA_PAY_STATE[p.status] || p.status || '—')}${p.mode === 'test' ? ' <span class="badge b-REJECTED">Test payment, no real money</span>' : ''}</td></tr>`
+    + (card ? row('Card', `<span dir="ltr">${esc(card)}</span>`) : '')
+    + (p.provider_ref ? row('Payment number', `<span dir="ltr" style="overflow-wrap:anywhere">${esc(p.provider_ref)}</span>`) : '')
+    + (p.failure_message_safe ? row('Why it failed', esc(p.failure_message_safe)) : '')
+    + (p.last_verified_at ? row('Last checked', smaTime(p.last_verified_at)) : '');
 }
 /** The buttons that change an order: the next statuses the app allows, and the POS fixes. */
 function smaOrderActions(o, st) {
@@ -420,7 +506,7 @@ async function SmaBranches(main) {
   const st = await smaReady(main, 'App Branches');
   if (!st) return;
   const [rows, rq] = await Promise.all([GET('/api/sma/branches'), GET('/api/sma/delivery-requests').catch(() => null)]);
-  main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time')
+  main.innerHTML = head('App Branches', 'Each branch in the customer app: open for pickup and delivery, fees and delivery time', '<a class="btn" href="#/sma-map">Delivery map</a>')
     + (rq ? smaRequestsCard(rq, rows, st.can_edit) : '')
     + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Branch</th><th>Shown</th><th>Pickup</th><th>Delivery</th><th class="num">Delivery fee</th><th class="num">Minimum order</th><th class="num">Delivery minutes</th><th>Phone</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
       ${rows.map((b) => `<tr><td data-noi18n dir="auto"><a href="#/sma-branches/${esc(b.id)}"><b>${smaName(b)}</b></a><div class="muted">${esc((LANG === 'ar' && b.address_ar) || b.address_en || '')}</div></td><td>${smaYes(b.is_active)}</td><td>${smaYes(b.pickup_enabled)}</td>
@@ -505,7 +591,7 @@ async function SmaCoupons(main) {
   main.innerHTML = head('App Promo Codes', 'Codes customers can enter at checkout, and how often each was used', st.can_edit ? '<button class="btn primary" data-add>Add a promo code</button>' : '')
     + (st.can_edit ? '' : smaNoEdit)
     + `<div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Code</th><th>Discount</th><th class="num">Minimum order</th><th class="num">Most off</th><th>Valid</th><th class="num">Used</th><th>Now</th>${st.can_edit ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
-      ${rows.map((c) => `<tr><td data-noi18n><b>${esc(c.code)}</b></td><td data-noi18n>${c.type === 'percentage' ? `${smaN(c.value)}%` : `${smaSar(c.value)} SAR`}</td>
+      ${rows.map((c) => `<tr><td><b data-noi18n>${esc(c.code)}</b>${c.first_order_only ? '<div><span class="badge b-SUBMITTED">First-order gift</span></div>' : ''}</td><td data-noi18n>${c.type === 'percentage' ? `${smaN(c.value)}%` : `${smaSar(c.value)} SAR`}</td>
         <td class="num">${c.min_order_amount != null ? smaSar(c.min_order_amount) : '—'}</td><td class="num">${c.max_discount_amount != null ? smaSar(c.max_discount_amount) : '—'}</td>
         <td class="nowrap" data-noi18n>${smaWhen(c.starts_at, c.ends_at)}</td>
         <td class="num" data-noi18n>${smaN(c.usage_count)}${c.usage_limit ? ` / ${smaN(c.usage_limit)}` : ''}</td><td>${smaCouponState(c)}</td>
@@ -530,9 +616,11 @@ async function smaCouponForm(c, done) {
       ${smaField('Discount (percent or SAR)', 'value', c?.value, 'required inputmode="decimal"')}${smaField('Minimum order (SAR)', 'min_order_amount', c ? c.min_order_amount : 0, 'inputmode="decimal"')}
       ${smaField('Most off (SAR, percentage codes, empty: no limit)', 'max_discount_amount', c?.max_discount_amount, 'inputmode="decimal"')}${smaField('Times it can be used (empty: no limit)', 'usage_limit', c?.usage_limit, 'inputmode="numeric"')}
       ${smaField('Starts (Riyadh time, empty: now)', 'starts_at', smaLocal(c?.starts_at), 'type="datetime-local"')}${smaField('Ends (Riyadh time, empty: never)', 'ends_at', smaLocal(c?.ends_at), 'type="datetime-local"')}</div>
-      ${smaCheck('Switched on', 'is_active', c ? c.is_active : true)}
+      <div class="row" style="gap:18px;flex-wrap:wrap">${smaCheck('Switched on', 'is_active', c ? c.is_active : true)}${smaCheck('First-order gift', 'first_order_only', c?.first_order_only)}</div>
+      <p class="muted" data-gift ${c?.first_order_only ? '' : 'hidden'}>The app applies it by itself for a customer who has never ordered, once per phone number. It starts as soon as the code is saved and switched on.</p>
       <p class="muted">A code with no end, no usage limit, or a percentage with no most-off amount has no limit on what it can cost. Set at least one.</p>
       ${c && c.usage_count ? `<p class="muted">${esc(tr('Already used'))}: ${smaN(c.usage_count)}. ${esc(tr('The code itself cannot be changed any more.'))}</p>` : ''}`,
+    onOpen: (f) => { const g = $('[name=first_order_only]', f); g.onchange = () => { $('[data-gift]', f).hidden = !g.checked; }; },
     onOk: async (form) => { const v = smaValues(form); await (c ? api('PUT', `/api/sma/coupons/${c.id}`, v) : api('POST', '/api/sma/coupons', v)); return true; } });
   if (saved === true) { toast(tr('Saved in the app')); done(); }
 }
@@ -825,7 +913,7 @@ async function SmaBranch(main, p) {
   const b = d.branch, ed = st.can_edit, dis = ed ? '' : 'disabled', bid = encodeURIComponent(b.id);
   const reload = () => SmaBranch(main, p);
   const f = (label, name, v, extra = '') => smaField(label, name, v, `${extra} ${dis}`);
-  main.innerHTML = head(`<span data-noi18n dir="auto">${esc(smaName(b))}</span>`, 'A branch in the customer app: details, opening hours, delivery areas and delivery zone', '<a class="btn" href="#/sma-branches">All branches</a>')
+  main.innerHTML = head(`<span data-noi18n dir="auto">${esc(smaName(b))}</span>`, 'A branch in the customer app: details, opening hours and delivery zone', '<a class="btn" href="#/sma-branches">All branches</a>')
     + (ed ? '' : smaNoEdit)
     + `<form class="card card-b" id="sma-br-f"><h2>Details</h2>
       <div class="form-grid">${f('Name (English)', 'name_en', b.name_en, 'required maxlength="120" dir="ltr"')}${f('Name (Arabic)', 'name_ar', b.name_ar, 'required maxlength="120" dir="rtl"')}
@@ -841,26 +929,22 @@ async function SmaBranch(main, p) {
       <div class="tbl-wrap"><table class="t"><thead><tr><th>Day</th><th>Closed</th><th>Opens</th><th>Closes</th></tr></thead><tbody>
       ${d.hours.map((h) => `<tr data-day="${h.day_of_week}"><td>${esc(tr(SMA_DAYS[h.day_of_week]))}</td><td><input type="checkbox" name="closed" ${h.is_closed ? 'checked' : ''} ${dis}></td>
         <td><input class="input" type="time" name="opens" value="${esc(h.opens_at || '')}" ${dis}></td><td><input class="input" type="time" name="closes" value="${esc(h.closes_at || '')}" ${dis}></td></tr>`).join('')}</tbody></table></div>
-      <p class="muted">Customers see these hours. A closing time before the opening time runs past midnight. They do not open or close ordering: "Shown in the app" does that.</p>
+      <p class="muted">The branch opens and closes by itself at these times. If you close it yourself ("Shown in the app" above), it stays closed until you open it. A closing time before the opening time runs past midnight.</p>
       ${ed ? '<div class="row"><button class="btn primary" type="submit">Save the hours</button></div>' : ''}</form>
-    <div class="card"><div class="card-h"><h2>Delivery areas</h2>${ed ? '<button class="btn" data-addarea>Add an area</button>' : ''}</div>
-      <div class="tbl-wrap"><table class="t"><thead><tr><th>Position</th><th>Area (Arabic)</th><th>Area (English)</th>${ed ? '<th class="no-print"></th>' : ''}</tr></thead><tbody>
-      ${d.areas.map((a, i) => `<tr><td class="nowrap">${ed ? `<button class="btn sm" data-up="${esc(a.id)}" ${i ? '' : 'disabled'} aria-label="${esc(tr('Move up'))}">↑</button> <button class="btn sm" data-down="${esc(a.id)}" ${i + 1 < d.areas.length ? '' : 'disabled'} aria-label="${esc(tr('Move down'))}">↓</button>` : `<span data-noi18n>${i + 1}</span>`}</td>
-        <td dir="rtl" data-noi18n>${esc(a.name_ar)}</td><td dir="ltr" data-noi18n>${esc(a.name_en || '')}</td>
-        ${ed ? `<td class="no-print nowrap"><button class="btn sm" data-ren="${esc(a.id)}">Rename</button> <button class="btn sm danger" data-delarea="${esc(a.id)}">Delete</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="4" class="muted">No delivery areas.</td></tr>'}</tbody></table></div>
-      <p class="muted" style="padding:8px 12px">The neighbourhoods customers choose from when they order delivery from this branch, in this order.</p></div>
     <div class="card card-b"><h2>Delivery zone</h2>
       ${d.zone ? `<p><span>A zone is set</span>: <b data-noi18n>${smaN(d.zone.points)}</b> <span>corners</span> · <span>last changed</span> <span data-noi18n>${smaTime(d.zone.updated_at)}</span>${d.zone.name ? ` · <span data-noi18n dir="auto">${esc(d.zone.name)}</span>` : ''}</p>` : '<p><b>No zone is set.</b></p>'}
-      <p class="muted">The area on the map this branch delivers to. To change it, draw the area at geojson.io (or any map tool), save it as a GeoJSON file, and upload it here.</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap">${d.zone ? '<button class="btn" data-dlzone>Download the zone</button>' : ''}
-        ${ed ? `<label class="btn">${icon('plus')}<span>Upload a zone file</span><input type="file" accept=".geojson,.json,application/geo+json,application/json" data-zonefile hidden></label>${d.zone ? ' <button class="btn danger" data-clrzone>Remove the zone</button>' : ''}` : ''}</div></div>`
+      <p class="muted">The area on the map this branch delivers to. Without one the app refuses every delivery order from this branch.</p>
+      <div class="row"><a class="btn" href="#/sma-map?branch=${bid}">Open on the delivery map</a></div></div>`
     + (refs ? smaRefsCard(refs, ed) : '');
   const form = $('#sma-br-f', main);
   if (!ed) for (const c of $$('input[type=checkbox]', form)) c.disabled = true;
-  form.onsubmit = (e) => { e.preventDefault(); busy($('[type=submit]', form), async () => { await api('PUT', `/api/sma/branches/${bid}`, smaValues(form)); toast(tr('Saved in the app')); reload(); }); };
+  form.onsubmit = (e) => { e.preventDefault(); busy($('[type=submit]', form), async () => { 
+    const v = smaValues(form);
+    for (const k of ['is_active', 'pickup_enabled', 'delivery_enabled']) if (v[k] === !!b[k]) delete v[k]; // the app moves these by itself: only a tick this person moved is sent
+    await api('PUT', `/api/sma/branches/${bid}`, v); toast(tr('Saved in the app')); reload(); }); };
   const delbr = $('[data-delbr]', main);
   if (delbr) delbr.onclick = async () => {
-    if (!await modal({ title: tr('Delete this branch?'), body: `<p>${esc(tr('Only a branch with no orders can be deleted. Its hours, areas and zone are deleted with it. To hide a branch, untick "Shown in the app" instead.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
+    if (!await modal({ title: tr('Delete this branch?'), body: `<p>${esc(tr('Only a branch with no orders can be deleted. Its hours and zone are deleted with it. To hide a branch, untick "Shown in the app" instead.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
     await busy(delbr, async () => { await api('DELETE', `/api/sma/branches/${bid}`); toast(tr('Deleted in the app')); location.hash = '#/sma-branches'; });
   };
   const hours = $('#sma-hours-f', main);
@@ -868,41 +952,6 @@ async function SmaBranch(main, p) {
     e.preventDefault();
     const days = $$('tr[data-day]', hours).map((r) => ({ day_of_week: +r.dataset.day, is_closed: $('[name=closed]', r).checked, opens_at: $('[name=opens]', r).value, closes_at: $('[name=closes]', r).value }));
     busy($('[type=submit]', hours), async () => { await api('PUT', `/api/sma/branches/${bid}/hours`, { days }); toast(tr('Saved in the app')); reload(); });
-  };
-  const areaForm = (a) => dialog({ title: a ? 'Rename the area' : 'Add an area', ok: 'Save',
-    body: `${smaField('Area (Arabic)', 'name_ar', a?.name_ar, 'required maxlength="120" dir="rtl"')}${smaField('Area (English, optional)', 'name_en', a?.name_en, 'maxlength="120" dir="ltr"')}`,
-    onOk: async (fm) => { const v = smaValues(fm); await (a ? api('PUT', `/api/sma/areas/${a.id}`, v) : api('POST', `/api/sma/branches/${bid}/areas`, v)); return true; } }).then((ok) => { if (ok === true) { toast(tr('Saved in the app')); reload(); } });
-  const add = $('[data-addarea]', main);
-  if (add) add.onclick = () => areaForm(null);
-  for (const x of $$('[data-ren]', main)) x.onclick = () => areaForm(d.areas.find((a) => a.id === x.dataset.ren));
-  for (const [sel, dir] of [['up', 'up'], ['down', 'down']]) {
-    for (const x of $$(`[data-${sel}]`, main)) x.onclick = () => busy(x, async () => { await api('POST', `/api/sma/areas/${x.dataset[sel]}/move`, { dir }); reload(); });
-  }
-  for (const x of $$('[data-delarea]', main)) {
-    x.onclick = async () => {
-      if (!await modal({ title: tr('Delete this area?'), body: `<p>${esc(tr('Customers can no longer choose it for delivery from this branch.'))}</p>`, ok: 'Delete', okClass: 'danger' })) return;
-      await busy(x, async () => { await api('DELETE', `/api/sma/areas/${x.dataset.delarea}`); toast(tr('Deleted in the app')); reload(); });
-    };
-  }
-  const dl = $('[data-dlzone]', main);
-  if (dl) dl.onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: 'Feature', properties: { branch: b.name_en }, geometry: d.zone.zone_geojson })], { type: 'application/geo+json' }));
-    a.download = `zone-${(b.name_en || 'branch').replace(/[^\w-]+/g, '-')}.geojson`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  const file = $('[data-zonefile]', main);
-  if (file) file.onchange = async () => {
-    const fl = file.files[0]; file.value = '';
-    if (!fl) return;
-    if (fl.size > 300 * 1024) { toast(tr('The zone file is too large'), 'err'); return; }
-    const txt = await fl.text();
-    if (!await modal({ title: tr('Replace the delivery zone?'), body: `<p>${esc(tr('Customers outside the new area can no longer order delivery from this branch.'))}</p><p class="muted" data-noi18n>${esc(fl.name)}</p>`, ok: 'Replace the zone', okClass: 'danger' })) return;
-    try { const r = await api('PUT', `/api/sma/branches/${bid}/zone`, { geojson: txt }); toast(`${tr('Zone saved in the app')}: ${r.points}`); reload(); } catch (e) { toast(e.message, 'err'); }
-  };
-  const clr = $('[data-clrzone]', main);
-  if (clr) clr.onclick = async () => {
-    if (!await modal({ title: tr('Remove the delivery zone?'), body: `<p>${esc(tr('Without a zone the app refuses every delivery order from this branch. Pickup is not affected.'))}</p>`, ok: 'Remove the zone', okClass: 'danger' })) return;
-    await busy(clr, async () => { await api('DELETE', `/api/sma/branches/${bid}/zone`); toast(tr('Saved in the app')); reload(); });
   };
   if (refs) smaRefsWire(main, refs, bid, reload);
 }

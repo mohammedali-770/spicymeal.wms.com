@@ -7,7 +7,7 @@ export const SMA_SEE = ['ADMIN'];
 export type SmaTab = 'overview' | 'orders' | 'menu' | 'pos' | 'branches' | 'report' | 'coupons' | 'comps' | 'banners' | 'push' | 'loyalty' | 'staff' | 'health' | 'settings' | 'payment' | 'messages' | 'legal';
 export const SMA_TABS: [SmaTab, string][] = [['overview', 'Overview'], ['orders', 'Orders'], ['menu', 'Menu'], ['pos', 'POS link'], ['branches', 'Branches'],
   ['report', 'Sales report'], ['coupons', 'Promo codes'], ['comps', 'Comped customers'], ['banners', 'Banners'], ['push', 'Notifications'], ['loyalty', 'Loyalty'], ['staff', 'Staff'], ['health', 'Health'], ['settings', 'Settings'], ['payment', 'Card payment'], ['messages', 'Messages'], ['legal', 'Legal pages']];
-const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches',
+const PAGE_TAB: Record<string, SmaTab> = { '#/sma': 'overview', '#/sma-orders': 'orders', '#/sma-menu': 'menu', '#/sma-pos': 'pos', '#/sma-branches': 'branches', '#/sma-map': 'branches', // the map is drawn on the website; the phone opens the branches
   '#/sma-reports': 'report', '#/sma-coupons': 'coupons', '#/sma-comps': 'comps', '#/sma-banners': 'banners', '#/sma-push': 'push', '#/sma-loyalty': 'loyalty', '#/sma-staff': 'staff', '#/sma-health': 'health', '#/sma-settings': 'settings', '#/sma-payment': 'payment', '#/sma-messages': 'messages', '#/sma-legal': 'legal' };
 
 export const SMA_STATUS: Record<string, string> = { received: 'Received', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' };

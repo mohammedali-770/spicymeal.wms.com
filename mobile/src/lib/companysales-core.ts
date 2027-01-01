@@ -44,6 +44,7 @@ export interface Company { company_name?: string | null; company_name_ar?: strin
 export interface Lead extends Omit<LeadRow, 'quote'> {
   contact_name: string | null; phone: string | null; email: string | null; source: string | null; customer_id: number | null; customer_name: string | null; created_at: string; created_by_name?: string | null; owner_active?: number; company_info: Company;
   quotes: Quote[]; notes: { id: number; kind: string; text: string; at: string; by_name: string }[]; owners?: Person[]; customers?: Person[];
+  zatca?: 'off' | 'test' | 'real'; // 'real': ZATCA accepts the invoice from here, so no number is typed
   can: { edit: boolean; note: boolean; quote: boolean; lose: boolean; reopen: boolean; decide: boolean; send: boolean; accept: boolean; customer: boolean; invoice: boolean; sale: boolean; unaccept: boolean; open_invoice: boolean; open_sale: boolean };
 }
 export interface MenuMeal { menu_item_id: string; size_key: string; category: string | null; name: string; name_ar: string | null; price_h: number | null }
@@ -92,7 +93,7 @@ export function readQuote(lines: QuoteDraft[], kind: Kind, o: Pick<QuoteOptions,
     if (problem) { bad++; state.push({ problem, amount: null, list: own }); continue; }
     if (known) seen.add(l.item);
     const amount = q * price!;
-    sub += amount; vat += Math.round((amount * o.vat_rate_bp) / 10000); special ||= price !== own;
+    sub += amount; vat = Math.round((sub * o.vat_rate_bp) / 10000); special ||= price !== own;
     const cut = l.item.lastIndexOf('/');
     out.push({ quantity: q, unit_price: typed === null ? null : (typed / 100).toFixed(2),
       ...(kind === 'GOODS' ? { item_id: Number(l.item) } : other ? { name: l.name.trim() } : { menu_item_id: l.item.slice(0, cut), size_key: l.item.slice(cut + 1) }) });

@@ -9,17 +9,22 @@
 const F_ACCOUNTING = ['books', 'balance-sheet', 'profit-loss', 'cash-flow', 'trial-balance', 'gl-account', 'gl-journal', 'gl-entry', 'journals', 'chart', 'gl-mappings',
   'books-check', 'petty', 'receivables', 'customers/:id', 'cust-invoices', 'fixed-assets', 'vat', 'profit-plan', 'branch-results', 'parties', 'party', 'report', 'orders/:id',
   'summary', 'statement', 'stock-value', 'costs', 'food-cost', 'invoices', 'statement-check', 'yield', 'scorecard', 'periods', 'audit', 'settings', 'losses', 'branch-stock',
-  'recipes', 'yield-check', 'maint-bills', 'maintenance/:id', 'supplier-accounts', 'asset-register', 'assets/:id'];
+  'recipes', 'yield-check', 'maint-bills', 'maintenance/:id', 'supplier-accounts', 'asset-register', 'assets/:id', 'direct-sales', 'company-sales', 'selling-prices',
+  'branch-invoices', 'staff-claims', 'opening-balances', 'suppliers-import', 'po'];
 const F_PAYMENTS = ['requests', 'supplier-accounts', 'payables', 'recurring', 'due-payments', 'change-requests', 'bank', 'bank-book', 'pay-dashboard', 'pay-reports', 'pay-calendar',
-  'pay-alerts', 'cost-centers', 'budgets', 'expense-categories', 'invoices'];
+  'pay-alerts', 'cost-centers', 'budgets', 'expense-categories', 'invoices', 'branch-invoices', 'staff-claims'];
+const F_MONEY_IN = ['money-received', 'locate'];
 const FEATURE_UI = () => ({
   po_approve: { keys: ['po'] }, po_view: { keys: ['po'] }, payments_owner: { keys: ['requests'] },
-  finance_cfo: { keys: [...F_ACCOUNTING, ...F_PAYMENTS, 'dashboard'] }, accounting: { keys: F_ACCOUNTING }, payments: { keys: F_PAYMENTS },
-  tills: { keys: ['lazywait', 'cash'] }, pos_office: { keys: ['pos'] }, reports: { keys: ['dashboard', 'scorecard'] }, sales_intel: { keys: ['sales-intel'] },
-  delivery_drivers: { keys: ['delivery-drivers'] }, customers: { keys: ['customers'] }, instagram: { keys: ['instagram'] }, menu_screens: { keys: ['menu-screens'] },
+  finance_cfo: { keys: [...F_ACCOUNTING, ...F_PAYMENTS, ...F_MONEY_IN, 'dashboard'], fees: true }, accounting: { keys: F_ACCOUNTING, fees: true }, payments: { keys: F_PAYMENTS },
+  tills: { keys: ['lazywait', 'cash', 'till-watch'] }, money_in: { keys: F_MONEY_IN }, pos_office: { keys: ['pos'] }, reports: { keys: ['dashboard', 'scorecard', 'report-mail'] }, ai_brief: { keys: ['brief', 'ask'] },
+  menu_recipes: { keys: ['recipes', 'selling-prices'] }, checklists: { keys: ['checklists'] }, sales_intel: { keys: ['sales-intel'] },
+  delivery_drivers: { keys: ['delivery-drivers'] }, customers: { keys: ['customers'] }, instagram: { keys: ['instagram', 'social'] },
+  loyalty_cards: { keys: ['loyalty-cards'] }, customer_inbox: { keys: ['social'] }, company_sales: { keys: ['company-sales'] }, price_check: { keys: ['price-check'] },
+  call_centre: { keys: ['calls'] }, menu_screens: { keys: ['menu-screens'] },
   supplier_quotes: { keys: ['quotes', 'item-suppliers'] }, gr: { gr: true },
   staff_scheduling: { keys: ['staff'] }, maintenance: { keys: ['jobs', 'schedules', 'documents', 'assets', 'asset-labels', 'technicians', 'maint-costs', 'maintenance'] },
-  spicy_app: { keys: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners'] }, items: { keys: ['items'] }, branches: { keys: ['branches'] },
+  spicy_app: { keys: ['sma', 'sma-orders', 'sma-menu', 'sma-branches', 'sma-map', 'sma-reports', 'sma-coupons', 'sma-comps', 'sma-banners', 'sma-push', 'sma-loyalty', 'sma-health', 'sma-legal'] }, items: { keys: ['items'] }, branches: { keys: ['branches'] },
   cash_collection: { routes: { cash: CashCollect }, nav: [['#/cash', 'Cash Collection', 'money']] },
   hr: { hr: true },
 });
@@ -33,8 +38,9 @@ function featureParts(me, f) {
   if (ui.gr) { const as = { ...me, role: f.as }; const { home, ...routes } = grRoutes(as); return { routes, nav: grNav(as) }; }
   if (ui.routes) return ui;
   const table = ROUTES[f.as] || {};
-  return { routes: Object.fromEntries(Object.entries(table).filter(([k]) => fkeyHas(ui.keys, k))),
-    nav: (NAV[f.as] || []).filter((n) => ui.keys.includes(n[0].slice(2))) };
+  const fees = ui.fees ? { ...me, role: f.as } : null; // accounts and the CFO see the government fees only
+  return { routes: { ...Object.fromEntries(Object.entries(table).filter(([k]) => fkeyHas(ui.keys, k))), ...(fees ? { 'gr/fees': grRoutes(fees)['gr/fees'] } : {}) },
+    nav: [...(NAV[f.as] || []).filter((n) => ui.keys.includes(n[0].slice(2))), ...(fees ? grNav(fees) : [])] };
 }
 /** The screens given by features. Each one opens as the feature's role would see it: the buttons and checks
     on the screen follow that role while it is open (the router puts the person's own role back on every move). */
@@ -55,10 +61,16 @@ function featureNav(me, have) {
   return out;
 }
 
+/** Every screen a person can open: their own role's, plus what the permissions tree gives them. */
+function screensOf(me) {
+  me = me.real || me;
+  return { ...featureRoutes(me), ...ROUTES[me.role], ...hrRoutes(me), ...grRoutes(me) };
+}
+
 const ptName = (n) => (LANG === 'ar' && n.name_ar ? n.name_ar : n.name);
 const ptFeature = (d, key) => { const f = d.features.find((x) => x.key === key); return f ? (LANG === 'ar' ? f.ar : f.en) : ''; };
-/** What to know before giving a feature: administrator level (the authenticator code) and what it opens. */
-const ptWarn = (d, key) => { const f = d.features.find((x) => x.key === key); return f ? [f.admin_level ? 'Administrator level: their login needs the authenticator code.' : '', f.warning || ''].filter(Boolean) : []; };
+/** What to know before giving a feature: whether their login needs the authenticator code and what it opens. */
+const ptWarn = (d, key) => { const f = d.features.find((x) => x.key === key); return f ? [f.admin_level ? 'Their login needs the authenticator code.' : '', f.warning || ''].filter(Boolean) : []; };
 
 async function PermTree(main) {
   const d = await GET('/api/admin/permissions');
@@ -97,7 +109,7 @@ async function PermTree(main) {
       ...(n ? [{ name: 'active', label: 'In use', options: [['1', 'Yes'], ['0', 'No']], value: String(n.active) }] : [])];
     const v = await formModal({ title: n ? 'Change task' : 'New task', ok: 'Save', fields,
       note: `<p class="muted">Switching a task off takes its feature away from everyone under it. Nothing is deleted.</p>
-        <div class="note warn"><b>Features marked ⚠</b><ul>${d.features.filter((f) => f.admin_level || f.warning).map((f) => `<li><b data-noi18n>${esc(LANG === 'ar' ? f.ar : f.en)}</b>: ${ptWarn(d, f.key).map(esc).join(' ')}</li>`).join('')}</ul></div>`,
+        <div class="note warn"><b>Features marked ⚠ need the authenticator code at sign-in, or open pay and money.</b><ul>${d.features.filter((f) => f.warning).map((f) => `<li><b data-noi18n>${esc(LANG === 'ar' ? f.ar : f.en)}</b>: ${esc(f.warning)}</li>`).join('')}</ul></div>`,
       save: (v) => (n ? api('PUT', `/api/admin/permissions/nodes/${n.id}`, v) : api('POST', '/api/admin/permissions/nodes', v)) });
     if (v) { toast('Saved'); router(); }
   };

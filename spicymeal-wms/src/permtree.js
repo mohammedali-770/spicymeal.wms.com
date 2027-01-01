@@ -9,6 +9,7 @@
 // those routes: a route is only opened when its own role list includes the feature's role. Everything a
 // member does is still recorded under their own name.
 const S = require('./services');
+const MFA = require('./mfa');
 
 const { bad, notFound, conflict, id, audit } = S;
 
@@ -16,47 +17,63 @@ const { bad, notFound, conflict, id, audit } = S;
 // matches its prefix or anything under it); `methods` limits a feature to some methods. The first feature in
 // this list that a person has and that fits a route decides the role they act as there, so stronger ones come first.
 // Not here on purpose: users, the permissions tree, teams and WhatsApp (they would let someone give themselves
-// everything), and work tied to one place (a branch, the warehouse, the factory, a driver, a technician).
+// everything), the customer app's own logins, keys and settings, and work tied to one place (a branch, the warehouse, the factory, a driver, a technician).
 // lists the screens look things up in (read only); "GET /api/x" limits a path to reading
 const SHARED = ['/api/sources', '/api/items', '/api/branches', '/api/branch-list', '/api/orders', '/api/scan', '/api/photos'].map((p) => 'GET ' + p);
 const ACCOUNTING = ['/api/gl', '/api/finance/audit', '/api/finance/company', '/api/finance/costs', '/api/finance/home', '/api/finance/periods',
   '/api/finance/statement', '/api/finance/statement-check', '/api/finance/stock-value', '/api/finance/summary', '/api/finance/yield',
   '/api/finance/invoices', '/api/finance/suppliers', '/api/petty', '/api/ar', '/api/assets', '/api/vat', '/api/costing', '/api/transfer-prices',
   '/api/food-cost', '/api/finance-files', '/api/reports', '/api/scorecard', '/api/adjustments', '/api/factory', '/api/branch-stock', '/api/maint',
-  '/api/supplier-accounts', ...SHARED];
+  '/api/supplier-accounts', '/api/gr/fees', 'GET /api/gr/meta', '/api/direct-sales', '/api/company-sales', '/api/selling-prices', '/api/menu-recipes', '/api/branch-invoices', '/api/claims',
+  '/api/finance/opening-invoices', '/api/finance/opening-date', '/api/finance/opening-import', '/api/finance/payable-opening', '/api/finance/suppliers-import',
+  '/api/ai/read/petty', '/api/ai/read/invoice', '/api/history', 'GET /api/po', ...SHARED];
 const PAYMENTS = ['/api/finance/requests', '/api/finance/payable', '/api/finance/payable-jobs', '/api/finance/payables', '/api/finance/budgets',
   '/api/finance/invoices', '/api/finance/suppliers', '/api/recurring', '/api/due-payments', '/api/due-payment-entries', '/api/pay', '/api/bank',
-  '/api/cost-centers', '/api/expense-categories', '/api/change-requests', '/api/supplier-accounts', '/api/gl', ...SHARED];
+  '/api/cost-centers', '/api/expense-categories', '/api/change-requests', '/api/supplier-accounts', '/api/gl', '/api/finance/payable-more',
+  '/api/branch-invoices', '/api/claims', '/api/ai/read/invoice', '/api/history', ...SHARED];
+// each way customers pay, from the sale to the bank
+const MONEY_IN = ['/api/money-received', '/api/card-machines', '/api/app-payments', '/api/locate'];
 const FEATURES = {
   po_approve: { en: 'Purchase orders: approve or reject', ar: 'أوامر الشراء: الموافقة أو الرفض', as: 'ADMIN', paths: ['/api/po'] },
   payments_owner: { en: 'Payments: owner approval (second approval)', ar: 'المدفوعات: موافقة المالك (الموافقة الثانية)', as: 'ADMIN', paths: ['/api/finance/requests', ...SHARED] },
   po_view: { en: 'Purchase orders: view', ar: 'أوامر الشراء: عرض', as: 'ACCOUNTANT', paths: ['/api/po'], methods: ['GET'] },
   finance_cfo: { en: 'Finance: CFO sign-off (mark paid, VAT, month-end)', ar: 'المالية: اعتماد المدير المالي (السداد، الضريبة، إقفال الشهر)', as: 'CFO',
-    paths: [...ACCOUNTING, ...PAYMENTS, '/api/dashboard'] },
+    paths: [...ACCOUNTING, ...PAYMENTS, ...MONEY_IN, '/api/dashboard'] },
   accounting: { en: 'Accounting and books', ar: 'المحاسبة والدفاتر', as: 'ACCOUNTANT', paths: ACCOUNTING },
   payments: { en: 'Payments, bank and budgets', ar: 'المدفوعات والبنك والميزانيات', as: 'ACCOUNTANT', paths: PAYMENTS },
-  tills: { en: 'Till sales and cash (LazyWait)', ar: 'مبيعات الصناديق والنقد (ليزي ويت)', as: 'CFO', paths: ['/api/lazywait', '/api/cash', ...SHARED] },
+  tills: { en: 'Till sales and cash (LazyWait)', ar: 'مبيعات الصناديق والنقد (ليزي ويت)', as: 'CFO', paths: ['/api/lazywait', '/api/cash', '/api/till-watch', ...SHARED] },
+  money_in: { en: 'Money received, card machines and delivery apps', ar: 'الأموال المستلمة وأجهزة البطاقات وتطبيقات التوصيل', as: 'ACCOUNTANT', paths: [...MONEY_IN, ...SHARED] },
   cash_collection: { en: 'Cash collection rounds', ar: 'جولات تحصيل النقد', as: 'CASH_COLLECTOR', paths: ['/api/cash', ...SHARED] },
   pos_office: { en: 'Branch POS office', ar: 'مكتب نقاط البيع للفروع', as: 'CFO', paths: ['/api/pos', ...SHARED] },
-  reports: { en: 'Company dashboard and branch scorecard', ar: 'لوحة الشركة وبطاقة أداء الفروع', as: 'CFO', paths: ['/api/dashboard', '/api/scorecard', ...SHARED] },
+  reports: { en: 'Company dashboard, branch scorecard and scheduled reports', ar: 'لوحة الشركة وبطاقة أداء الفروع والتقارير المجدولة', as: 'CFO', paths: ['/api/dashboard', '/api/scorecard', '/api/report-mail', '/api/fix-first', ...SHARED] },
+  ai_brief: { en: 'Daily brief and Ask the ERP', ar: 'الملخص اليومي واسأل النظام', as: 'CFO', paths: ['/api/ai/brief', '/api/ai/ask'] },
+  menu_recipes: { en: 'Menu recipes and selling prices', ar: 'وصفات القائمة وأسعار البيع', as: 'CFO', paths: ['/api/menu-recipes', '/api/selling-prices', 'GET /api/factory', ...SHARED] },
+  checklists: { en: 'Branch checklists', ar: 'قوائم فحص الفروع', as: 'ADMIN', paths: ['/api/checklists', ...SHARED] },
   sales_intel: { en: 'Sales intelligence', ar: 'ذكاء المبيعات', as: 'CFO', paths: ['/api/si', ...SHARED] },
   delivery_drivers: { en: 'Delivery drivers (LazyWait)', ar: 'سائقو التوصيل (ليزي ويت)', as: 'CFO', paths: ['/api/drivers', ...SHARED] },
   menu_screens: { en: 'Menu screens (branch TVs)', ar: 'شاشات القائمة (شاشات الفروع)', as: 'MARKETING', paths: ['/api/menu-screens', 'GET /api/screen'] },
   gr: { en: 'Government relations (GR tasks, documents and fees)', ar: 'العلاقات الحكومية (مهام ومستندات ورسوم)', as: 'GR_OFFICER', paths: ['/api/gr', ...SHARED] },
-  supplier_quotes: { en: 'Supplier quotations and item suppliers: view', ar: 'عروض أسعار الموردين وموردو الأصناف: عرض', as: 'ADMIN',
-    paths: ['/api/quotes', '/api/item-suppliers', ...SHARED], methods: ['GET'] },
+  supplier_quotes: { en: 'Item suppliers, and supplier quotations to read', ar: 'موردو الأصناف، وعروض أسعار الموردين للاطلاع', as: 'ADMIN',
+    paths: ['/api/quotes', '/api/item-suppliers', '/api/supplier-contacts', '/api/supplier-scores', ...SHARED] },
   customers: { en: 'Customers and campaigns', ar: 'العملاء والحملات', as: 'MARKETING', paths: ['/api/crm'] },
-  instagram: { en: 'Instagram and marketing', ar: 'إنستغرام والتسويق', as: 'MARKETING', paths: ['/api/instagram', '/api/marketing'] },
+  loyalty_cards: { en: 'Loyalty cards', ar: 'بطاقات الولاء', as: 'MARKETING', paths: ['/api/stamps'] },
+  instagram: { en: 'Instagram, marketing, complaints and ratings', ar: 'إنستغرام والتسويق والشكاوى والتقييمات', as: 'MARKETING', paths: ['/api/instagram', '/api/marketing', '/api/complaints', '/api/ratings', '/api/social', ...SHARED] },
+  customer_inbox: { en: 'Customer inbox (comments and messages)', ar: 'صندوق رسائل العملاء (التعليقات والرسائل)', as: 'MARKETING', paths: ['/api/social'] },
+  company_sales: { en: 'Company sales: leads and quotes', ar: 'مبيعات الشركات: العملاء المحتملون وعروض الأسعار', as: 'MARKETING', paths: ['/api/company-sales'] },
+  price_check: { en: 'Price check (competitor prices)', ar: 'فحص الأسعار (أسعار المنافسين)', as: 'MARKETING', paths: ['/api/price-check'] },
+  call_centre: { en: 'Call centre and phone orders', ar: 'مركز الاتصال والطلبات الهاتفية', as: 'CALL_CENTER', paths: ['/api/calls', '/api/callers', '/api/phone-orders', ...SHARED] },
   hr: { en: 'HR (employees, attendance, leave, payroll)', ar: 'الموارد البشرية (الموظفون، الحضور، الإجازات، الرواتب)', as: 'HR_MANAGER', paths: ['/api/hr', ...SHARED], except: ['/api/hr/me'] }, // a person's own clocking and payslips stay theirs
   staff_scheduling: { en: 'Staff scheduling', ar: 'جدولة الموظفين', as: 'ADMIN', paths: ['/api/staff', '/api/schedules', ...SHARED] },
-  maintenance: { en: 'Maintenance supervision', ar: 'الإشراف على الصيانة', as: 'MAINT_SUPERVISOR', paths: ['/api/maint', '/api/drivers', ...SHARED] },
-  spicy_app: { en: 'Spicy Meal App (customer app)', ar: 'تطبيق سبايسي ميل (تطبيق العملاء)', as: 'ADMIN', paths: ['/api/sma', ...SHARED] },
-  items: { en: 'Items list', ar: 'قائمة الأصناف', as: 'ADMIN', paths: ['/api/admin/items', ...SHARED] },
+  maintenance: { en: 'Maintenance supervision', ar: 'الإشراف على الصيانة', as: 'MAINT_SUPERVISOR', paths: ['/api/maint', '/api/drivers', '/api/history', ...SHARED] },
+  spicy_app: { en: 'Spicy Meal App (customer app)', ar: 'تطبيق سبايسي ميل (تطبيق العملاء)', as: 'ADMIN', paths: ['/api/sma', ...SHARED],
+    except: ['/api/sma/staff', '/api/sma/settings', '/api/sma/payment', '/api/sma/messaging', '/api/sma/pos'] }, // logins, keys and set-up stay with the administrator
+  items: { en: 'Items list', ar: 'قائمة الأصناف', as: 'ADMIN', paths: ['/api/admin/items', '/api/items', ...SHARED] },
   branches: { en: 'Branches list', ar: 'قائمة الفروع', as: 'ADMIN', paths: ['/api/admin/branches', ...SHARED] },
 };
 const FEATURE_KEYS = Object.keys(FEATURES);
-// Features that act as the administrator. Like administrators, their people need the authenticator code (src/mfa.js).
-const ADMIN_LEVEL = new Set(FEATURE_KEYS.filter((k) => FEATURES[k].as === 'ADMIN'));
+// Features that act as a role whose own logins need the authenticator code (MFA.ROLES: the administrator, the CFO, HR,
+// accounts, ...). Their people need the code too, so nobody reaches money, pay or settings with a password alone.
+const ADMIN_LEVEL = new Set(FEATURE_KEYS.filter((k) => MFA.ROLES.includes(FEATURES[k].as)));
 // Features that open salaries and payroll: the screen warns before one is given.
 const SENSITIVE = { hr: 'Opens salaries, payroll and every employee file.', finance_cfo: 'Lets them mark payments paid and close the month.' };
 const under = (pattern, p) => pattern === p || pattern.startsWith(p + '/');
@@ -96,27 +113,35 @@ function userFeatures(db, userId) {
   return FEATURE_KEYS.filter((k) => out.has(k)).map((k) => ({ key: k, as: FEATURES[k].as }));
 }
 
-// The role a person may act as on a route, or null. The router asks when the person's role is not in the route's
-// list, and on routes open to everyone whose checks are inside the module (most of HR): there a feature's role
-// replaces the person's own, as on the feature's other routes.
-function actingRole(db, user, method, pattern, roles) {
-  const fits = FEATURE_KEYS.filter((k) => (!roles.length || roles.includes(FEATURES[k].as)) && covers(FEATURES[k], method, pattern));
-  if (!fits.length) return null;
-  const has = new Set(userFeatures(db, user.id).map((f) => f.key));
-  const k = fits.find((x) => has.has(x));
-  return k ? FEATURES[k].as : null;
+// The role a person acts as on a route (`r`: method, pattern, roles), or null for their own. The website says which role
+// the open screen is shown as (`wanted`, the X-Acts-As header); it only chooses between roles the person really has:
+//   • their own role, where the route is open to it;
+//   • the role of a feature they hold that covers the route.
+// Without it (the phone app, pictures and files): their own role where the route's list names it, else the first feature
+// that fits. Routes open to everyone, whose checks are inside the module (most of HR), act as the feature's role too.
+function roleFor(db, user, r, wanted) {
+  const own = r.roles.includes(user.role);
+  if (wanted === user.role && (own || !r.roles.length)) return null;
+  const fits = FEATURE_KEYS.filter((k) => (!r.roles.length || r.roles.includes(FEATURES[k].as)) && covers(FEATURES[k], r.method, r.pattern));
+  if (!fits.length || (own && !fits.some((k) => FEATURES[k].as === wanted))) return null;
+  const has = new Set(userFeatures(db, user.id).map((f) => f.key)), mine = fits.filter((k) => has.has(k));
+  if (mine.some((k) => FEATURES[k].as === wanted)) return wanted;
+  return own || !mine.length ? null : FEATURES[mine[0]].as;
 }
 
-// Does this person hold any feature that acts as the administrator?
+// Does this person hold any feature that needs the authenticator code?
 const adminLevel = (db, userId) => userFeatures(db, userId).some((f) => ADMIN_LEVEL.has(f.key));
-// Everyone who holds an administrator-level feature now. A tree change that gives someone one for the first time
-// signs them out, so they come back through the authenticator.
+// Everyone who holds such a feature now. A tree change that gives someone one for the first time signs them out, so
+// they come back through the authenticator (not those whose own role already made them use it).
 function adminLevelUsers(db) {
   const ids = db.prepare('SELECT DISTINCT user_id FROM perm_members').all().map((r) => r.user_id);
   return new Set(ids.filter((u) => adminLevel(db, u)));
 }
 function signOutNewAdminLevel(db, before) {
-  for (const u of adminLevelUsers(db)) if (!before.has(u)) db.prepare("DELETE FROM sessions WHERE user_id=? AND (SELECT role FROM users WHERE id=?) <> 'ADMIN'").run(u, u);
+  for (const u of adminLevelUsers(db)) {
+    if (before.has(u) || MFA.ROLES.includes(db.prepare('SELECT role FROM users WHERE id=?').get(u)?.role)) continue;
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u);
+  }
 }
 
 // ───────────────────────── the tree ─────────────────────────
@@ -126,7 +151,7 @@ function tree(db) {
   const members = db.prepare(`SELECT m.node_id, m.user_id, u.name, u.email AS username, u.role, u.active
     FROM perm_members m JOIN users u ON u.id=m.user_id ORDER BY u.name`).all();
   const people = db.prepare(`SELECT u.id, u.name, u.email AS username, u.role, b.branch_name
-    FROM users u LEFT JOIN branches b ON b.id=u.branch_id WHERE u.active=1 ORDER BY u.name`).all();
+    FROM users u LEFT JOIN branches b ON b.id=u.branch_id WHERE u.active=1 AND u.role NOT IN ('SCREEN', 'GENERAL_MANAGER') ORDER BY u.name`).all(); // a menu screen has no pages; the General Manager only looks
   return { nodes, members, people, features: FEATURE_KEYS.map((k) => ({ key: k, en: FEATURES[k].en, ar: FEATURES[k].ar, as: FEATURES[k].as, admin_level: ADMIN_LEVEL.has(k), warning: SENSITIVE[k] || null })) };
 }
 
@@ -224,4 +249,4 @@ function setMembers(db, admin, nodeId, body) {
   });
 }
 
-module.exports = { FEATURES, ADMIN_LEVEL, adminLevel, covers, userFeatures, actingRole, tree, addNode, updateNode, setMembers };
+module.exports = { FEATURES, ADMIN_LEVEL, adminLevel, covers, userFeatures, roleFor, tree, addNode, updateNode, setMembers };

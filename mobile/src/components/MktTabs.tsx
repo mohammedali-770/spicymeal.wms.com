@@ -9,7 +9,7 @@ import { Stat, Stats } from '@/components/StockUi';
 import { Badge, Button, Card, Field, Loading, Note, T } from '@/components/ui';
 import { api } from '@/lib/api';
 import { CP_COMP, CP_FAULT, CP_SETTLED, cpSar, followBody, followLines, followState, reportLine, type CpOwner, type CpReport } from '@/lib/complaints-core';
-import { fmtDate } from '@/lib/format';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 import { riyadhToday } from '@/lib/inbox-core';
 import { IG_CHANNEL, IG_CSTATUS, IG_CTONE, IG_KIND, IG_PSTATUS, IG_PTONE, IG_THEME, IG_TOPIC, captionText, commentsQs, igNum,
   type IgBranch, type IgCheck, type IgComment, type IgOverview, type IgPost, type IgWeek, type MkComplaints } from '@/lib/mkt-core';
@@ -124,6 +124,9 @@ export function MktPlan() {
           <T size="xs" muted>{`${day(x.plan_day)} · ${t(IG_KIND[x.kind] ?? x.kind)} · ${t(IG_THEME[x.theme] ?? x.theme)}`}</T>
           {x.caption_ar ? <T size="sm" style={{ writingDirection: 'rtl', textAlign: 'right' }} numberOfLines={5}>{x.caption_ar}</T> : null}
           {x.visual_brief ? <T size="xs" muted>{`${t('Shoot')}: ${x.visual_brief}`}</T> : null}
+          {x.publish && ['SCHEDULED', 'PREPARING', 'READY'].includes(x.publish.state) ? <T size="xs">{`${t('Goes out by itself')}: ${fmtDateTime(x.publish.publish_at)}. ${t('Take it off the schedule on the website to change it.')}`}</T> : null}
+          {x.publish?.state === 'PUBLISHING' ? <T size="xs">{t('Being published now')}</T> : null}
+          {x.publish?.state === 'FAILED' ? <T size="xs">{`${t('It was not published')}: ${t(x.publish.error ?? '')}`}</T> : null}
           {x.status === 'POSTED' ? <T size="sm">{`${igNum(x.likes)} ♥ · ${igNum(x.comments)} 💬${x.views ? ` · ${igNum(x.views)} ▶` : ''}`}</T> : null}
           <View style={[os.row, { flexWrap: 'wrap', gap: space.sm, marginTop: 4 }]}>
             {x.caption_ar ? <Button small kind="plain" icon="share-outline" label={t('Share the caption')} onPress={() => shareText(captionText(x))} /> : null}

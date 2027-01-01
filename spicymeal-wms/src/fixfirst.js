@@ -15,7 +15,7 @@
 const S = require('./services');
 const CC = require('./cashcollect');
 const { AppError, today, addDays } = S;
-const ADM = 'ADMIN', CFO = 'CFO';
+const ADM = 'ADMIN', CFO = 'CFO', ACC = 'ACCOUNTANT';
 
 const CASH_DAYS = 3;          // cash still at a branch this many days after the day it was taken is late
 const DIFF_DAYS = 14;         // how far back a till closing that nobody reviewed is still listed
@@ -58,6 +58,15 @@ const watchLine = (rows) => some(rows, { title_en: rows[0]?.title_en, title_ar: 
 const SOURCES = [
   // ───────── already late or broken ─────────
   { key: 'TILLS', level: 'NOW', roles: [ADM, CFO], at: '#/till-watch', find: (db, user, r) => watchLine(r.watch().filter((x) => x.severity === 'HIGH')) },
+  { key: 'EINVOICES', level: 'NOW', roles: [ADM, CFO], at: '#/receivables', find: (db) => {
+    // refused by ZATCA, or no answer for an hour: the customer cannot have the invoice yet
+    const rows = require('./einvoice').stuck(db);
+    return some(rows, { names: rows.map((x) => x.number), date: rows[0] ? require('./zatcaxml').riyadh(rows[0].issued_at).date : null, href: rows.length === 1 ? `#/cust-invoices/${rows[0].source_id}` : '#/receivables?tab=invoices' });
+  } },
+  { key: 'EINVOICES_TILL', level: 'NOW', roles: [ADM, CFO], at: '#/pos', find: (db) => {
+    const rows = require('./tilltax').stuck(db);
+    return some(rows, { names: rows.map((x) => x.number), date: rows[0] ? require('./zatcaxml').riyadh(rows[0].created_at).date : null, href: '#/pos?tab=zatca' });
+  } },
   { key: 'ORDERS_LATE', level: 'NOW', roles: [ADM, CFO], at: '#/dashboard', find: (db, user, r) => {
     // an order for today is late once branches can no longer change it; with no cut-off time, once its day is over
     const rows = db.prepare("SELECT o.order_date, b.branch_name FROM orders o JOIN branches b ON b.id=o.branch_id WHERE o.status='SUBMITTED' AND o.order_date<=? ORDER BY o.order_date, b.branch_name").all(r.t).filter((x) => x.order_date < r.t || S.orderingClosed(db, r.t));
@@ -102,7 +111,7 @@ const SOURCES = [
     const late = oldest(rows.map((x) => (x.due_date && x.due_date < r.t ? x.due_date : null)));
     return some(rows, { level: late ? 'NOW' : undefined, date: late, amount_h: sum(rows, 'total_h'), names: uniq(rows.map((x) => x.supplier_name)), href: `#/requests?status=${user.role === ADM ? 'APPROVED' : 'SUBMITTED'}` });
   } },
-  { key: 'PO_APPROVE', level: 'TODAY', roles: [ADM], at: '#/po', find: (db) => {
+  { key: 'PO_APPROVE', level: 'TODAY', roles: [CFO, ADM], at: '#/po', find: (db) => {
     const rows = db.prepare("SELECT s.supplier_name FROM purchase_orders p JOIN suppliers s ON s.id=p.supplier_id WHERE p.status='PENDING_APPROVAL' ORDER BY p.id").all();
     return some(rows, { names: uniq(rows.map((x) => x.supplier_name)) });
   } },
@@ -119,7 +128,7 @@ const SOURCES = [
     const rows = CC.internal.changedClosings(db);
     return some(rows, { names: uniq(rows.map((x) => x.branch_name)) });
   } },
-  { key: 'SALES_ALERTS', level: 'TODAY', roles: [ADM, CFO], at: '#/sales-intel', find: (db) => {
+  { key: 'SALES_ALERTS', level: 'TODAY', roles: [ADM, CFO, ACC], at: '#/sales-intel', find: (db) => {
     const rows = require('./sialerts').list(db, { severity: 'High' }).alerts;
     return some(rows, { title_en: rows[0]?.title_en, title_ar: rows[0]?.title_ar, date: rows[0]?.first_target, href: '#/sales-intel?tab=alerts&severity=High' });
   } },

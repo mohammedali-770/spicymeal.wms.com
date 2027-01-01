@@ -976,6 +976,24 @@ CREATE INDEX IF NOT EXISTS ix_bankmatch_line ON bank_matches(line_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_bankmatch_pay ON bank_matches(payment_id) WHERE undone_at IS NULL;
 CREATE TRIGGER IF NOT EXISTS bankmatch_no_delete BEFORE DELETE ON bank_matches
 BEGIN SELECT RAISE(ABORT, 'bank matches are never deleted'); END;
+-- A transfer between two of our own bank accounts: the money out on one statement is the money in on another (banklinks.js).
+-- Paired by the bank's reference or by amount and day, or by hand; one entry in the books. Undone, never deleted.
+CREATE TABLE IF NOT EXISTS bank_transfers (
+  id INTEGER PRIMARY KEY,
+  out_line_id INTEGER NOT NULL REFERENCES bank_lines(id),
+  in_line_id INTEGER NOT NULL REFERENCES bank_lines(id),
+  amount_h INTEGER NOT NULL CHECK (amount_h > 0),
+  how TEXT NOT NULL CHECK (how IN ('REFERENCE','AMOUNT','HAND')),
+  made_by INTEGER REFERENCES users(id),
+  made_at TEXT NOT NULL,
+  undone_by INTEGER REFERENCES users(id),
+  undone_at TEXT,
+  undo_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_banktr_out ON bank_transfers(out_line_id) WHERE undone_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_banktr_in ON bank_transfers(in_line_id) WHERE undone_at IS NULL;
+CREATE TRIGGER IF NOT EXISTS banktr_no_delete BEFORE DELETE ON bank_transfers
+BEGIN SELECT RAISE(ABORT, 'bank transfers are never deleted'); END;
 -- A month the CFO has signed off as reconciled. Its lines are locked until it is reopened.
 CREATE TABLE IF NOT EXISTS bank_closings (
   id INTEGER PRIMARY KEY,
@@ -2320,7 +2338,7 @@ CREATE TRIGGER IF NOT EXISTS dt_sb_only_new BEFORE INSERT ON dt_snap_branch WHEN
 CREATE TRIGGER IF NOT EXISTS dt_sd_only_new BEFORE INSERT ON dt_snap_driver WHEN NEW.snapshot_id <> (SELECT MAX(id) FROM dt_snapshots)
   BEGIN SELECT RAISE(ABORT, 'Driver tracker history is append-only'); END;
 -- Instagram marketing (src/instagram.js): the post plan, comments waiting for a reply, weekly checks and branch details
--- for the branches post. The ERP never posts or replies on Instagram itself; marketing copies the text and does it there.
+-- for the branches post. A post goes out by itself only when a person gave it a time (ig_publish, src/igpublish.js).
 CREATE TABLE IF NOT EXISTS ig_posts (
   id INTEGER PRIMARY KEY,
   plan_day TEXT NOT NULL,
@@ -2344,6 +2362,44 @@ CREATE TABLE IF NOT EXISTS ig_posts (
   updated_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ig_posts_day ON ig_posts(plan_day);
+CREATE TABLE IF NOT EXISTS ig_post_files (       -- the pictures and videos of a post, kept in the file storage (src/igpublish.js)
+  id INTEGER PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES ig_posts(id),
+  sort INTEGER NOT NULL DEFAULT 1,
+  kind TEXT NOT NULL CHECK (kind IN ('IMAGE','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  seconds INTEGER,
+  file_key TEXT NOT NULL UNIQUE,
+  parts INTEGER NOT NULL,
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ig_post_files_post ON ig_post_files(post_id, status);
+CREATE TABLE IF NOT EXISTS ig_publish (          -- a post that a person gave a time: how far its publishing is
+  post_id INTEGER PRIMARY KEY REFERENCES ig_posts(id),
+  account_id INTEGER NOT NULL REFERENCES social_accounts(id),
+  publish_at TEXT NOT NULL,
+  english INTEGER NOT NULL DEFAULT 0,            -- 1: the English caption goes under the Arabic one
+  state TEXT NOT NULL DEFAULT 'SCHEDULED' CHECK (state IN ('SCHEDULED','PREPARING','READY','PUBLISHING','DONE','FAILED')),
+  next_at TEXT NOT NULL,                         -- when it is looked at next
+  claim TEXT,                                    -- the server that is working on it
+  tries INTEGER NOT NULL DEFAULT 0,
+  children TEXT,
+  container_id TEXT,
+  made_at TEXT,
+  sent_at TEXT,
+  media_id TEXT,
+  error TEXT,
+  scheduled_by INTEGER REFERENCES users(id),
+  scheduled_at TEXT NOT NULL,
+  done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_ig_publish_next ON ig_publish(state, next_at);
 CREATE TABLE IF NOT EXISTS ig_comments (
   id INTEGER PRIMARY KEY,
   post_url TEXT,
@@ -2521,7 +2577,7 @@ CREATE INDEX IF NOT EXISTS ix_pos_orders_branch ON pos_orders(branch_id, created
 -- ZATCA e-invoicing for the tills (stage 4, see poszatca.js). The company's tax details printed on every invoice.
 CREATE TABLE IF NOT EXISTS pos_zatca_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system
+  env TEXT NOT NULL DEFAULT 'sandbox',           -- ZATCA environment: sandbox or simulation while the POS is a test system, then production
   vat_number TEXT NOT NULL, crn TEXT NOT NULL, name TEXT NOT NULL,
   street TEXT NOT NULL, building TEXT NOT NULL, district TEXT NOT NULL, city TEXT NOT NULL, postal_code TEXT NOT NULL,
   industry TEXT NOT NULL DEFAULT 'Restaurant',
@@ -2552,6 +2608,51 @@ CREATE TABLE IF NOT EXISTS pos_invoices (
   UNIQUE (terminal_id, icv)
 );
 CREATE INDEX IF NOT EXISTS ix_pos_invoices_status ON pos_invoices(status, terminal_id, icv);
+-- ZATCA: an issued invoice is never changed; a mistake is put right with a credit note (never deleted either: keepschema.js).
+CREATE TRIGGER IF NOT EXISTS posinv_no_change BEFORE UPDATE ON pos_invoices
+WHEN NEW.uuid <> OLD.uuid OR NEW.terminal_id <> OLD.terminal_id OR NEW.kind <> OLD.kind OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- Full tax invoices (to companies), cleared by ZATCA: the ERP's own invoicing unit and every document it signed (src/einvoice.js).
+CREATE TABLE IF NOT EXISTS zatca_company_unit (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  env TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('NONE','READY')),
+  private_key TEXT, token TEXT, secret TEXT, cert TEXT,   -- the key and ZATCA's secret are sealed
+  linked_by INTEGER REFERENCES users(id), linked_at TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS zatca_docs (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL CHECK (source IN ('CUST','TILL')), source_id INTEGER NOT NULL,   -- CUST: cust_invoices, TILL: a sale of the branch tills
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL, env TEXT NOT NULL, icv INTEGER NOT NULL, hash TEXT NOT NULL, xml TEXT NOT NULL,
+  data TEXT NOT NULL,                          -- what the invoice says (JSON), to print it
+  cleared_xml TEXT, qr TEXT,                   -- as ZATCA stamped it
+  status TEXT NOT NULL CHECK (status IN ('PENDING','CLEARED','WARNING','REJECTED')),
+  tries INTEGER NOT NULL DEFAULT 0, next_try_at TEXT, result TEXT,
+  issued_at TEXT NOT NULL, cleared_at TEXT,
+  replaced_by TEXT,                            -- the document sent in its place after ZATCA refused it
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  UNIQUE (env, icv)
+);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_source ON zatca_docs(source, source_id);
+CREATE INDEX IF NOT EXISTS ix_zatca_docs_status ON zatca_docs(status, env);
+CREATE TRIGGER IF NOT EXISTS zatcadoc_no_change BEFORE UPDATE ON zatca_docs
+WHEN NEW.uuid <> OLD.uuid OR NEW.source <> OLD.source OR NEW.source_id <> OLD.source_id OR NEW.number <> OLD.number OR NEW.env <> OLD.env OR NEW.icv <> OLD.icv OR NEW.hash <> OLD.hash OR NEW.xml <> OLD.xml OR NEW.data <> OLD.data
+BEGIN SELECT RAISE(ABORT, 'e-invoices are never changed'); END;
+-- The full tax invoices of till sales to companies (src/tilltax.js): what is due, one row for the invoice of the sale and one for each
+-- credit note (its void, a refund). The signed documents are in zatca_docs, source TILL.
+CREATE TABLE IF NOT EXISTS pos_tax_docs (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES pos_orders(id),
+  refund_id INTEGER REFERENCES pos_refunds(id),  -- a credit note of a refund; none: of the whole sale
+  kind TEXT NOT NULL CHECK (kind IN ('INVOICE','CREDIT')),
+  number TEXT NOT NULL UNIQUE,
+  env TEXT NOT NULL,                             -- the ZATCA environment chosen when the sale was made: it is never sent to another one
+  problem TEXT,                                  -- the buyer's details that are missing
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_pos_tax_docs_order ON pos_tax_docs(order_id);
 CREATE TABLE IF NOT EXISTS pos_order_lines (
   id INTEGER PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES pos_orders(id),
@@ -2787,6 +2888,22 @@ CREATE TABLE IF NOT EXISTS ms_commands (
   done_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_ms_commands_screen ON ms_commands(screen_id, id);
+-- The versions of the app the branch TVs run, uploaded by the administrator (src/msapp.js). Only the newest READY one is
+-- given to the TVs; OLD ones wait for their file to be deleted. sums: the fingerprint of each 3 MB part.
+CREATE TABLE IF NOT EXISTS ms_apps (
+  id INTEGER PRIMARY KEY,
+  version TEXT NOT NULL,
+  code INTEGER NOT NULL CHECK (code > 0),
+  size INTEGER NOT NULL CHECK (size > 0),
+  parts INTEGER NOT NULL CHECK (parts > 0),
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  sums TEXT,
+  file_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'UPLOADING' CHECK (status IN ('UPLOADING','READY','OLD','REMOVED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  ready_at TEXT
+);
 -- Planning what the screens play (src/msplan.js). A group is a named set of screens. A campaign plays a playlist on the
 -- screens it reaches (everywhere, groups, single screens) in its dates and hours, ahead of a screen's own time slots;
 -- of two campaigns at the same moment the higher priority plays (1 low, 2 normal, 3 high). ended_at is set by the
@@ -2950,7 +3067,7 @@ CREATE TABLE IF NOT EXISTS chk_photos (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_chk_photos_answer ON chk_photos(answer_id);
-` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./keepschema').SQL;
+` + require('./hrschema').SQL + require('./mailschema').SQL + require('./socialschema').SQL + require('./govschema').SQL + require('./locateschema').SQL + require('./reportmailschema').SQL + require('./callschema').SQL + require('./stampschema').SQL + require('./repeats').SQL + require('./problems').SQL + require('./keepschema').SQL + require('./signschema').SQL + require('./helpvideos').SQL + require('./branchinvoices').SQL + require('./expenseclaims').SQL;
 
 const DEFAULT_PASSWORD = '1234';
 
@@ -3157,6 +3274,10 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // a company stamp placed on a document: which stamp it was (the picture is the mark's own copy)
+  sign_marks: ['stamp_id INTEGER REFERENCES sign_stamps(id)'],
+  // what ZATCA needs of a customer on a full tax invoice: the Arabic name, another ID when there is no VAT number, the national address
+  customers: ['name_ar TEXT', 'id_type TEXT', 'id_no TEXT', 'street TEXT', 'building TEXT', 'district TEXT', 'city TEXT', 'postal_code TEXT'],
   // a transfer received short: what arrived (empty = all of it), and of the rest how much was lost (empty = not said yet); what is left came back
   branch_transfer_items: ['received_quantity INTEGER', 'lost_quantity INTEGER'],
   branch_transfers: ['settled_by INTEGER REFERENCES users(id)', 'settled_at TEXT', 'settle_note TEXT', 'reminded_on TEXT', 'told_on TEXT'],
@@ -3172,15 +3293,21 @@ const LATE_COLUMNS = {
   ms_playlists: ['is_default INTEGER NOT NULL DEFAULT 0'],   // 1 on the one playlist a screen without a usual playlist plays
   // what a linked TV says about itself with each report (src/mstv.js): free room in MB, how many files of its content are on
   // the TV, the last thing that went wrong with a file (a word the screens translate) and since when, since when the app is
-  // running, and when it last reported the version it should have
-  ms_devices: ['free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
+  // running, and when it last reported the version it should have; app_update: whether its app can update itself (src/msapp.js)
+  ms_devices: ['app_update TEXT', 'free_mb INTEGER', 'files_ready INTEGER', 'files_total INTEGER', 'problem TEXT', 'problem_at TEXT', 'up_since TEXT', 'synced_at TEXT'],
   // before_count: 1 = paid before the count of the same day · maint_job_id: the receipt pays for this maintenance job of our own staff
-  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)'],
+  pc_moves: ['before_count INTEGER NOT NULL DEFAULT 0', 'maint_job_id INTEGER REFERENCES maint_jobs(id)', 'hr_ref TEXT'],   // hr_ref: the HR record this cash movement belongs to (HRA:id advance, HRS:id settlement, HC:id custody)
+  // where HR money was paid from (audit rules MO-11 and PA-5): the bank account of a transfer, the petty cash box of cash
+  hr_payruns: ['paid_account_id INTEGER REFERENCES bank_accounts(id)'],
+  hr_advances: ['bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_settlements: ['paid_method TEXT', 'bank_account_id INTEGER REFERENCES bank_accounts(id)', 'box_id INTEGER REFERENCES pc_boxes(id)'],
+  hr_custody: ['box_id INTEGER REFERENCES pc_boxes(id)'],
   maint_jobs: ['paid_how TEXT', 'voice_file TEXT', 'voice_mime TEXT', 'voice_seconds INTEGER'],   // voice_*: the problem told in a voice note instead of typed   // a job with no contractor: PETTY (petty cash receipts), NONE (no money was paid), empty = still owed
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   // a complaint in a private chat: how often the AI asked for its details, and what the customer told (JSON: when, what)
-  social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT'],
+  social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT',
+    'contact_email TEXT', 'contact_type TEXT', 'from_hash TEXT'],   // the website's contact form (src/webcontact.js): how to answer, what it is about, and the sender's network for a day
   social_messages: ['handover INTEGER NOT NULL DEFAULT 0'],   // 1 = only tells the customer that a person will answer; not an answer
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet
@@ -3205,7 +3332,8 @@ const LATE_COLUMNS = {
     'invoice_dup_reason TEXT', 'invoice_dup_by INTEGER REFERENCES users(id)',
     'invoice_vat_h INTEGER', 'invoice_vat_no TEXT',   // the VAT inside the bill, claimed once its tax invoice is recorded, and the seller's VAT number on it
     'alloc_snapshot TEXT', 'alloc_snapshot_at TEXT'],   // the cost-center split kept when the period was first paid (JSON: [{cost_center_id, percent_bp}])
-  occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)'],
+  bank_matches: ['proved INTEGER NOT NULL DEFAULT 0'],   // 1 = this match (not the CFO) put the payment in the books; undoing it takes the payment back to waiting
+  occurrence_payments: ['reference_norm TEXT', 'dup_reason TEXT', 'dup_by INTEGER REFERENCES users(id)', 'confirm_state TEXT', 'confirmed_by INTEGER REFERENCES users(id)', 'confirmed_at TEXT'],
   stock_counts: ['awaiting_dispatch INTEGER'],   // accepted, not yet dispatched: still on the shelf, so part of the expected figure
   maint_schedules: ['anchor_day INTEGER'],
   // the equipment register: asset code (EQ-0001 / VH-0001), type, make, when and from whom it was bought, warranty and status
@@ -3225,12 +3353,17 @@ const LATE_COLUMNS = {
   // equipment bought on credit that was paid outside payment requests: when, by whom it was recorded, and how
   fa_assets: ['paid_elsewhere_at TEXT', 'paid_elsewhere_by INTEGER REFERENCES users(id)', 'paid_elsewhere_note TEXT'],
   bank_accounts: ['import_layout TEXT'],
-  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
+  orders: ['branch_cancelled_at TEXT'],   // an undecided order the branch took back after its day: shown as cancelled, not as a department's rejection
+  // issued_at: the time on the invoice · problem: what the ERP found wrong when it arrived (HASH, CHAIN) · an invoice ZATCA refused is
+  // issued again by its till: when the office asked (reissue_at), and the new invoice (replaced_by there, replaces here)
+  pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],
+  pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT', 'buyer TEXT'],   // the discount the cashier picked from the list; the company a full tax invoice is made for (JSON)
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
   lw_sync_runs: ['resume TEXT', 'heartbeat_at TEXT'],   // the column layout of the last statement imported into this account (JSON), offered again next time
+  gl_bank_posts: ['settlement_id INTEGER REFERENCES ec_settlements(id)', 'fee_id INTEGER REFERENCES gr_fees(id)'],   // a bank line that paid a head-office employee back (src/expenseclaims.js); kind REQUEST with no payment request
 };
 function ensureLateColumns(db) {
   let changed = false;

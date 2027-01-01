@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addJobs, defaultPrintSettings, jobDone, jobFailed, jobsForSale, kitchenSlip, MAX_AUTO_TRIES, nextJob, printerFromIp, receiptSlip,
+  addJobs, defaultPrintSettings, jobDone, jobFailed, jobsForSale, kitchenSlip, MAX_AUTO_TRIES, nextJob, printerFromIp, receiptSlip, sellerAddress,
   retryJobs, riyadhTime, stuckJobs, updatePrints, type PrintQueue, type PrintStore, type SlipContext,
 } from '../src/lib/print-core.ts';
 import type { PosOrder } from '../src/lib/pos-core.ts';
@@ -100,10 +100,10 @@ test('a long printer outage keeps every slip until it prints or is removed', asy
 });
 
 test('a sale with a ZATCA invoice prints as a tax invoice (QR under it); a voided one as its credit note', () => {
-  const seller = { name: 'TEST First Taste', vatNumber: '399999999900003', env: 'sandbox' };
+  const seller = { name: 'TEST First Taste', vatNumber: '399999999900003', address: sellerAddress({ street: 'شارع تجريبي', building: '1234', district: 'حي تجريبي', city: 'الرياض', postalCode: '12345' }), env: 'sandbox' };
   const signed = { ...order, zatca: { number: 'A12', qr: 'QR-INVOICE', vat_h: 392, total_h: 3000 } };
   const r = receiptSlip(signed, { ...ctx, seller });
-  assert.deepEqual(r.tax, { doc: 'invoice', number: 'A12', vatNumber: '399999999900003', sellerName: 'TEST First Taste', qr: 'QR-INVOICE', test: true });
+  assert.deepEqual(r.tax, { doc: 'invoice', number: 'A12', vatNumber: '399999999900003', sellerName: 'TEST First Taste', sellerAddress: '1234 شارع تجريبي، حي تجريبي، الرياض 12345', qr: 'QR-INVOICE', test: true });
   assert.equal(r.vat, '3.92'); // the VAT the invoice states
   const v = receiptSlip({ ...signed, status: 'VOIDED', zatca_credit: { number: 'A12-V', qr: 'QR-CREDIT', vat_h: 392, total_h: 3000 } }, { ...ctx, seller });
   assert.equal(v.tax?.doc, 'credit');
