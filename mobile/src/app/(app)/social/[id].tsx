@@ -14,7 +14,7 @@ import { fmtDateTime } from '@/lib/format';
 import { openAttachment } from '@/lib/mail-file';
 import { IG_TOPIC } from '@/lib/mkt-core';
 import { useSession } from '@/lib/session';
-import { SO_FILE, SO_KIND, SO_PLATFORM, SO_REASON, SO_STATUS, soNextText, soStars, soStart, type SoConnections, type SoMessage, type SoThread } from '@/lib/social-core';
+import { SO_ABOUT, SO_FILE, SO_PLATFORM, SO_REASON, SO_STATUS, soKind, soNextText, soStars, soStart, type SoConnections, type SoMessage, type SoThread } from '@/lib/social-core';
 import { color, font, radius, space, text as size } from '@/lib/theme';
 
 export default function CustomerConversation() {
@@ -72,6 +72,8 @@ export default function CustomerConversation() {
     if (th.hidden) { void go(); return; }
     Alert.alert(t('Hide this comment?'), t('Other people will no longer see it under the post. You can show it again later.'), [{ text: t('Cancel##go back'), style: 'cancel' }, { text: t('Hide'), style: 'destructive', onPress: () => { void go(); } }]);
   };
+  const site = th.platform === 'WEBSITE';
+  const go = (url: string) => { Linking.openURL(url).catch(() => Alert.alert(t('Something went wrong'))); };
   const [word, tone] = SO_STATUS[th.status] ?? SO_STATUS.OPEN;
 
   return (
@@ -81,7 +83,8 @@ export default function CustomerConversation() {
         <ScrollView ref={scroll} contentContainerStyle={os.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={s.tags}>
             <Badge dot={false} label={t(SO_PLATFORM[th.platform] ?? th.platform)} />
-            <Badge dot={false} label={t(SO_KIND[th.kind] ?? th.kind)} />
+            <Badge dot={false} label={t(soKind(th))} />
+            {th.about ? <Badge dot={false} label={t(SO_ABOUT[th.about] ?? SO_ABOUT.OTHER)} /> : null}
             {th.rating ? <T color={color.goldInk}>{soStars(th.rating)}</T> : null}
             <Badge tone={tone} label={t(word)} />
             {th.hidden ? <Badge label={t('Hidden')} /> : null}
@@ -92,7 +95,7 @@ export default function CustomerConversation() {
             <Choose label={t('Subject')} value={th.topic ?? ''} placeholder={t('Not chosen')} onChange={(v) => { void put({ topic: v }); }} options={d.topics.map((k) => ({ value: k, label: t(IG_TOPIC[k] ?? k) }))} />
             <Choose label={t('Branch')} value={th.branch_id ? String(th.branch_id) : ''} none={t('Not chosen')} onChange={(v) => { void put({ branch_id: v }); }} options={d.branches.map((b) => ({ value: String(b.id), label: b.branch_name }))} />
             <View style={s.tags}>
-              {th.status === 'CLOSED' ? <Button small kind="plain" label={t('Open again')} busy={busy === 'put'} onPress={() => { void put({ status: 'OPEN' }); }} />
+              {th.status === 'CLOSED' || (site && th.status === 'ANSWERED') ? <Button small kind="plain" label={t('Open again')} busy={busy === 'put'} onPress={() => { void put({ status: 'OPEN' }); }} />
                 : <Button small kind="plain" icon="checkmark" label={t('Close')} busy={busy === 'put'} onPress={() => { void put({ status: 'CLOSED' }); }} />}
               {th.platform === 'INSTAGRAM' && th.kind === 'COMMENT' ? <Button small kind="plain" label={t(th.hidden ? 'Show the comment again' : 'Hide the comment')} busy={busy === 'hide'} onPress={hide} /> : null}
               {th.post_url ? <Button small kind="plain" icon="open-outline" label={t('Open the post')} onPress={() => { Linking.openURL(th.post_url!).catch(() => Alert.alert(t('Something went wrong'))); }} /> : null}
@@ -103,7 +106,14 @@ export default function CustomerConversation() {
             : open && th.ai_state === 'DRAFT' ? <Note tone="ok">{t('The AI wrote the answer below. Check it, change it if needed, then press Send.')}</Note>
               : open && (th.ai_state === 'PENDING' || th.ai_state === 'WORKING') ? <Note>{t('The AI is reading this conversation. Its answer comes within a minute or two.')}</Note> : null}
           {th.ai_hold && d.ai_mode === 'AUTO' ? <Note action={<Button small kind="plain" label={t('Let the AI answer again')} onPress={() => { void put({ ai_hold: false }); }} />}>{t('A person is answering this chat. The AI stays out of it until the chat is closed or handed back.')}</Note> : null}
-          {d.answer.ok ? <>
+          {site ? <>
+            <Note>{t('This came from the website’s contact form. Answer the customer by phone or e-mail, then press Answered.')}</Note>
+            <View style={s.tags}>
+              {th.phone ? <Button small icon="call-outline" label={`${t('Call')} \u2066${th.phone}\u2069`} onPress={() => go(`tel:${th.phone}`)} /> : null}
+              {th.email ? <Button small kind="plain" icon="mail-outline" label={th.email} onPress={() => go(`mailto:${th.email}`)} /> : null}
+              {open ? <Button small kind="plain" icon="checkmark" label={t('Answered')} busy={busy === 'put'} onPress={() => { void put({ status: 'ANSWERED' }); }} /> : null}
+            </View>
+          </> : d.answer.ok ? <>
             <T size="sm" weight="500" color={color.ink2}>{t('Your reply')}</T>
             <TextInput value={words} onChangeText={setWords} multiline maxLength={4000} textAlignVertical="top" accessibilityLabel={t('Your reply')} style={[s.input, { fontFamily: font(lang) }]} />
             <T size="sm" muted>{th.kind === 'DM' ? `${t('You can answer until')} ${d.answer.until ? fmtDateTime(d.answer.until) : ''}` : t(th.kind === 'REVIEW'

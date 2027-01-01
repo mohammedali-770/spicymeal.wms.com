@@ -3286,7 +3286,8 @@ const LATE_COLUMNS = {
   card_imports: ['balance_h INTEGER'],       // Hala: what it still held for us at the end of the statement
   card_settlements: ['received_h INTEGER'],   // Hala: what the payments came to after its fee
   // a complaint in a private chat: how often the AI asked for its details, and what the customer told (JSON: when, what)
-  social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT'],
+  social_threads: ['intake_asks INTEGER NOT NULL DEFAULT 0', 'intake_note TEXT',
+    'contact_email TEXT', 'contact_type TEXT', 'from_hash TEXT'],   // the website's contact form (src/webcontact.js): how to answer, what it is about, and the sender's network for a day
   social_messages: ['handover INTEGER NOT NULL DEFAULT 0'],   // 1 = only tells the customer that a person will answer; not an answer
   lw_days: ['payments TEXT', 'sources TEXT', 'order_types TEXT', 'items TEXT'],   // the payment, order-source and order-type split of a branch day
   schedules: ['draft INTEGER NOT NULL DEFAULT 0'],   // a draft from the schedule builder, not in use yet

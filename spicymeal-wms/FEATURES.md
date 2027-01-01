@@ -649,14 +649,22 @@ The ERP's own stamp card, for customers who come to a branch and do not use the 
 
 ## Customer Inbox (administrator and marketing)
 
-What customers write on Instagram (private chats and comments), Google Maps (reviews) and WhatsApp, in one list, answered
-from the ERP or the phone app. It starts empty and does nothing until the administrator connects an account.
+What customers write on Instagram (private chats and comments), Google Maps (reviews), WhatsApp and the website's contact form,
+in one list, answered from the ERP or the phone app (contact form: by phone or e-mail). It starts empty; the accounts are
+connected by the administrator, the contact form needs no connection.
 
 - **One list.** Waiting, Needs a person, AI answers, Answered, Closed, All. Search, and filter by platform. Each conversation
   shows the platform, the kind (chat, comment, review with its stars), the branch and who answered. Customers' WhatsApp numbers are masked.
 - **Answering.** Reply to a chat, publicly to a comment or a review, or once privately to a comment within 7 days. Hide an
   Instagram comment. The platforms allow a chat reply only within 24 hours of the customer's last message; after that the
   reply box closes and says why. A reply whose sending could not be confirmed is marked, never sent twice by itself.
+- **The website's contact form.** A message sent at `www.spicymeal.com.sa/contact` arrives as its own conversation (Website,
+  Contact form) with the visitor's name, phone number, e-mail if given, what it is about and the branch. Marketing is told at
+  once, calls or e-mails with one press and then presses Answered. Nothing is sent to the visitor from the ERP and the AI never
+  reads or answers these. A customer complaint also goes into Marketing, All complaints, with its subject and branch
+  (where it came from shows there as Other). Only the
+  website's own pages can send the form from a browser (`POST /api/public/contact`); at most 10 messages an hour from one network, 5 a
+  day from one phone number and 200 an hour in all.
 - **Changed reviews.** When a customer rewrites a Google review or changes its stars, it waits for a reply again, because our
   answer was to the old one. A review with four or five stars and no words does not wait.
 - **Complaints.** A comment or review marked with a complaint subject also appears in Marketing, All complaints, with its branch.
