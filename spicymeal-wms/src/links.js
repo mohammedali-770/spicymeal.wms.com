@@ -33,7 +33,7 @@ const state = (l, d = today()) => (!l.active ? 'OFF' : l.last_day && l.last_day 
 /** Where a link goes: a full https address, a page of this system that anyone can open, or a phone number (kept as tel:). */
 function target(v) {
   const s = text(v, 'The address it opens', 1000, true);
-  if (/^\/info(\/[a-z]+)?$/.test(s)) return s;
+  if (/^\/info(\/[a-z0-9-]{1,40})?$/.test(s)) return s;
   if (/^(tel:)?\s*\+?[\d\s()-]+$/i.test(s)) {
     const phone = s.replace(/[^\d+]/g, '');
     if (!/^\+?\d{7,15}$/.test(phone)) throw bad('Write the phone number in full, 7 to 15 digits');
