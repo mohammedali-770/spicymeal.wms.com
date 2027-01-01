@@ -3364,7 +3364,7 @@ CREATE TABLE IF NOT EXISTS social_threads (
   ai_hold BIGINT NOT NULL DEFAULT 0,              
   handled_by BIGINT REFERENCES users(id),
   handled_at TEXT,
-  created_at TEXT NOT NULL, intake_asks BIGINT NOT NULL DEFAULT 0, intake_note TEXT,
+  created_at TEXT NOT NULL, intake_asks BIGINT NOT NULL DEFAULT 0, intake_note TEXT, contact_email TEXT, contact_type TEXT, from_hash TEXT,
   UNIQUE (platform, kind, external_id)
 );
 
@@ -4206,6 +4206,9 @@ ALTER TABLE card_imports ADD COLUMN IF NOT EXISTS balance_h BIGINT;
 ALTER TABLE card_settlements ADD COLUMN IF NOT EXISTS received_h BIGINT;
 ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS intake_asks BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS intake_note TEXT;
+ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS contact_email TEXT;
+ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS contact_type TEXT;
+ALTER TABLE social_threads ADD COLUMN IF NOT EXISTS from_hash TEXT;
 ALTER TABLE social_messages ADD COLUMN IF NOT EXISTS handover BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE lw_days ADD COLUMN IF NOT EXISTS payments TEXT;
 ALTER TABLE lw_days ADD COLUMN IF NOT EXISTS sources TEXT;

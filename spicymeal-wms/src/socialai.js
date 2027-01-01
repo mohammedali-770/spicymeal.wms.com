@@ -222,6 +222,7 @@ async function draftNow(db, user, id, env = process.env) {
   if (!AI.usable(db, 'social')) throw new S.AppError(409, 'AI is switched off. The administrator can switch it on under AI.');
   const t = db.prepare('SELECT * FROM social_threads WHERE id=?').get(S.id(id, 'conversation'));
   if (!t) throw S.notFound('Conversation not found');
+  if (t.platform === 'WEBSITE') throw S.conflict('This came from the website’s contact form. Answer the customer by phone or e-mail.');
   const a = await answer(db, t, { env, user });
   if (!a.reply) throw new S.AppError(409, a.reason === 'FILE' ? 'The customer sent a photo or a voice message. Open it and answer yourself.' : 'The AI had no answer to suggest.');
   return { draft: a.reply, action: a.action, reason: a.reason };
