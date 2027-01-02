@@ -330,23 +330,32 @@ const mkPct = (x) => (x === null || x === undefined ? '—' : `<bdi dir="ltr">${
 const mkPctCell = (x) => `<td class="num" data-noi18n style="color:${x === null || x === undefined ? 'inherit' : x >= 0 ? 'var(--ok, #157347)' : 'var(--bad, #b42318)'}">${mkPct(x)}</td>`;
 const mkName = (b) => esc(b.name_en || b.lw_branch);
 
-function mkOfferForm(x = {}, branches = []) {
+function mkOfferForm(x = {}, branches = [], pic = '') {
   const sel = x.lw_branches ? JSON.parse(x.lw_branches) : [];
   return `<label class="f">Offer name<input class="input" name="name" dir="auto" value="${esc(x.name || '')}" maxlength="120" required></label>
     <div class="form-grid"><label class="f">First day<input class="input" type="date" name="start_day" value="${esc(x.start_day || '')}" required></label>
-    <label class="f">Last day<input class="input" type="date" name="end_day" value="${esc(x.end_day || '')}" required></label>
+    <label class="f">Last day of the offer<input class="input" type="date" name="end_day" value="${esc(x.end_day || '')}" required></label>
     <label class="f">Code (if any)<input class="input" name="code" value="${esc(x.code || '')}" maxlength="40"></label></div>
     <div class="f"><span>Branches (none ticked = every branch)</span><div class="form-grid">${branches.map((b) => `<label><input type="checkbox" name="br" value="${esc(b.lw_id)}" ${sel.includes(b.lw_id) ? 'checked' : ''}> <span data-noi18n>${esc(b.name_en || b.lw_id)}</span></label>`).join('')}</div></div>
-    <label class="f">Notes (what the offer was, where it was announced)<textarea class="input" name="notes" dir="auto" rows="2">${esc(x.notes || '')}</textarea></label>`;
+    <label class="f">Notes (what the offer was, where it was announced)<textarea class="input" name="notes" dir="auto" rows="2">${esc(x.notes || '')}</textarea></label>
+    <h4 style="margin:18px 0 0">What customers see</h4>
+    <div class="muted" style="margin-bottom:8px">The website, the offers page and the AI that answers customers show this from the first day to the last day. The offer name, the code and the notes are never shown.</div>
+    <label><input type="checkbox" name="web_show" ${x.web_show ? 'checked' : ''}> <span>Show this offer to customers</span></label>
+    <div class="form-grid" style="margin-top:12px"><label class="f">Title in Arabic<input class="input" name="title_ar" dir="rtl" lang="ar" value="${esc(x.title_ar || '')}" maxlength="80"></label>
+    <label class="f">Title in English<input class="input" name="title_en" dir="ltr" lang="en" value="${esc(x.title_en || '')}" maxlength="80"></label>
+    <label class="f">Text in Arabic<textarea class="input" name="text_ar" dir="rtl" lang="ar" rows="3" maxlength="600">${esc(x.text_ar || '')}</textarea></label>
+    <label class="f">Text in English<textarea class="input" name="text_en" dir="ltr" lang="en" rows="3" maxlength="600">${esc(x.text_en || '')}</textarea></label></div>
+    ${pic}`;
 }
 const mkOfferBody = (f) => ({ name: f.elements.name.value, start_day: f.elements.start_day.value, end_day: f.elements.end_day.value, code: f.elements.code.value,
-  notes: f.elements.notes.value, lw_branches: [...f.querySelectorAll('input[name=br]:checked')].map((i) => i.value) });
+  notes: f.elements.notes.value, lw_branches: [...f.querySelectorAll('input[name=br]:checked')].map((i) => i.value),
+  web_show: f.elements.web_show.checked, title_ar: f.elements.title_ar.value, title_en: f.elements.title_en.value, text_ar: f.elements.text_ar.value, text_en: f.elements.text_en.value });
 
 async function mkOffers(main, top, q) {
   const r = await GET('/api/marketing/offers');
   const id = q.offer || (r.offers[0] && String(r.offers[0].id));
   const c = id ? await GET(`/api/marketing/offers/${encodeURIComponent(id)}/check`) : null;
-  const list = r.offers.map((o) => `<tr class="${String(o.id) === id ? 'sel' : ''}"><td><a href="#/instagram?tab=offers&offer=${o.id}" data-noi18n>${esc(o.name)}</a></td>
+  const list = r.offers.map((o) => `<tr class="${String(o.id) === id ? 'sel' : ''}"><td><a href="#/instagram?tab=offers&offer=${o.id}" data-noi18n>${esc(o.name)}</a>${o.web_show ? ' <span class="badge b-RECEIVED">Shown to customers</span>' : ''}</td>
     <td data-noi18n>${fmtDate(o.start_day)} – ${fmtDate(o.end_day)}</td><td>${o.lw_branches ? `<span data-noi18n>${JSON.parse(o.lw_branches).length}</span> <span>branches</span>` : 'Every branch'}</td>
     <td class="no-print"><button class="btn" data-edit="${o.id}">Edit</button></td></tr>`).join('');
   const per = (k) => (c ? `<span data-noi18n>${fmtDate(c[k].from)} – ${fmtDate(c[k].to)}</span>` : '');
@@ -375,9 +384,15 @@ async function mkOffers(main, top, q) {
     <div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>Offer</th><th>Days</th><th>Branches</th><th></th></tr></thead>
       <tbody>${list || '<tr><td colspan="4" class="empty">No offers recorded yet</td></tr>'}</tbody></table></div></div>${res}</div>`;
   const edit = async (x) => {
-    const ans = await dialog({ title: x ? 'Edit offer' : 'Record an offer', wide: true, body: mkOfferForm(x || {}, r.branches), onOk: mkOfferBody });
-    if (!ans) return;
-    const o = await api(x ? 'PUT' : 'POST', x ? `/api/marketing/offers/${x.id}` : '/api/marketing/offers', ans); toast('Saved');
+    const pic = itemPicField(x, { base: '/api/marketing/offers', size: 1080 });
+    let made = x; // a new offer whose picture did not go through is saved again, not recorded twice
+    const o = await dialog({ title: x ? 'Edit offer' : 'Record an offer', wide: true, body: mkOfferForm(x || {}, r.branches, pic.html), onOpen: pic.wire, onOk: async (f) => {
+      made = await api(made ? 'PUT' : 'POST', made ? `/api/marketing/offers/${made.id}` : '/api/marketing/offers', mkOfferBody(f));
+      await pic.save(made.id);
+      return made;
+    } });
+    if (!o) return;
+    toast('Saved');
     location.hash = `#/instagram?tab=offers&offer=${o.id}`; router();
   };
   $('#mk-add').addEventListener('click', (e) => busy(e.currentTarget, () => edit(null)));

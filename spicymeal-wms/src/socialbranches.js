@@ -80,6 +80,13 @@ function list(db) {
       map: b?.map_url || (a.lat != null && a.lng != null ? `https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lng}` : null), delivery_apps: b?.delivery_apps || '' };
   });
 }
+/** LazyWait branch id → { ar, en }: the name customers know, from the app when it has the branch, else from LazyWait. */
+function names(db) {
+  const out = {};
+  for (const b of db.prepare('SELECT lw_id, name_ar, name_en FROM lw_branches').all()) out[b.lw_id] = { ar: plain(b.name_ar) || plain(b.name_en), en: plain(b.name_en) || plain(b.name_ar) };
+  for (const b of db.prepare('SELECT lw_id, name_ar, name_en FROM social_app_branches WHERE lw_id IS NOT NULL').all()) out[b.lw_id] = { ar: b.name_ar, en: b.name_en };
+  return out;
+}
 /** The same list as facts for the AI. Our own name comes first: the AI names a branch by it. */
 function forAi(db) {
   const all = list(db), fromApp = !!lastRead(db);
@@ -90,4 +97,4 @@ function forAi(db) {
   return lines.join('\n');
 }
 
-module.exports = { configured, refresh, lastRead, list, forAi, hoursText };
+module.exports = { names, configured, refresh, lastRead, list, forAi, hoursText };

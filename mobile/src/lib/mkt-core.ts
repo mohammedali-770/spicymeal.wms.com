@@ -49,7 +49,8 @@ export interface IgComment { follow?: import('./complaints-core').Follow; id: nu
 export interface IgBranch { branch_id: number; branch_name: string; name_ar: string | null; area: string | null; hours: string | null; delivery_apps: string | null; map_url: string | null; show_in_post: number }
 export interface IgCheck { week_start: string; followers: number | null; posts_in_week: number | null; summary: string; urgent: string | null }
 export interface MkComplaints { branches: { branch_id: number | null; branch_name: string | null; total: number; open: number; channels: Record<string, number> }[]; topics: { topic: string; n: number }[] }
-export interface MkOffer { id: number; name: string; start_day: string; end_day: string; lw_branches: string | null; code: string | null; notes: string | null }
+export interface MkOffer { id: number; name: string; start_day: string; end_day: string; lw_branches: string | null; code: string | null; notes: string | null;
+  web_show?: number; title_ar?: string | null; title_en?: string | null; text_ar?: string | null; text_en?: string | null; photo?: string | null }
 export interface MkSide { orders_per_day: number; sales_per_day_h: number | null; avg_ticket_h: number | null; discounted_share: number | null }
 export interface LkVisits { visits: number; scans: number }
 export interface MkLink { id: number; code: string; name: string; target: string; last_day: string | null; offer_id: number | null; offer_name: string | null; active: number; on_page: number;

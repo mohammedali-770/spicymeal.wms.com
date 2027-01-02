@@ -656,10 +656,16 @@ test('social pages: marketing writes a public page once, customers read it at /i
   } finally { delete process.env.PUBLIC_URL; }
   // a page can show the list the ERP keeps
   const today = S.today();
-  db.prepare('INSERT INTO mkt_offers (name, start_day, end_day, created_at) VALUES (?,?,?,?)').run('TEST two for one', today, today, S.now());
+  db.prepare('INSERT INTO mkt_offers (name, start_day, end_day, created_at, web_show, title_ar, title_en, text_en) VALUES (?,?,?,?,?,?,?,?)').run('TEST staff name', today, today, S.now(), 1, 'TEST اثنان بسعر واحد', 'TEST two for one', 'TEST big sandwiches');
+  db.prepare('INSERT INTO mkt_offers (name, start_day, end_day, created_at) VALUES (?,?,?,?)').run('TEST not for customers', today, today, S.now());
   P.save(db, admin, 'offers', { auto_list: true, published: true });
-  assert.match(P.page(db, 'offers').html, /<li>TEST two for one \(حتى /);
-  assert.match(SA.facts(db), /Offers\n- TEST two for one \(until /);
+  const shownPage = P.page(db, 'offers').html;
+  assert.match(shownPage, /<li><b>TEST اثنان بسعر واحد<\/b><br>حتى /);
+  assert.match(shownPage, /<li><b>TEST two for one<\/b><br>TEST big sandwiches<br>Until /);
+  const af = SA.facts(db);
+  assert.match(af, /OFFERS RUNNING NOW\n- TEST اثنان بسعر واحد \/ TEST two for one \(until [\d-]+; every branch\)\n  TEST big sandwiches/);
+  assert.match(af, /Offers\n- TEST two for one \| TEST big sandwiches \| Until /);
+  assert.doesNotMatch(shownPage + af, /TEST staff name|TEST not for customers/, 'an offer not shown to customers stays inside');
   // when the ERP list is empty the page still has its title and says so, in both languages
   db.prepare('DELETE FROM mkt_offers').run();
   const empty = P.page(db, 'offers').html;
