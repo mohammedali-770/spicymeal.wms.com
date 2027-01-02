@@ -30,10 +30,12 @@ export const CHK_RESULT: Record<ChkResult, [string, ChkTone]> = { OK: ['OK', 'ok
 
 export interface TodayList { template_id: number; name: string; name_ar: string | null; kind: string; lines: number; answered: number; problems: number; status: ChkStatus; done_at: string | null }
 export interface Today { day: string; lists: TodayList[]; earlier: { date: string; due: number; done: number }[] }
+export interface GuideVideo { id: number; mime: string; size: number; parts: number }
 export interface RunItem {
   id: number; text_en: string; text_ar: string | null; answer: 'CHECK' | 'NUMBER'; min_value: number | null; max_value: number | null; needs_photo: boolean;
   result: ChkResult | null; value: number | null; note: string | null; answer_id: number | null; maint_job_id: number | null; maint_number: string | null; photo_ids: number[];
   answered_by_name?: string | null;
+  how_en?: string | null; how_ar?: string | null; ready_key?: string | null; guide_photo_id?: number | null; guide_video?: GuideVideo | null;
 }
 export interface Run { day?: string; template_id: number; name: string; name_ar: string | null; kind: string; run_id: number | null; run_date: string | null; status: ChkStatus;
   done_at: string | null; items: RunItem[]; answered: number; problems: number; branch_name?: string; done_by_name?: string | null }
@@ -47,6 +49,14 @@ export interface Results { from: string; to: string; today: string; can_edit: bo
 // names and lines are typed by the office in English and, if they wish, in Arabic
 export const chkName = (o: { name: string; name_ar?: string | null }, lang: string) => (lang === 'ar' && o.name_ar ? o.name_ar : o.name);
 export const chkLine = (i: { text_en: string; text_ar?: string | null }, lang: string) => (lang === 'ar' && i.text_ar ? i.text_ar : i.text_en);
+// How a line is done right: the office's own photo or else the ready picture, a video, and steps (one on each line)
+type How = Pick<RunItem, 'how_en' | 'how_ar' | 'ready_key' | 'guide_photo_id' | 'guide_video'>;
+export const guidePart = (id: number, n: number) => `/api/checklists/guides/${id}/parts/${n}`;
+export const howPicture = (i: How): string | null => (i.guide_photo_id ? guidePart(i.guide_photo_id, 0) : i.ready_key ? `/chk/${encodeURIComponent(i.ready_key)}.png` : null);
+export const howSteps = (i: How, lang: string): string[] => ((lang === 'ar' && i.how_ar ? i.how_ar : i.how_en) || i.how_ar || '').split('\n').map((x) => x.trim()).filter(Boolean);
+export const hasHow = (i: How) => !!(howPicture(i) || i.guide_video || howSteps(i, 'en').length);
+/** The name a video is kept under on the phone; the player goes by its ending. */
+export const guideVideoName = (v: GuideVideo) => `${v.id}.${v.mime === 'video/webm' ? 'webm' : v.mime === 'video/quicktime' ? 'mov' : 'mp4'}`;
 /** The allowed range of a measured line, as a phrase and its numbers for t(). */
 export function chkRange(i: { min_value: number | null; max_value: number | null }): [string, Record<string, number>] {
   if (i.min_value != null && i.max_value != null) return ['Allowed: {a} to {b}', { a: i.min_value, b: i.max_value }];

@@ -237,3 +237,92 @@ test('checklists: a change of branches, days or on/off counts from the day it is
   assert.deepEqual(ro.runs.filter((x) => x.name === 'TEST days').map((x) => [x.date, x.status]), [[addDays(day, -7), 'MISSED']]);
   assert.ok(DB.branchScorecard(db, admin, { from: addDays(day, -13), to: day }).branches.find((x) => x.branch_id === b1.branch_id).checklists_due >= 1);
 });
+
+test('checklists: the ready-made municipality lists save as they are, and a freezer reading is judged', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+  const ctx = vm.createContext({ say: (en) => en, LANG: 'en', esc: String, state: { me: {} } });
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '..', 'public', 'checklists.js'), 'utf8')}\n;globalThis.__R = CHK_READY.map((r) => chkReady(r.key));`, ctx);
+  const lists = JSON.parse(JSON.stringify(ctx.__R));
+  const { db, admin, b1 } = setup();
+  assert.equal(lists.length, 4);
+  for (const l of lists) {
+    const t = CK.saveTemplate(db, admin, null, l);
+    assert.deepEqual([t.name, t.name_ar, t.kind, t.days, t.items.length], [l.name, l.name_ar, l.kind, l.days, l.items.length]);
+    l.items.forEach((i, k) => {
+      assert.equal(t.items[k].text_en, i.text_en, 'no line is cut short');
+      assert.equal(t.items[k].text_ar, i.text_ar);
+      assert.match(i.text_ar, /[\u0600-\u06FF]/);
+      // every line explains itself: a picture, and as many steps in Arabic as in English
+      assert.deepEqual([t.items[k].how_en, t.items[k].how_ar, t.items[k].ready_key], [i.how_en, i.how_ar, i.ready_key], 'no step is cut short');
+      assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', 'chk', `${i.ready_key}.png`)), i.ready_key);
+      assert.ok(i.how_en.split('\n').length >= 2);
+      assert.equal(i.how_ar.split('\n').length, i.how_en.split('\n').length, i.ready_key);
+    });
+  }
+  const open = CK.listTemplates(db, admin).templates.find((x) => x.kind === 'OPENING');
+  const cold = open.items.find((i) => i.max_value === -18);
+  const said = (value) => CK.saveAnswer(db, b1, open.id, { item_id: cold.id, value }).items.find((i) => i.id === cold.id);
+  assert.equal(said('-20').result, 'OK');
+  assert.equal(said('−٢٠').result, 'OK', 'Arabic digits and a long minus are read');
+  assert.equal(said('-19,5').value, -19.5);
+  assert.equal(said('-12').result, 'FAIL');
+  assert.throws(() => said('cold'), /number/);
+});
+
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]);
+const MP4 = (n) => { const b = Buffer.alloc(n, 7); b.write('\0\0\0\x20ftypisom', 0, 'latin1'); return b; };
+function send(db, user, mime, buf) {
+  const up = CK.startGuide(db, user, { mime, size: buf.length });
+  for (let n = 0; n < up.parts; n += 1) CK.addGuidePart(db, user, up.id, n, { data: buf.subarray(n * up.part_size, (n + 1) * up.part_size).toString('base64') });
+  return up.id;
+}
+const bytes = (f) => f.data || require('node:fs').readFileSync(f.file);
+
+test('checklists: a line carries its explanation to the branch, and it can change after the line was answered', () => {
+  const { db, admin, b1 } = setup();
+  const t = CK.saveTemplate(db, admin, null, { ...LIST, items: [{ ...LIST.items[0], how_en: 'Sweep\nWash', how_ar: 'اكنس\nاغسل', ready_key: 'kitchen' }, LIST.items[1]] });
+  let line = CK.getRun(db, b1, t.id).items[0];
+  assert.deepEqual([line.how_en, line.how_ar, line.ready_key, line.guide_photo_id, line.guide_video], ['Sweep\nWash', 'اكنس\nاغسل', 'kitchen', null, null]);
+  CK.saveAnswer(db, b1, t.id, { item_id: line.id, result: 'OK' });
+  // the office's own photo and a video of more than one part
+  const film = MP4(3 * 1024 * 1024 + 500), photo = send(db, admin, 'image/jpeg', JPG), video = send(db, admin, 'video/mp4', film);
+  const items = (extra) => [{ id: line.id, ...LIST.items[0], ...extra }, { id: t.items[1].id, ...LIST.items[1] }];
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: items({ guide_photo_id: photo, guide_video_id: video }) });
+  let now = CK.getRun(db, b1, t.id).items[0];
+  assert.equal(now.id, line.id, 'the answered line stays the same line');
+  assert.equal(now.result, 'OK');
+  assert.deepEqual([now.how_en, now.ready_key, now.guide_photo_id, now.guide_video.parts], ['Sweep\nWash', 'kitchen', photo, 2], 'what was not sent is kept');
+  assert.equal(CK.getGuidePart(db, photo, 0).mime, 'image/jpeg');
+  assert.ok(Buffer.concat([0, 1].map((n) => bytes(CK.getGuidePart(db, video, n)))).equals(film));
+  // the answered line asks something else: a new line, with the same explanation
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: line.id, text_en: 'TEST floor and walls are clean' }] });
+  now = CK.listTemplates(db, admin).templates[0].items[0];
+  assert.notEqual(now.id, line.id);
+  assert.deepEqual([now.how_en, now.guide_photo_id, now.guide_video_id], ['Sweep\nWash', photo, video]);
+  // taken off: the files go once they are a day old, and not before
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: now.id, text_en: now.text_en, how_en: '', guide_photo_id: null, guide_video_id: null }] });
+  assert.equal(CK.listTemplates(db, admin).templates[0].items[0].how_en, null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chk_guides').get().n, 2);
+  db.prepare("UPDATE chk_guides SET created_at='2026-01-01T00:00:00.000Z'").run();
+  CK.saveTemplate(db, admin, t.id, { ...LIST, items: [{ id: now.id, text_en: now.text_en }] });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chk_guides').get().n, 0);
+  assert.throws(() => CK.getGuidePart(db, video, 0), status(404));
+});
+
+test('checklists: an explanation’s file is checked, and only the administrator sends one', () => {
+  const { db, admin, cfo, b1 } = setup();
+  for (const u of [cfo, b1]) assert.throws(() => CK.startGuide(db, u, { mime: 'video/mp4', size: 10 }), status(403));
+  assert.throws(() => CK.startGuide(db, admin, { mime: 'application/pdf', size: 10 }), /Choose a photo/);
+  assert.throws(() => CK.startGuide(db, admin, { mime: 'video/mp4', size: 21 * 1024 * 1024 }), status(413));
+  assert.throws(() => CK.startGuide(db, admin, { mime: 'image/png', size: 0 }), /empty/);
+  assert.throws(() => send(db, admin, 'video/mp4', Buffer.alloc(200, 65)), /not a video/);
+  const up = CK.startGuide(db, admin, { mime: 'video/mp4', size: 3 * 1024 * 1024 + 9 });
+  assert.throws(() => CK.addGuidePart(db, cfo, up.id, 0, { data: '' }), status(403));
+  assert.throws(() => CK.addGuidePart(db, admin, up.id, 1, { data: '' }), /in order/);
+  assert.throws(() => CK.addGuidePart(db, admin, up.id, 0, { data: 'AAAA' }), /whole/);
+  assert.throws(() => CK.getGuidePart(db, up.id, 0), status(404), 'half a video is not shown');
+  assert.throws(() => CK.saveTemplate(db, admin, null, { ...LIST, items: [{ text_en: 'TEST x', guide_video_id: up.id }] }), /did not arrive/);
+  const photo = send(db, admin, 'image/jpeg', JPG);
+  assert.throws(() => CK.saveTemplate(db, admin, null, { ...LIST, items: [{ text_en: 'TEST x', guide_video_id: photo }] }), /did not arrive/, 'a photo is not a video');
+  assert.equal(CK.saveTemplate(db, admin, null, { ...LIST, items: [{ text_en: 'TEST x', ready_key: '../logo' }] }).items[0].ready_key, null);
+});

@@ -633,6 +633,10 @@ route('GET', '/api/checklists/today/:id', [BR], ({ db, user, params }) => CK.get
 route('POST', '/api/checklists/today/:id/answer', [BR], ({ db, user, params, body }) => CK.saveAnswer(db, user, params.id, body));
 route('POST', '/api/checklists/today/:id/finish', [BR], ({ db, user, params }) => CK.finish(db, user, params.id));
 route('POST', '/api/checklists/answers/:id/photos', [BR], ({ db, user, params, body }) => CK.addPhoto(db, user, params.id, body), { maxBody: 2.8e6 });
+// a photo or video that explains a line: started, then sent in parts of 3 MB; the branches read it part by part
+route('POST', '/api/checklists/guides', [ADM], ({ db, user, body }) => CK.startGuide(db, user, body));
+route('POST', '/api/checklists/guides/:id/parts/:n', [ADM], ({ db, user, params, body }) => CK.addGuidePart(db, user, params.id, params.n, body), { maxBody: 4.4e6 });
+route('GET', '/api/checklists/guides/:id/parts/:n', [BR, ADM, CFO, ACC], ({ db, params }) => CK.getGuidePart(db, params.id, params.n));
 route('GET', '/api/checklists/photos/:id', [BR, ADM, CFO, ACC], ({ db, user, params }) => CK.getPhoto(db, user, params.id));
 route('DELETE', '/api/checklists/photos/:id', [BR], ({ db, user, params }) => CK.removePhoto(db, user, params.id));
 route('GET', '/api/scan', [BR, MGR, ACC, CFO, ADM, DRV], ({ db, user, query }) => DB.scanLookup(db, user, query));

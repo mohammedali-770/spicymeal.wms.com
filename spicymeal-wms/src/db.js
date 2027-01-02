@@ -2999,6 +2999,18 @@ CREATE TABLE IF NOT EXISTS chk_template_periods (
   created_at TEXT NOT NULL,
   UNIQUE (template_id, from_day)
 );
+-- A photo or video that explains a checklist line. Its bytes are in the file store in parts of 3 MB (chk-guide-<key>-<n>).
+CREATE TABLE IF NOT EXISTS chk_guides (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('PHOTO','VIDEO')),
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  parts INTEGER NOT NULL,
+  parts_done INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL UNIQUE,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chk_items (
   id INTEGER PRIMARY KEY,
   template_id INTEGER NOT NULL REFERENCES chk_templates(id),
@@ -3254,6 +3266,8 @@ function transaction(db) {
 
 // Columns added after the first release; added to older databases on start.
 const LATE_COLUMNS = {
+  // how a checklist line is done right: the steps in both languages, a ready picture (public/chk/<key>.png), the office's own photo or video
+  chk_items: ['how_en TEXT', 'how_ar TEXT', 'ready_key TEXT', 'guide_photo_id INTEGER REFERENCES chk_guides(id)', 'guide_video_id INTEGER REFERENCES chk_guides(id)'],
   // a company stamp placed on a document: which stamp it was (the picture is the mark's own copy)
   sign_marks: ['stamp_id INTEGER REFERENCES sign_stamps(id)'],
   // what ZATCA needs of a customer on a full tax invoice: the Arabic name, another ID when there is no VAT number, the national address

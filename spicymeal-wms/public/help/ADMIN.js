@@ -420,7 +420,8 @@ H("checklists", "ACCOUNTANT CFO ADMIN", {
     ["Read the tiles: **Checklists finished**, **Finished**, **Missed** and **Problems reported**.","اقرأ البطاقات: **القوائم المنتهية** و**منتهي** و**فائتة** و**المشاكل المبلّغ عنها**."],
     ["In **Problems reported** read what the branch wrote, open its photos, and see the maintenance request it opened.","في **المشاكل المبلّغ عنها** اقرأ ما كتبه الفرع، وافتح صوره، وشاهد طلب الصيانة الذي فتحه."],
     ["In **Day by day** press **Open** to read one filled checklist line by line.","في **يومًا بيوم** اضغط **فتح** لقراءة قائمة معبأة بندًا بندًا."],
-    ["Press **The lists** at the top to see the lists themselves. The administrator writes and changes them there.","اضغط **القوائم** في الأعلى لرؤية القوائم نفسها. مدير النظام يكتبها ويعدّلها هناك."]
+    ["Press **The lists** at the top to see the lists themselves. The administrator writes and changes them there.","اضغط **القوائم** في الأعلى لرؤية القوائم نفسها. مدير النظام يكتبها ويعدّلها هناك."],
+    ["Administrator: under **Ready-made lists for municipality inspections** press **Review** to start from a list that is already written.","لمدير النظام: تحت **قوائم جاهزة لجولات البلدية التفتيشية** اضغط **مراجعة** لتبدأ من قائمة مكتوبة مسبقًا."]
   ],
   tips: [
     ["A checklist counts as finished only when the branch presses **Finish checklist** before 4:00 in the morning.","تُحسب القائمة منتهية فقط عندما يضغط الفرع **إنهاء القائمة** قبل الساعة 4:00 صباحًا."],
@@ -436,7 +437,8 @@ H("checklists/list/:id", "ADMIN", {
     ["Leave **All branches** ticked, or untick it and choose the branches.","اترك **كل الفروع** محددًا، أو ألغِ التحديد واختر الفروع."],
     ["Press **+ Add line** for each thing to check. Choose a tick or a measured number; for a number give the lowest or highest value allowed.","اضغط **+ إضافة بند** لكل شيء يُتحقق منه. اختر علامة أو رقمًا مقاسًا؛ وللرقم حدّد أدنى أو أعلى قيمة مسموحة."],
     ["Tick **Photo needed** on a line the branch must photograph.","ضع علامة **الصورة مطلوبة** على البند الذي يجب أن يصوّره الفرع."],
-    ["Press **Save checklist**.","اضغط **حفظ القائمة**."]
+    ["Press **Save checklist**.","اضغط **حفظ القائمة**."],
+    ["Under **Explanation** press **Add** or **Edit** to show the branch how a line is done: your own photo, a video of at most 20 MB, and steps in English and Arabic. Press **Done**, then save the checklist.","تحت **الشرح** اضغط **إضافة** أو **تعديل** لتوضح للفرع كيف يُنفذ البند: صورة من عندك، أو فيديو لا يزيد عن 20 ميجابايت، والخطوات بالإنجليزية والعربية. اضغط **تم** ثم احفظ القائمة."]
   ],
   tips: [
     ["A new checklist is due from the day it is written. Earlier days are not counted as missed.","القائمة الجديدة تُستحق من يوم كتابتها. الأيام السابقة لا تُحسب فائتة."],
