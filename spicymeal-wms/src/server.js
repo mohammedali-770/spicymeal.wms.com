@@ -85,6 +85,7 @@ const RATE = require('./ratings');
 const RPT = require('./repeats');
 const PROB = require('./problems');
 const MR = require('./mktresults');
+const WO = require('./weboffers');
 const LK = require('./links');
 const SOC = require('./social');
 const IGP = require('./igpublish');
@@ -1163,6 +1164,12 @@ route('POST', '/api/complaints/:id/answer', [BR], ({ db, user, params, body }) =
 route('GET', '/api/marketing/offers', IGR, ({ db, user }) => MR.listOffers(db, user));
 route('POST', '/api/marketing/offers', IGR, ({ db, user, body }) => MR.saveOffer(db, user, null, body));
 route('PUT', '/api/marketing/offers/:id', IGR, ({ db, user, params, body }) => MR.saveOffer(db, user, params.id, body));
+// the offers customers see (src/weboffers.js): the picture, and what the public website reads without signing in
+route('GET', '/api/marketing/offers/:id/photo', IGR, ({ db, user, params }) => WO.photo(db, user, params.id));
+route('PUT', '/api/marketing/offers/:id/photo', IGR, ({ db, user, params, body }) => WO.setPhoto(db, user, params.id, body), { maxBody: 2.5e6 });
+route('DELETE', '/api/marketing/offers/:id/photo', IGR, ({ db, user, params }) => WO.removePhoto(db, user, params.id));
+route('GET', '/api/public/offers', null, ({ db, req }) => WO.publicList(db, publicBase(req)));
+route('GET', '/api/public/offers/:id/photo', null, ({ db, params }) => WO.publicPhoto(db, params.id));
 route('GET', '/api/marketing/offers/:id/check', IGR, ({ db, user, params }) => MR.offerCheck(db, user, params.id));
 // short links, QR codes and the link page (src/links.js). LINKS_URL: a shorter address for them, when there is one
 const linksBase = (req) => (process.env.LINKS_URL ? String(process.env.LINKS_URL).replace(/\/+$/, '') : publicBase(req));

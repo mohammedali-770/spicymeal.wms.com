@@ -9,6 +9,7 @@
 //   Every change is written to the audit log with the text as it was before.
 const S = require('./services');
 const BR = require('./socialbranches');
+const WO = require('./weboffers');
 const { AppError, bad, notFound, now, audit } = S;
 
 const TOPICS = ['offers', 'branches', 'hours', 'order', 'menu', 'sources'];
@@ -124,9 +125,9 @@ const money = (h) => (h / 100).toFixed(2).replace(/\.00$/, '');
 function autoLines(db, slug, lang) {
   const ar = lang === 'ar';
   if (slug === 'offers') {
-    const today = S.today();
-    return db.prepare('SELECT name, end_day FROM mkt_offers WHERE start_day<=? AND end_day>=? ORDER BY start_day').all(today, today)
-      .map((o) => ({ text: `${o.name} (${ar ? 'حتى' : 'until'} ${o.end_day})` }));
+    // only the offers Marketing shows to customers, in the words written for them (weboffers.js)
+    return WO.running(db).map((o) => ({ text: o[lang].title, more: [...o[lang].text.split('\n').map((l) => l.trim()).filter(Boolean), `${ar ? 'حتى' : 'Until'} ${day(o.end_day, lang)}`,
+      ...(o[lang].branches.length ? [`${ar ? 'في فروع' : 'Only at'}: ${o[lang].branches.join(ar ? '، ' : ', ')}`] : [])] }));
   }
   if (slug === 'hours') {
     return BR.list(db).map((b) => b[lang]).filter((b) => b.hours).map((b) => ({ text: `${b.name}: ${b.hours}` }));

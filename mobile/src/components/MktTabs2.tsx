@@ -90,7 +90,7 @@ export function MktOffers({ offer, go }: { offer: string; go: Go }) {
       return (
         <Pressable key={o.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => go({ offer: String(o.id) })}>
           <Card title={o.name} right={on ? <Badge label={t('Shown below')} tone="info" /> : undefined} style={on ? { borderColor: color.accent, borderWidth: 1.5 } : undefined} bodyStyle={{ gap: 2 }}>
-            <T size="xs" muted>{`${day(o.start_day)} – ${day(o.end_day)} · ${n ? `${n} ${t('branches')}` : t('Every branch')}${o.code ? ` · ${o.code}` : ''}`}</T>
+            <T size="xs" muted>{`${day(o.start_day)} – ${day(o.end_day)} · ${n ? `${n} ${t('branches')}` : t('Every branch')}${o.code ? ` · ${o.code}` : ''}${o.web_show ? ` · ${t('Shown to customers')}` : ''}`}</T>
             <View style={[os.row, { marginTop: 4 }]}><Button small kind="plain" icon="create-outline" label={t('Edit')} onPress={() => goOffer(o.id)} /></View>
           </Card>
         </Pressable>

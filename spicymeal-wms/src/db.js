@@ -3270,6 +3270,8 @@ const LATE_COLUMNS = {
   pos_invoices: ['issued_at TEXT', 'problem TEXT', 'reissue_at TEXT', 'replaces TEXT', 'replaced_by TEXT'],
   pos_orders: ['discount_id INTEGER REFERENCES pos_discounts(id)', 'discount_name TEXT'],   // the discount the cashier picked from the list
   // a LazyWait sync run split over several one-minute calls (Vercel): where it stops (JSON) and when it last made progress
+  // what customers read about an offer (src/weboffers.js): shown or not, title and text in both languages, a stored picture
+  mkt_offers: ['web_show INTEGER NOT NULL DEFAULT 0', 'title_ar TEXT', 'title_en TEXT', 'text_ar TEXT', 'text_en TEXT', 'photo TEXT'],
   // a sales day tag on a calendar entry (src/daytags.js): the kind of day, and one LazyWait branch (empty = every branch)
   cal_events: ['day_tag TEXT', 'tag_branch TEXT'],
   user_contact: ['email TEXT'],   // where payment reminder e-mails go (src/payremind.js); each person enters their own
